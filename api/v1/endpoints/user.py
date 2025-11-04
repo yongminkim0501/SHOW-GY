@@ -1,7 +1,5 @@
-from http.client import HTTPException
-
 from sqlalchemy.orm import Session
-from fastapi import APIRouter, status, Request, Depends
+from fastapi import APIRouter, status, Request, Depends, HTTPException
 
 from models import User
 from schemas.schema import UserCreate
