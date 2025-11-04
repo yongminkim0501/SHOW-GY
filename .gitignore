@@ -1,0 +1,57 @@
+# 환경 변수 및 설정 파일
+.env
+.env.local
+.env.*.local
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# 가상환경
+venv/
+env/
+ENV/
+.venv
+
+# PyCharm
+.idea/
+*.iml
+*.iws
+
+# VS Code
+.vscode/
+
+# 데이터베이스
+*.db
+*.sqlite3
+
+# 로그 파일
+log/
+*.log
+
+# 미디어 파일 (필요시)
+media/
+
+# 테스트 커버리지
+.coverage
+htmlcov/
+.pytest_cache/
+
+# 배포 관련
+*.egg-info/
+dist/
+build/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# mypy
+.mypy_cache/
+.dmypy.json
