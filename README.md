@@ -30,3 +30,5 @@ pip install -r requirements.txt
 ```
 
 **주의:** git commit, push 할 때, `.venv`,`venv`,`.env` 등이 올라가면 안됩니다.
+
+#### Jenkin CI/CD 확인 용 커밋
