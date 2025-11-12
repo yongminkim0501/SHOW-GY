@@ -11,3 +11,4 @@ class User(BaseModel):
 
 class UserCreate(User):
     pass
+
