@@ -9,5 +9,5 @@ router = APIRouter(tags=["사용자"])
 
 @router.post("/user", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 async def create_user(user: UserCreate, db: Session = Depends(get_db)):
-    UserService.create_user(db, user)
-    return user
+    created_user = UserService.create_user(db, user)
+    return created_user
