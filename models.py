@@ -1,16 +1,16 @@
 from sqlalchemy import (
-    Column, ForeignKey
+    Column, BOOLEAN
+
 )
 from sqlalchemy.dialects.mysql import (
-    INTEGER, TEXT, VARCHAR, DATE, DATETIME,TIMESTAMP
+    INTEGER, VARCHAR,TIMESTAMP
 )
-from sqlalchemy.orm import relationship
+
 from datetime import datetime
 from database.mariadb_session import Base
 
 class User(Base):
     __tablename__ = "user"
-
     id = Column(INTEGER(unsigned=True), primary_key=True, autoincrement=True)
     user_id = Column(VARCHAR(20), nullable=False)
     user_pw = Column(VARCHAR(20), nullable=False)
@@ -20,3 +20,15 @@ class User(Base):
     email = Column(VARCHAR(20), nullable=False)
     register_date = Column(TIMESTAMP, nullable=False, default=datetime.utcnow)
 
+class Team(Base):
+    __tablename__ = "team"
+    id = Column(INTEGER(unsigned=True), primary_key = True, autoincrement=True)
+    team_id = Column(VARCHAR(20), nullable=False)
+    team_name = Column(VARCHAR(20), nullable=False)
+    register_date = Column(TIMESTAMP, nullable=False, default=datetime.utcnow)
+
+class UserTeam(Base):
+    __tablename__ = "userteam"
+    user_id = Column(VARCHAR(20), primary_key = True, nullable=False)
+    team_id = Column(VARCHAR(20), primary_key = True, nullable=False)
+    leader = Column(BOOLEAN, nullable= False, comment = "팀장 여부 저장")

@@ -1,7 +1,7 @@
 
 from fastapi import APIRouter
 
-from api.v1.endpoints import (
+from api.v1.endpoints.user import (
     user
 )
 
