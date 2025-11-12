@@ -1,5 +1,6 @@
 from typing import Optional
 from pydantic import BaseModel, Field
+from datetime import datetime
 
 class User(BaseModel):
     user_id: str = Field(..., max_length=20, description="이용자 가입 ID")
@@ -12,3 +13,10 @@ class User(BaseModel):
 class UserCreate(User):
     pass
 
+class UserResponse(BaseModel):
+    user_id : str
+    nickname : str
+    register_date: datetime
+
+    class Config:
+        from_attributies = True

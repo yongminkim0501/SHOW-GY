@@ -2,7 +2,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from fastapi import HTTPException, status
 from models import User
-from schemas.schema import UserCreate
+from schemas.schema import UserCreate, UserResponse
 
 class UserService:
     @staticmethod
@@ -10,7 +10,7 @@ class UserService:
         return db.query(User).filter(User.user_id == user_id).first() is not None
 
     @staticmethod
-    def create_user(db: Session, user: UserCreate) -> User:
+    def create_user(db: Session, user: UserCreate) -> UserResponse:
         if UserService.check_user_exits(db, user.user_id):
             raise HTTPException(
                 status_code = status.HTTP_400_BAD_REQUEST,
@@ -21,7 +21,14 @@ class UserService:
             db.add(db_user)
             db.commit()
             db.refresh(db_user)
-            return db_user
+
+            created_user = UserResponse(
+                user_id = db_user.user_id,
+                nickname=db_user.nickname,
+                register_date = db_user.register_date
+            )
+
+            return created_user
 
         except IntegrityError:
             db.rollback()
