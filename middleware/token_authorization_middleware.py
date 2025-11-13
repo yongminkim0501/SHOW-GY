@@ -1,0 +1,35 @@
+from starlette.middleware.base import BaseHTTPMiddleware
+from fastapi import Request
+from fastapi.responses import JSONResponse
+from service.jwt.token_generate import jwt_decode_response
+from typing import Optional
+SKIP_PREFIXES = (
+    "/api/v1/user"
+)
+def _extract_bearer_token(authorization: Optional[str]) -> Optional[str]:
+    if not authorization:
+        return None
+    parts = authorization.split()
+    if len(parts) == 2 and parts[0].lower() == 'bearer':
+        return parts[1]
+    return None
+
+class JWTAuthorizationMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        path = request.url.path
+
+        if request.method == "OPTIONS" or any(path.startswith(p) for p in SKIP_PREFIXES):
+            return await call_next(request)
+        token = _extract_bearer_token(request.headers.get("Authorization"))
+
+        if not token:
+            return JSONResponse({"detail": "missing token"}, status_code=401)
+        try:
+            payload = jwt_decode_response(token=token)
+            request.state.user = payload
+        except Exception as e:
+            return JSONResponse({"detail": str(e)}, status_code=401)
+
+        if not isinstance(payload, dict):
+            return JSONResponse({"detail":"실패"},status_code=401)
+        return call_next(request)
