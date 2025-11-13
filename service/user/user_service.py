@@ -5,6 +5,7 @@ from typing import Optional
 
 from models import User
 from schemas.schema import UserCreate, UserResponse
+from service.oauth.hash_oauth import hash_password
 
 class UserCRUD:
     def __init__(self, db: Session):
@@ -26,7 +27,9 @@ class UserCRUD:
                 detail = "이미 등록된 회원"
             )
         try:
-            db_user = User(**user.model_dump())
+            hashed_password = hash_password(user.user_pw)
+            user_data = user.model_dump(exclude={'user_pw'})
+            db_user = User(**user_data, hashed_pw=hashed_password)
             self.db.add(db_user)
             self.db.commit()
             self.db.refresh(db_user)

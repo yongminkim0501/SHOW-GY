@@ -58,7 +58,7 @@ duplicate_user_data_user_id = {
 class TestUserAPI:
     def test_create_user_success(self):
         response = client.post("/api/v1/user", json=sample_user_data)
-
+        print(response.json())
         assert response.status_code == 201
         data = response.json()
         assert data["user_id"] == sample_user_data["user_id"]
