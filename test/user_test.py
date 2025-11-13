@@ -27,15 +27,15 @@ def override_get_db():
     finally:
         db.close()
 
-app.dependency_overrides[get_db] = override_get_db
-
 client = TestClient(app)
 
 @pytest.fixture(autouse=True)
 def setup_database():
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
+    app.dependency_overrides[get_db] = override_get_db
     yield
+    app.dependency_overrides.clear()
     Base.metadata.drop_all(bind=engine)
 
 sample_user_data = {
@@ -65,7 +65,7 @@ class TestUserAPI:
         assert data["nickname"] == sample_user_data["nickname"]
         assert "register_date" in data
 
-    def duplicate_failure_test(self):
+    def test_duplicate_failure_test(self):
         client.post("/api/v1/user", json=sample_user_data)
         response = client.post("/api/v1/user", json=duplicate_user_data_user_id)
 
