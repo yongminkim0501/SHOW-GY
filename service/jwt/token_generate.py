@@ -19,7 +19,6 @@ def new_token_generate(
         "type" : type,
         "exp": datetime.utcnow() + timedelta(minutes=expires_minutes)
     }
-
     return jwt.encode(token_data, SECRET_KEY, algorithm=ALGORITHM)
 
 def jwt_decode_response(token: str, expected_type: str = None):

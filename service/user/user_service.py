@@ -7,6 +7,7 @@ from models import User
 from schemas.schema import UserCreate, UserResponse, UserLoginResponse
 from service.jwt.token_generate import new_token_generate
 from service.oauth.hash_oauth import hash_password, verify_password
+from service.redis.redis_service import save_refresh_redis
 
 class UserCRUD:
     def __init__(self, db: Session):
@@ -32,6 +33,8 @@ class UserCRUD:
 
         access_token = new_token_generate(sub = user_id, expires_minutes= 30, type ="access")
         refresh_token = new_token_generate(sub = user_id, expires_minutes = 10080, type="refresh")
+
+        save_refresh_redis(token=refresh_token, user_id = user_id) # 만료 시간은 default로 처리
 
         return UserLoginResponse(
             user_id=current_user.user_id,
