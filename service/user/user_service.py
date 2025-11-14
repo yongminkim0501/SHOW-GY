@@ -5,7 +5,7 @@ from typing import Optional
 
 from models import User
 from schemas.schema import UserCreate, UserResponse, UserLoginResponse
-from service.jwt.token_generate import token_generate
+from service.jwt.token_generate import new_token_generate
 from service.oauth.hash_oauth import hash_password, verify_password
 
 class UserCRUD:
@@ -30,8 +30,8 @@ class UserCRUD:
         if not verify_password(user_pw, current_user.hashed_pw):
             raise HTTPException(status_code=401, detail="비밀번호가 일치하지 않습니다")
 
-        access_token = token_generate(sub = user_id, expires_minutes= 30, type ="access")
-        refresh_token = token_generate(sub = user_id, expires_minutes = 10080, type="refresh")
+        access_token = new_token_generate(sub = user_id, expires_minutes= 30, type ="access")
+        refresh_token = new_token_generate(sub = user_id, expires_minutes = 10080, type="refresh")
 
         return UserLoginResponse(
             user_id=current_user.user_id,

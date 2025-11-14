@@ -9,8 +9,7 @@ load_dotenv()
 SECRET_KEY = os.getenv("SECRET_KEY")
 ALGORITHM = os.getenv("ALGORITHM")
 
-
-def token_generate(
+def new_token_generate(
     sub: str,
     expires_minutes: int,
     type: Literal["access", "refresh"]
