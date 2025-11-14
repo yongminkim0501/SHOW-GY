@@ -4,8 +4,9 @@ from fastapi import HTTPException, status
 from typing import Optional
 
 from models import User
-from schemas.schema import UserCreate, UserResponse
-from service.oauth.hash_oauth import hash_password
+from schemas.schema import UserCreate, UserResponse, UserLoginResponse
+from service.jwt.token_generate import token_generate
+from service.oauth.hash_oauth import hash_password, verify_password
 
 class UserCRUD:
     def __init__(self, db: Session):
@@ -19,6 +20,27 @@ class UserCRUD:
 
     def check_user_exits(self, user_id: str):
         return self.db.query(User).filter(User.user_id == user_id).first() is not None
+
+    def login_user(self, user_id: str, user_pw: str)->UserLoginResponse:
+        current_user = self.get_by_user_id(user_id)
+
+        if not current_user:
+            raise HTTPException(status_code=401, detail="사용자를 찾을 수 없습니다")
+
+        if not verify_password(user_pw, current_user.hashed_pw):
+            raise HTTPException(status_code=401, detail="비밀번호가 일치하지 않습니다")
+
+        access_token = token_generate(sub = user_id, expires_minutes= 30, type ="access")
+        refresh_token = token_generate(sub = user_id, expires_minutes = 10080, type="refresh")
+
+        return UserLoginResponse(
+            user_id=current_user.user_id,
+            nickname=current_user.nickname,
+            register_date=current_user.register_date,
+            access_token = access_token,
+            refresh_token = refresh_token,
+            token_type = "bearer"
+        )
 
     def create_user(self, user: UserCreate) -> UserResponse:
         if self.check_user_exits(user.user_id):
@@ -34,13 +56,11 @@ class UserCRUD:
             self.db.commit()
             self.db.refresh(db_user)
 
-            created_user = UserResponse(
+            return UserResponse(
                 user_id = db_user.user_id,
                 nickname=db_user.nickname,
                 register_date = db_user.register_date
             )
-
-            return created_user
 
         except IntegrityError:
             self.db.rollback()

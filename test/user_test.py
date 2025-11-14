@@ -55,6 +55,10 @@ duplicate_user_data_user_id = {
     "nickname" : "test1",
     "email" : "test1@example.com"
 }
+sample_user_login_data = {
+    "user_id" : "test",
+    "user_pw" : "test"
+}
 class TestUserAPI:
     def test_create_user_success(self):
         response = client.post("/api/v1/user", json=sample_user_data)
@@ -65,10 +69,42 @@ class TestUserAPI:
         assert data["nickname"] == sample_user_data["nickname"]
         assert "register_date" in data
 
-    def test_duplicate_failure_test(self):
+    def test_duplicate_failure(self):
         client.post("/api/v1/user", json=sample_user_data)
         response = client.post("/api/v1/user", json=duplicate_user_data_user_id)
 
         assert response.status_code == 400
         data = response.json()
         assert "이미 등록된 회원" in data["detail"]
+
+    def test_basic_user_login(self):
+        client.post("/api/v1/user", json=sample_user_data)
+        response = client.post("/api/v1/user/login", json=sample_user_login_data)
+        print("응답:", response.json())
+        print("상태 코드:", response.status_code)
+        assert response.status_code == 200
+        data = response.json()
+        assert data["user_id"] == "test"
+        assert data["nickname"] == "test"
+
+    def test_basic_user_login(self):
+        client.post("/api/v1/user", json=sample_user_data)
+
+        response = client.post("/api/v1/user/login", json=sample_user_login_data)
+
+        assert response.status_code == 200
+        data = response.json()
+
+        assert "access_token" in data
+        assert "refresh_token" in data
+        assert data["token_type"] == "bearer"
+
+        from service.jwt.token_generate import jwt_decode_response
+
+        access_payload = jwt_decode_response(data["access_token"])
+        assert access_payload["sub"] == sample_user_data["user_id"]
+        assert access_payload["type"] == "access"
+
+        refresh_payload = jwt_decode_response(data["refresh_token"])
+        assert refresh_payload["sub"] == sample_user_data["user_id"]
+        assert refresh_payload["type"] == "refresh"

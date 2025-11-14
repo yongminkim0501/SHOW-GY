@@ -14,9 +14,21 @@ class UserCreate(UserBase):
     pass
 
 class UserResponse(BaseModel):
-    user_id : str
-    nickname : str
+    user_id : str = Field(..., max_length=20, description="유저 ID")
+    nickname : str = Field(None, max_length=20, description="유저 닉네임")
     register_date: datetime
 
     class Config:
-        from_attributies = True
+        from_attributes = True
+
+class UserLogin(BaseModel):
+    user_id : str = Field(..., max_length=20, description="로그인 ID")
+    user_pw : str = Field(..., max_length=72, description="로그인 pw")
+
+class UserLoginResponse(BaseModel):
+    user_id: str = Field(..., max_length=20, description="유저 ID")
+    nickname: str = Field(None, max_length=20, description="유저 닉네임")
+    register_date : datetime
+    access_token : str
+    refresh_token: str
+    token_type : str
