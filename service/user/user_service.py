@@ -1,3 +1,4 @@
+from starlette.responses import JSONResponse
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from fastapi import HTTPException, status
@@ -5,9 +6,10 @@ from typing import Optional
 
 from models import User
 from schemas.schema import UserCreate, UserResponse, UserLoginResponse
-from service.jwt.token_generate import new_token_generate
+from service.jwt.token_generate import new_token_generate, jwt_decode_response
 from service.oauth.hash_oauth import hash_password, verify_password
-from service.redis.redis_service import save_refresh_redis
+from service.redis.redis_service import save_refresh_redis, delete_refresh_redis
+
 
 class UserCRUD:
     def __init__(self, db: Session):
@@ -76,4 +78,26 @@ class UserCRUD:
             raise HTTPException(
                 status_code = status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail = f"사용자 생성 실패 : {str(e)}"
+            )
+
+    def user_logout(self, token: str, current_user:dict):
+        try:
+            payload = jwt_decode_response(token)
+
+            if payload["sub"] != current_user["sub"]:
+                raise HTTPException(403, "토큰이 현재 사용자와 맞지 않습니다.")
+
+            delete_refresh_redis(token)
+
+            return JSONResponse(
+                status_code = status.HTTP_200_OK,
+                content = {
+                    "success": True,
+                    "message": "로그아웃에 성공하였습니다."
+                }
+            )
+        except Exception as e:
+            raise HTTPException(
+                status_code = status.HTTP_404_NOT_FOUND,
+                detail = "로그아웃에 실패했습니다."
             )

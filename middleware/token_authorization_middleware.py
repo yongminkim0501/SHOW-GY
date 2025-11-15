@@ -7,7 +7,9 @@ from fastapi.responses import JSONResponse
 from service.jwt.token_generate import jwt_decode_response
 
 SKIP_PREFIXES = (
-    "/api/v1/user"
+    "/api/v1/user",
+    "/api/v1/auth/login",
+    "/api/v1/auth/refresh"
 )
 
 def _extract_bearer_token(authorization: Optional[str]) -> Optional[str]:

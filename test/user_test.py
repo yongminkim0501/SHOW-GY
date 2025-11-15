@@ -34,7 +34,19 @@ def setup_database():
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     app.dependency_overrides[get_db] = override_get_db
+    from unittest.mock import MagicMock
+    import service.redis.redis_dependency as redis_module
+
+    mock_redis = MagicMock()
+    mock_redis.setex.return_value = True
+    mock_redis.get.return_value = "test"
+    mock_redis.delete.return_value = 1
+
+    original_redis = redis_module.redis_client
+    redis_module.redis_client = mock_redis
+
     yield
+    redis_module.redis_client = original_redis
     app.dependency_overrides.clear()
     Base.metadata.drop_all(bind=engine)
 
@@ -79,7 +91,7 @@ class TestUserAPI:
 
     def test_basic_user_login(self):
         client.post("/api/v1/user", json=sample_user_data)
-        response = client.post("/api/v1/user/login", json=sample_user_login_data)
+        response = client.post("/api/v1/auth/login", json=sample_user_login_data)
         print("응답:", response.json())
         print("상태 코드:", response.status_code)
         assert response.status_code == 200
@@ -90,7 +102,7 @@ class TestUserAPI:
     def test_basic_user_login(self):
         client.post("/api/v1/user", json=sample_user_data)
 
-        response = client.post("/api/v1/user/login", json=sample_user_login_data)
+        response = client.post("/api/v1/auth/login", json=sample_user_login_data)
 
         assert response.status_code == 200
         data = response.json()
@@ -108,3 +120,49 @@ class TestUserAPI:
         refresh_payload = jwt_decode_response(data["refresh_token"])
         assert refresh_payload["sub"] == sample_user_data["user_id"]
         assert refresh_payload["type"] == "refresh"
+
+    def test_user_delete(self):
+        # 회원가입
+        client.post("/api/v1/user", json=sample_user_data)
+
+        # 로그인
+        login_response = client.post("/api/v1/auth/login", json=sample_user_login_data)
+        tokens = login_response.json()
+        access_token = tokens["access_token"]
+        refresh_token = tokens["refresh_token"]
+
+        assert login_response.status_code == 200
+        assert "access_token" in tokens
+        assert "refresh_token" in tokens
+        assert tokens["token_type"] == "bearer"
+
+        from service.jwt.token_generate import jwt_decode_response
+
+        # Access Token 검증
+        access_payload = jwt_decode_response(access_token)
+        assert access_payload["sub"] == "test"
+        assert access_payload["type"] == "access"
+
+        # Refresh Token 검증
+        refresh_payload = jwt_decode_response(refresh_token)
+        assert refresh_payload["sub"] == "test"
+        assert refresh_payload["type"] == "refresh"
+
+        # 토큰 갱신 테스트
+        refresh_response = client.post(
+            "/api/v1/auth/refresh",
+            json={"refresh_token": refresh_token}
+        )
+        print("=== REFRESH 응답 ===")
+        print("상태 코드:", refresh_response.status_code)
+        print("응답 본문:", refresh_response.json())
+        print("==================")
+        assert refresh_response.status_code == 200
+
+        # 로그아웃
+        logout_response = client.post(
+            "/api/v1/auth/logout",
+            json={"token": refresh_token},
+            headers={"Authorization": f"Bearer {access_token}"}
+        )
+        assert logout_response.status_code == 200
