@@ -153,10 +153,6 @@ class TestUserAPI:
             "/api/v1/auth/refresh",
             json={"refresh_token": refresh_token}
         )
-        print("=== REFRESH 응답 ===")
-        print("상태 코드:", refresh_response.status_code)
-        print("응답 본문:", refresh_response.json())
-        print("==================")
         assert refresh_response.status_code == 200
 
         # 로그아웃
