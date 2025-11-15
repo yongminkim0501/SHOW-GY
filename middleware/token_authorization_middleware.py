@@ -7,7 +7,6 @@ from fastapi.responses import JSONResponse
 from service.jwt.token_generate import jwt_decode_response
 
 SKIP_PREFIXES = (
-    "/api/v1/user",
     "/api/v1/auth/login",
     "/api/v1/auth/refresh"
 )
@@ -24,8 +23,15 @@ class JWTAuthorizationMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
 
-        if request.method == "OPTIONS" or any(path.startswith(p) for p in SKIP_PREFIXES):
+        if request.method == "OPTIONS":
             return await call_next(request)
+
+        if path == "/api/v1/user" and request.method == "POST":
+            return await call_next(request)
+
+        if any(path.startswith(p) for p in SKIP_PREFIXES):
+            return await call_next(request)
+
         token = _extract_bearer_token(request.headers.get("Authorization"))
 
         if not token:

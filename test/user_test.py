@@ -162,3 +162,59 @@ class TestUserAPI:
             headers={"Authorization": f"Bearer {access_token}"}
         )
         assert logout_response.status_code == 200
+
+    def test_update_user(self):
+        # 1. 회원가입
+        client.post("/api/v1/user", json=sample_user_data)
+
+        # 2. 로그인
+        login_response = client.post("/api/v1/auth/login", json=sample_user_login_data)
+        tokens = login_response.json()
+        access_token = tokens["access_token"]
+
+        print("Access Token:", access_token)
+        assert login_response.status_code == 200
+
+        # 3. 사용자 정보 수정 (일부 필드만)
+        update_data = {
+            "nickname": "updated_nickname",
+            "email": "updated@example.com"
+        }
+
+        update_response = client.patch(
+            "/api/v1/user/me",
+            json=update_data,
+            headers={"Authorization": f"Bearer {access_token}"}
+        )
+
+        print("업데이트 응답:", update_response.json())
+        assert update_response.status_code == 200
+
+        updated_user = update_response.json()
+        assert updated_user["nickname"] == "updated_nickname"
+
+        # 4. 비밀번호 변경 테스트
+        password_update = {
+            "user_pw": "new_password123"
+        }
+
+        pw_update_response = client.patch(
+            "/api/v1/user/me",
+            json=password_update,
+            headers={"Authorization": f"Bearer {access_token}"}
+        )
+        assert pw_update_response.status_code == 200
+
+        # 5. 새 비밀번호로 로그인 확인
+        new_login = client.post(
+            "/api/v1/auth/login",
+            json={"user_id": "test", "user_pw": "new_password123"}
+        )
+        assert new_login.status_code == 200
+
+        # 6. 기존 비밀번호로는 로그인 실패
+        old_login = client.post(
+            "/api/v1/auth/login",
+            json=sample_user_login_data
+        )
+        assert old_login.status_code == 401

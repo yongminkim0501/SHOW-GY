@@ -88,7 +88,7 @@ class UserCRUD:
         update_data = user.model_dump(exclude_unset = True)
 
         if "user_pw" in update_data and update_data["user_pw"]:
-            update_data["user_pw"] = hash_password(update_data["user_pw"])
+            update_data["hashed_pw"] = hash_password(update_data["user_pw"])
 
         for key, value in update_data.items():
             setattr(cur_user, key, value)
