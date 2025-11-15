@@ -151,7 +151,7 @@ class TestUserAPI:
         # 토큰 갱신 테스트
         refresh_response = client.post(
             "/api/v1/auth/refresh",
-            json={"refresh_token": refresh_token}
+            json={"token": refresh_token}
         )
         assert refresh_response.status_code == 200
 

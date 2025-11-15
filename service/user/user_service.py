@@ -5,7 +5,7 @@ from fastapi import HTTPException, status
 from typing import Optional
 
 from models import User
-from schemas.schema import UserCreate, UserResponse, UserLoginResponse
+from schemas.schema import UserCreate, UserResponse, UserLoginResponse, UserUpdate
 from service.jwt.token_generate import new_token_generate, jwt_decode_response
 from service.oauth.hash_oauth import hash_password, verify_password
 from service.redis.redis_service import save_refresh_redis, delete_refresh_redis
@@ -80,7 +80,32 @@ class UserCRUD:
                 detail = f"사용자 생성 실패 : {str(e)}"
             )
 
-    def user_logout(self, token: str, current_user:dict):
+    def update_user(self, user: UserUpdate, current_user:dict):
+        cur_user = self.get_by_user_id(current_user["sub"])
+        if not cur_user:
+            raise HTTPException(status_code = 404, detail="사용자를 찾을 수 없습니다")
+
+        update_data = user.model_dump(exclude_unset = True)
+
+        if "user_pw" in update_data and update_data["user_pw"]:
+            update_data["user_pw"] = hash_password(update_data["user_pw"])
+
+        for key, value in update_data.items():
+            setattr(cur_user, key, value)
+
+        try:
+            self.db.commit()
+            self.db.refresh(cur_user)
+            return UserResponse(
+                user_id = cur_user.user_id,
+                nickname = cur_user.nickname,
+                register_date = cur_user.register_date
+            )
+        except Exception as e:
+            self.db.rollback()
+            raise HTTPException(status_code=500, detail=f"업데이트 실패: {str(e)}")
+
+    def logout_user(self, token: str, current_user:dict):
         try:
             payload = jwt_decode_response(token)
 
