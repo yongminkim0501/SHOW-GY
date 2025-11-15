@@ -13,7 +13,7 @@ class User(Base):
     __tablename__ = "user"
     id = Column(INTEGER(unsigned=True), primary_key=True, autoincrement=True)
     user_id = Column(VARCHAR(20), nullable=False)
-    user_pw = Column(VARCHAR(20), nullable=False)
+    hashed_pw = Column(VARCHAR(72), nullable=False)
     nickname = Column(VARCHAR(20), nullable=True)
     last_name = Column(VARCHAR(8), nullable=False)
     first_name = Column(VARCHAR(20), nullable=False)
