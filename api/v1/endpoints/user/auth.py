@@ -27,3 +27,11 @@ async def request_email(email_data : EmailRequest, db: UserCRUD = Depends(get_us
 @router.post("/auth/email/verify", status_code = status.HTTP_200_OK)
 async def verify_email(verification_email: EmailVerification):
     return match_email(code = verification_email.code, email = verification_email.email)
+
+@router.post("/auth/team", status_code = status.HTTP_200_OK)
+async def invite_team(current_user = Depends(get_current_user)):
+    return 0
+
+@router.post("/auth/team/participation", status_code = status.HTTP_200_OK)
+async def participate_team(current_user = Depends(get_current_user)):
+    return 0
