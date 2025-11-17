@@ -3,8 +3,9 @@ from fastapi import APIRouter, status, Depends
 from api.v1.depends import get_user_crud, get_current_user
 from service.user.user_service import UserCRUD
 from service.jwt.token_generate import refresh_access_token_generate
-from service.oauth.auth_email import type_email
-from schemas.schema import UserLogin, UserLoginResponse, UserLogout, RefreshTokenRequest, EmailRequest
+from service.oauth.auth_email import mail_generate, match_email
+from schemas.schema import UserLogin, UserLoginResponse, UserLogout, RefreshTokenRequest, EmailRequest, \
+    EmailVerification
 
 router = APIRouter(tags=["인증"])
 @router.post("/auth/refresh",status_code=status.HTTP_200_OK)
@@ -20,9 +21,9 @@ async def logout_user(user: UserLogout, user_crud: UserCRUD = Depends(get_user_c
     return user_crud.logout_user(token=user.token, current_user = current_user)
 
 @router.post("/auth/email", status_code = status.HTTP_200_OK)
-async def request_email(email_data : EmailRequest):
-    # 3곳에서 쓰일 예정, 1번 : 회원가입, 2번 아이디 찾기, 3번 비밀번호 찾기
-    # 공통점 : 일단 셋다 jwt 토큰 인증은 필요하지 않음
-    # 차이점 : 1번, 2번 -> (이메일 -> 인증번호), 3번 -> (아이디 - 이메일 -> 인증번호)
-    # 호출 시, 비밀번호 찾기만 분리해서 호출 함수를 다르게 하면 됨
-    return type_email(type = email_data.type, email = email_data.email, user_id = email_data.user_id)
+async def request_email(email_data : EmailRequest, db: UserCRUD = Depends(get_user_crud)):
+    return mail_generate(type = email_data.type, email = email_data.email, user_id = email_data.user_id, db = db)
+
+@router.post("/auth/email/verify", status_code = status.HTTP_200_OK)
+async def verify_email(verification_email: EmailVerification):
+    return match_email(code = verification_email.code, email = verification_email.email)

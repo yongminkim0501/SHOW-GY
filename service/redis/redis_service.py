@@ -1,6 +1,6 @@
 from service.redis.redis_dependency import redis_client
 
-def save_refresh_redis(token: str, user_id: str, expires:int = 6048000):
+def save_refresh_redis(token: str, user_id: str, expires: int = 6048000):
     try:
         redis_client.setex(token, expires, user_id)
     except Exception as e:
@@ -11,3 +11,12 @@ def get_refresh_redis(token: str) -> str:
 
 def delete_refresh_redis(token: str):
     redis_client.delete(token)
+
+def get_redis_data(key):
+    return redis_client.get(key)
+
+def save_redis_data(key, value, exp: int):
+    try:
+        redis_client.set(key = key, value = value, ex = exp)
+    except Exception as e:
+        raise print(f"error가 발생했습니다. error 내용 : {str(e)}")

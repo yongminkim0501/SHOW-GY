@@ -49,6 +49,12 @@ class Settings(BaseSettings):
         else:
             return f"{protocol}://{self.REDIS_HOST}:{self.REDIS_PORT}/{self.REDIS_DB}"
 
+
+    SMTP_SERVER: str
+    MANAGER_EMAIL: str
+    MANAGER_PASSWORD : str
+    SMTP_PORT: int
+
     class Config:
         env_file = ".env"
         case_sensitive = True
