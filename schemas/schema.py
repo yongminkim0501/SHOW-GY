@@ -48,3 +48,8 @@ class UserLogout(TokenSchemas):
 
 class RefreshTokenRequest(TokenSchemas):
     pass
+
+class EmailRequest(BaseModel):
+    type : bool
+    user_id : Optional[str] = Field(..., max_length=20, description="비밀 번호 확인을 위한 유저 ID")
+    email : str = Field(..., max_length = 20, description="인증 이메일")
