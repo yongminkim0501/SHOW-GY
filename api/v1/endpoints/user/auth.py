@@ -3,7 +3,9 @@ from fastapi import APIRouter, status, Depends
 from api.v1.depends import get_user_crud, get_current_user
 from service.user.user_service import UserCRUD
 from service.jwt.token_generate import refresh_access_token_generate
-from schemas.schema import UserLogin, UserLoginResponse, UserLogout, RefreshTokenRequest
+from service.oauth.auth_email import mail_generate, match_email
+from schemas.schema import UserLogin, UserLoginResponse, UserLogout, RefreshTokenRequest, EmailRequest, \
+    EmailVerification
 
 router = APIRouter(tags=["인증"])
 @router.post("/auth/refresh",status_code=status.HTTP_200_OK)
@@ -17,3 +19,11 @@ async def login_user(user: UserLogin, user_crud: UserCRUD = Depends(get_user_cru
 @router.post("/auth/logout", status_code=status.HTTP_200_OK)
 async def logout_user(user: UserLogout, user_crud: UserCRUD = Depends(get_user_crud), current_user = Depends(get_current_user)):
     return user_crud.logout_user(token=user.token, current_user = current_user)
+
+@router.post("/auth/email", status_code = status.HTTP_200_OK)
+async def request_email(email_data : EmailRequest, db: UserCRUD = Depends(get_user_crud)):
+    return mail_generate(type = email_data.type, email = email_data.email, user_id = email_data.user_id, db = db)
+
+@router.post("/auth/email/verify", status_code = status.HTTP_200_OK)
+async def verify_email(verification_email: EmailVerification):
+    return match_email(code = verification_email.code, email = verification_email.email)
