@@ -8,7 +8,8 @@ from service.jwt.token_generate import jwt_decode_response
 
 SKIP_PREFIXES = (
     "/api/v1/auth/login",
-    "/api/v1/auth/refresh"
+    "/api/v1/auth/refresh",
+    "/api/v1/auth/email"
 )
 
 def _extract_bearer_token(authorization: Optional[str]) -> Optional[str]:
@@ -23,6 +24,9 @@ class JWTAuthorizationMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
 
+        if path == "/": return await call_next(request)
+        if path.startswith("/docs") or path.startswith("/redoc") or path == "/openapi.json":
+            return await call_next(request)
         if request.method == "OPTIONS":
             return await call_next(request)
 

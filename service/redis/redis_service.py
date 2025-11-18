@@ -17,6 +17,6 @@ def get_redis_data(key):
 
 def save_redis_data(key, value, exp: int):
     try:
-        redis_client.set(key = key, value = value, ex = exp)
+        redis_client.set(key, value, exp)
     except Exception as e:
         raise print(f"error가 발생했습니다. error 내용 : {str(e)}")

@@ -106,4 +106,3 @@ def generate_msg(verify_num: int, email: str):
     """
     msg.attach(MIMEText(body, 'plain', 'utf-8'))
     return msg
-

@@ -49,6 +49,8 @@ class Settings(BaseSettings):
         else:
             return f"{protocol}://{self.REDIS_HOST}:{self.REDIS_PORT}/{self.REDIS_DB}"
 
+    ALGORITHM : str
+    SECRET_KEY : str
 
     SMTP_SERVER: str
     MANAGER_EMAIL: str

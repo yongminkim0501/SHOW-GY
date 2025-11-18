@@ -7,7 +7,8 @@ from sqlalchemy.dialects.mysql import (
 )
 
 from datetime import datetime
-from database.mariadb_session import Base
+#from database.mariadb_session import Base
+from database.local_develop_session import Base
 
 class User(Base):
     __tablename__ = "user"
@@ -17,7 +18,7 @@ class User(Base):
     nickname = Column(VARCHAR(20), nullable=True)
     last_name = Column(VARCHAR(8), nullable=False)
     first_name = Column(VARCHAR(20), nullable=False)
-    email = Column(VARCHAR(20), nullable=False)
+    email = Column(VARCHAR(50), nullable=False)
     register_date = Column(TIMESTAMP, nullable=False, default=datetime.utcnow)
 
 class Team(Base):

@@ -71,6 +71,7 @@ sample_user_login_data = {
     "user_id" : "test",
     "user_pw" : "test"
 }
+sample_email = "test@example.com"
 class TestUserAPI:
     def test_create_user_success(self):
         response = client.post("/api/v1/user", json=sample_user_data)
