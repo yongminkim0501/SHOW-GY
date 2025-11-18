@@ -4,16 +4,46 @@ from sqlalchemy.exc import IntegrityError
 from fastapi import HTTPException, status
 from typing import Optional
 
-from models import User
+from models import User, Team, UserTeam
 from schemas.schema import UserCreate, UserResponse, UserLoginResponse, UserUpdate
 from service.jwt.token_generate import new_token_generate, jwt_decode_response
-from service.oauth.hash_oauth import hash_password, verify_password
+from service.oauth.hash_oauth import hash_password, verify_password, generate_code_user_id
 from service.redis.redis_service import save_refresh_redis, delete_refresh_redis
 
 
 class UserCRUD:
     def __init__(self, db: Session):
         self.db = db
+
+    def generate_team_code(self, team_name: str, user_id:str):
+        team_code = generate_code_user_id(user_id = user_id)
+        try:
+            db_team = Team(
+                team_id = team_code,
+                team_name = team_name
+            )
+            db_team_user = UserTeam(
+                user_id = user_id,
+                team_id = team_code,
+                leader = True
+            )
+            self.db.add(db_team)
+            self.db.add(db_team_user)
+            self.db.commit()
+            self.db.refresh(db_team)
+            self.db.refresh(db_team_user)
+
+            return {
+                "status": "success",
+                "data" : team_code,
+                "message": "팀 생성에 성공하였습니다."
+            }
+        except Exception as e:
+            self.db.rollback()
+            return {
+                "status": "success",
+                "message" : f"팀 생성에 실패했습니다. error : {str(e)}"
+            }
 
     def get_by_email(self, email: str) -> Optional[User]:
         return self.db.query(User).filter(User.email == email).first()

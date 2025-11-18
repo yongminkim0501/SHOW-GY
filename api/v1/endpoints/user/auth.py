@@ -29,8 +29,8 @@ async def verify_email(verification_email: EmailVerification):
     return match_email(code = verification_email.code, email = verification_email.email)
 
 @router.post("/auth/team", status_code = status.HTTP_200_OK)
-async def invite_team(current_user = Depends(get_current_user)):
-    return 0
+async def generate_team(team_name: str, current_user = Depends(get_current_user), db: UserCRUD = Depends(get_user_crud)):
+    return db.generate_team_code(team_name = team_name, user_id = current_user.user_id)
 
 @router.post("/auth/team/participation", status_code = status.HTTP_200_OK)
 async def participate_team(current_user = Depends(get_current_user)):
