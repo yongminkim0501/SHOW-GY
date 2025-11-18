@@ -24,9 +24,11 @@ ENV/
 # VS Code
 .vscode/
 
-# 데이터베이스
+# Database
 *.db
+*.sqlite
 *.sqlite3
+showgy.db
 
 # 로그 파일
 log/

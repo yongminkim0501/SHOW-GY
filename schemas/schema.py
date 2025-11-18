@@ -8,7 +8,7 @@ class UserBase(BaseModel):
     last_name : str = Field(..., max_length = 8, description="이용자 실제 이름(성)")
     first_name : str = Field(..., max_length = 20, description="이용자 실제 이름")
     nickname : Optional[str] = Field(None, max_length=20, description="이용자 닉네임, default: 본인 실제 이름")
-    email : str = Field(..., max_length = 20, description="ID찾기, 비번찾기, 가입 등에 사용 될 Email")
+    email : str = Field(..., max_length = 50, description="ID찾기, 비번찾기, 가입 등에 사용 될 Email")
 
 class UserCreate(UserBase):
     pass
@@ -52,8 +52,8 @@ class RefreshTokenRequest(TokenSchemas):
 class EmailRequest(BaseModel):
     type : bool
     user_id : Optional[str] = Field(..., max_length=20, description="비밀 번호 확인을 위한 유저 ID")
-    email : str = Field(..., max_length = 20, description="인증 이메일")
+    email : str = Field(..., max_length = 50, description="인증 이메일")
 
 class EmailVerification(BaseModel):
     code : int
-    email: str = Field(..., max_length=20, description="인증 이메일")
+    email: str = Field(..., max_length=50, description="인증 이메일")
