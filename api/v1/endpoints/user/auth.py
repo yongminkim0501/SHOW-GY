@@ -33,5 +33,6 @@ async def generate_team(team_name: str, current_user = Depends(get_current_user)
     return db.generate_team_code(team_name = team_name, user_id = current_user.user_id)
 
 @router.post("/auth/team/participation", status_code = status.HTTP_200_OK)
-async def participate_team(current_user = Depends(get_current_user)):
-    return 0
+async def participate_team(team_code: str, current_user = Depends(get_current_user), db: UserCRUD = Depends(get_user_crud)):
+    # 팀 코드 입력 -> 팀 코드를 통하여 팀 실제 존재하는지 확인 -> 존재하지 않는다면 존재하지 않는 팀입니다 출력 / 존재한다면 -> 참가
+    return db.participate_team_by_team_code(team_code = team_code, user_id = current_user.user_id)

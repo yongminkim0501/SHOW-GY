@@ -14,7 +14,28 @@ from service.redis.redis_service import save_refresh_redis, delete_refresh_redis
 class UserCRUD:
     def __init__(self, db: Session):
         self.db = db
-
+    def participate_team_by_team_code(self, team_code : str, user_id : str):
+        find_team = self.db.query(Team).filter(Team.team_id == team_code).first()
+        try:
+            if find_team is not None:
+                db_user_team = UserTeam(
+                    user_id = user_id,
+                    team_id = team_code,
+                    leader = False
+                )
+                self.db.add(db_user_team)
+                self.db.commit()
+                self.db.refresh(db_user_team)
+            return {
+                "success": True,
+                "detail": "팀 참가에 성공하였습니다."
+            }
+        except Exception as e:
+            self.db.rollback()
+            return {
+                "success": False,
+                "detail": "팀 코드로 팀을 찾지 못했습니다."
+            }
     def generate_team_code(self, team_name: str, user_id:str):
         team_code = generate_code_user_id(user_id = user_id)
         try:
