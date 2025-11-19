@@ -1,7 +1,8 @@
 from fastapi import APIRouter, status, Depends
 
-from api.v1.depends import get_user_crud, get_current_user
+from api.v1.depends import get_user_crud, get_current_user, get_team_crud
 from service.user.user_service import UserCRUD
+from service.user.team_service import TeamCRUD
 from service.jwt.token_generate import refresh_access_token_generate
 from service.oauth.auth_email import mail_generate, match_email
 from schemas.schema import UserLogin, UserLoginResponse, UserLogout, RefreshTokenRequest, EmailRequest, \
@@ -29,10 +30,9 @@ async def verify_email(verification_email: EmailVerification):
     return match_email(code = verification_email.code, email = verification_email.email)
 
 @router.post("/auth/team", status_code = status.HTTP_200_OK)
-async def generate_team(team_name: str, current_user = Depends(get_current_user), db: UserCRUD = Depends(get_user_crud)):
+async def generate_team(team_name: str, current_user = Depends(get_current_user), db: TeamCRUD = Depends(get_team_crud)):
     return db.generate_team_code(team_name = team_name, user_id = current_user.user_id)
 
 @router.post("/auth/team/participation", status_code = status.HTTP_200_OK)
-async def participate_team(team_code: str, current_user = Depends(get_current_user), db: UserCRUD = Depends(get_user_crud)):
-    # 팀 코드 입력 -> 팀 코드를 통하여 팀 실제 존재하는지 확인 -> 존재하지 않는다면 존재하지 않는 팀입니다 출력 / 존재한다면 -> 참가
+async def participate_team(team_code: str, current_user = Depends(get_current_user), db: TeamCRUD = Depends(get_team_crud)):
     return db.participate_team_by_team_code(team_code = team_code, user_id = current_user.user_id)
