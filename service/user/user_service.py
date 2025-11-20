@@ -1,31 +1,21 @@
 from starlette.responses import JSONResponse
-from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from fastapi import HTTPException, status
-from typing import Optional
 
-from models import User, Team, UserTeam
+from models import User
 from schemas.schema import UserCreate, UserResponse, UserLoginResponse, UserUpdate
 from service.jwt.token_generate import new_token_generate, jwt_decode_response
-from service.oauth.hash_oauth import hash_password, verify_password, generate_code_user_id
+from service.oauth.hash_oauth import hash_password, verify_password
 from service.redis.redis_service import save_refresh_redis, delete_refresh_redis
 
 
-class UserCRUD:
-    def __init__(self, db: Session):
-        self.db = db
-
-    def get_by_email(self, email: str) -> Optional[User]:
-        return self.db.query(User).filter(User.email == email).first()
-
-    def get_by_user_id(self, user_id: str)-> Optional[User]:
-        return self.db.query(User).filter(User.user_id == user_id).first()
-
-    def check_user_exits(self, user_id: str):
-        return self.db.query(User).filter(User.user_id == user_id).first() is not None
+class UserService:
+    def __init__(self, crud, token_service):
+        self.crud = crud
+        self.token_service = token_service
 
     def login_user(self, user_id: str, user_pw: str)->UserLoginResponse:
-        current_user = self.get_by_user_id(user_id)
+        current_user = self.crud.get_by_user_id(user_id)
 
         if not current_user:
             raise HTTPException(status_code=401, detail="사용자를 찾을 수 없습니다")
@@ -48,7 +38,7 @@ class UserCRUD:
         )
 
     def create_user(self, user: UserCreate) -> UserResponse:
-        if self.check_user_exits(user.user_id):
+        if self.crud.get_by_user_id(user.user_id):
             raise HTTPException(
                 status_code = status.HTTP_400_BAD_REQUEST,
                 detail = "이미 등록된 회원"
@@ -81,7 +71,7 @@ class UserCRUD:
             )
 
     def update_user(self, user: UserUpdate, current_user:dict):
-        cur_user = self.get_by_user_id(current_user["sub"])
+        cur_user = self.crud.get_by_user_id(current_user["sub"])
         if not cur_user:
             raise HTTPException(status_code = 404, detail="사용자를 찾을 수 없습니다")
 
