@@ -1,6 +1,8 @@
 from fastapi import APIRouter, status, Depends
 
 from api.v1.depends import get_user_service, get_team_service, get_mail_service, get_current_user, get_JwtAuthService, oauth2_scheme
+from models import User
+from api.v1.depends import oauth2_scheme
 from service.jwt.token_service import JwtAuthService
 from service.oauth.mail_service import MailService
 from service.user.user_service import UserService
@@ -17,8 +19,8 @@ async def login_user(user: UserLogin, user_service: UserService = Depends(get_us
     return user_service.login_user(user_id = user.user_id, user_pw = user.user_pw)
 
 @router.post("/auth/logout", status_code=status.HTTP_200_OK)
-async def logout_user(user: UserLogout, user_service: UserService = Depends(get_user_service), current_user: UserCurrentResponse = Depends(get_current_user)):
-    return user_service.logout_user(token=user.token, current_user = current_user)
+async def logout_user(token: str = Depends(oauth2_scheme), jwt_service: JwtAuthService = Depends(get_JwtAuthService)):
+    return jwt_service.logout(token = token)
 
 @router.post("/auth/email", status_code = status.HTTP_200_OK)
 async def request_email(email_data : EmailRequest, email_service: MailService = Depends(get_mail_service)):

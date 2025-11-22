@@ -1,4 +1,5 @@
 from fastapi import HTTPException, status
+from starlette.responses import JSONResponse
 
 from core.security import verify_access_token, create_jwt_token
 from schemas.schema import Token
@@ -53,3 +54,22 @@ class JwtAuthService:
             access_token=new_access_token,
             token_type="bearer"
         )
+
+    def logout(self, token: str):
+        try:
+            payload = self.jwt_redis.decode_jwt(token=token)
+            self.jwt_redis.check_current_user(payload=payload, cur_user_id = payload["sub"])
+            self.jwt_redis.set_redis_refresh_token(token=token, user_id = payload["sub"])
+
+            return JSONResponse(
+                status_code=status.HTTP_200_OK,
+                content={
+                    "success": True,
+                    "message": "로그아웃에 성공하였습니다."
+                }
+            )
+        except Exception as e:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="로그아웃에 실패했습니다."
+            )

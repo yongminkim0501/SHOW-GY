@@ -50,22 +50,3 @@ class UserService:
         update_data = user.model_dump(exclude_unset = True)
 
         self.crud.update_user(update_data = update_data, cur_user = cur_user)
-
-    def logout_user(self, token: str, current_user:dict):
-        try:
-            payload = self.token_repository.decode_jwt(token = token)
-            self.token_repository.check_current_user(payload = payload, cur_user_id = current_user["user_id"])
-            self.token_repository.set_redis_refresh_token(token = token, user_id=current_user["user_id"])
-
-            return JSONResponse(
-                status_code = status.HTTP_200_OK,
-                content = {
-                    "success": True,
-                    "message": "로그아웃에 성공하였습니다."
-                }
-            )
-        except Exception as e:
-            raise HTTPException(
-                status_code = status.HTTP_404_NOT_FOUND,
-                detail = "로그아웃에 실패했습니다."
-            )
