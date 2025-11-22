@@ -51,6 +51,8 @@ class Settings(BaseSettings):
 
     ALGORITHM : str
     SECRET_KEY : str
+    ACCESS_TOKEN_EXPIRE_MINUTES : int
+    REFRESH_TOKEN_EXPIRE_MINUTES : int
 
     SMTP_SERVER: str
     MANAGER_EMAIL: str

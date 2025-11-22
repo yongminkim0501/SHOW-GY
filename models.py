@@ -23,8 +23,7 @@ class User(Base):
 
 class Team(Base):
     __tablename__ = "team"
-    id = Column(INTEGER(unsigned=True), primary_key = True, autoincrement=True)
-    team_id = Column(VARCHAR(20), nullable=False)
+    team_id = Column(VARCHAR(20), nullable=False, primary_key=True)
     team_name = Column(VARCHAR(20), nullable=False)
     register_date = Column(TIMESTAMP, nullable=False, default=datetime.utcnow)
 

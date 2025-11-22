@@ -112,7 +112,7 @@ class TestUserAPI:
         assert "refresh_token" in data
         assert data["token_type"] == "bearer"
 
-        from service.jwt.token_generate import jwt_decode_response
+        from service.jwt.token_service import jwt_decode_response
 
         access_payload = jwt_decode_response(data["access_token"])
         assert access_payload["sub"] == sample_user_data["user_id"]
@@ -137,7 +137,7 @@ class TestUserAPI:
         assert "refresh_token" in tokens
         assert tokens["token_type"] == "bearer"
 
-        from service.jwt.token_generate import jwt_decode_response
+        from service.jwt.token_service import jwt_decode_response
 
         # Access Token 검증
         access_payload = jwt_decode_response(access_token)
