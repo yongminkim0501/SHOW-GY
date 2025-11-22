@@ -14,3 +14,7 @@ async def create_user(user: UserCreate, user_crud: UserService = Depends(get_use
 @router.patch("/user/me", response_model=UserResponse, status_code=status.HTTP_200_OK)
 async def update_user(user: UserUpdate, user_crud: UserService = Depends(get_user_service), current_user: User = Depends(get_current_user)):
     return user_crud.update_user(user, current_user)
+
+@router.delete("/user/me", status_code = status.HTTP_200_OK)
+async def delete_user(user_crud: UserService = Depends(get_user_service), current_user: User = Depends(get_current_user)):
+    return user_crud.delete_user(current_user)

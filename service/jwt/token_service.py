@@ -71,5 +71,5 @@ class JwtAuthService:
         except Exception as e:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="로그아웃에 실패했습니다."
+                detail=f"로그아웃에 실패했습니다.{str(e)}"
             )

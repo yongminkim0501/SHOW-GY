@@ -11,8 +11,16 @@ class MailService:
         self.sender = sender
 
     def match_email(self, email: str, code: int):
-        self.mail_repository.match_email(email = email, code = code)
-
+        check = self.mail_repository.match_email(email = email, code = code)
+        if check:
+            return {
+                "success": True,
+                "data": "인증에 성공했습니다."
+            }
+        return{
+            "success": False,
+            "data": "인증에 실패했습니다."
+        }
     def mail_generate(self, type: bool, email:str, user_id: str= ""):
         try:
             if self.type_email(type=type, email=email, user_id=user_id):

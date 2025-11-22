@@ -61,3 +61,16 @@ class UserCRUD:
             self.db.rollback()
             raise HTTPException(status_code=500, detail=f"업데이트 실패: {str(e)}")
 
+    def delete_user(self, user_id: str):
+        try:
+            self.db.delete(user_id)
+            self.db.commit()
+            return {
+                "success": True,
+                "message": "삭제에 성공했습니다."
+            }
+        except Exception as e:
+            return {
+                "success": False,
+                "message": f"삭제에 실패했습니다. Error: {str(e)}"
+            }

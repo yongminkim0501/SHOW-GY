@@ -40,7 +40,7 @@ class UserService:
             )
         hashed_password = hash_password(user.user_pw)
         user_data = user.model_dump(exclude={'user_pw'})
-        self.crud.set_user(user_data = user_data, hashed_pw = hashed_password)
+        return self.crud.set_user(user_data = user_data, hashed_pw = hashed_password)
 
     def update_user(self, user: UserUpdate, current_user: User):
         cur_user = self.crud.get_by_user_id(current_user.user_id)
@@ -50,3 +50,6 @@ class UserService:
         update_data = user.model_dump(exclude_unset = True)
 
         self.crud.update_user(update_data = update_data, cur_user = cur_user)
+
+    def delete_user(self, current_user: User):
+        return self.crud.delete_user(user_id = current_user.user_id)

@@ -10,14 +10,6 @@ class UserBase(BaseModel):
     nickname : Optional[str] = Field(None, max_length=20, description="이용자 닉네임, default: 본인 실제 이름")
     email : str = Field(..., max_length = 50, description="ID찾기, 비번찾기, 가입 등에 사용 될 Email")
 
-class UserCurrentResponse(BaseModel):
-    user_id: str
-    nickname: str
-    email: str
-    register_date: datetime
-
-    model_config = ConfigDict(from_attributes=True)
-
 class UserCreate(UserBase):
     pass
 
@@ -65,3 +57,9 @@ class TokenPayload(BaseModel):
     sub: str | None = None
     type: str | None = None
     exp: int | None = None
+
+class TeamGenerate(BaseModel):
+    team_name: str
+
+class TeamParticipate(BaseModel):
+    team_code: str
