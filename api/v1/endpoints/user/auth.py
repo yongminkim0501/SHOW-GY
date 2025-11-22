@@ -34,5 +34,5 @@ async def generate_team(team_name: str,  team_service: TeamService = Depends(get
     return team_service.generate_team_code(team_name = team_name, user_id = current_user.user_id) # user_id에 관련한 부분 빠짐, 두 엔드포인트 전부
 
 @router.post("/auth/team/participation", status_code = status.HTTP_200_OK)
-async def participate_team(team_code: str, team_service: TeamService = Depends(),current_user: UserCurrentResponse = Depends(get_current_user)):
+async def participate_team(team_code: str, team_service: TeamService = Depends(get_team_service),current_user: UserCurrentResponse = Depends(get_current_user)):
     return team_service.participate_team_by_team_code(team_code = team_code, user_id = current_user.user_id)
