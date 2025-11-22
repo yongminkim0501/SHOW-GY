@@ -2,7 +2,6 @@ from fastapi import APIRouter, status, Depends
 
 from api.v1.depends import get_user_service, get_team_service, get_mail_service, get_current_user, get_JwtAuthService, oauth2_scheme
 from models import User
-from api.v1.depends import oauth2_scheme
 from service.jwt.token_service import JwtAuthService
 from service.oauth.mail_service import MailService
 from service.user.user_service import UserService
@@ -12,7 +11,7 @@ from schemas.schema import UserLogin, UserLoginResponse, EmailRequest, EmailVeri
 router = APIRouter(tags=["인증"])
 @router.post("/auth/refresh",status_code=status.HTTP_200_OK)
 async def refresh_access_token(token: str = Depends(oauth2_scheme), jwt_service: JwtAuthService = Depends(get_JwtAuthService)):
-    return jwt_service.refresh_acceess_token(token = token)
+    return jwt_service.refresh_access_token(token = token)
 
 @router.post("/auth/login", response_model = UserLoginResponse, status_code=status.HTTP_200_OK)
 async def login_user(user: UserLogin, user_service: UserService = Depends(get_user_service)):
@@ -31,7 +30,7 @@ async def verify_email(verification_email: EmailVerification, email_service: Mai
     return email_service.match_email(code = verification_email.code, email = verification_email.email)
 
 @router.post("/auth/team", status_code = status.HTTP_200_OK)
-async def generate_team(team_name: str,  team_service: TeamService = Depends(get_team_service), current_user: UserCurrentResponse = Depends(get_current_user)):
+async def generate_team(team_name: str,  team_service: TeamService = Depends(get_team_service), current_user: User = Depends(get_current_user)):
     return team_service.generate_team_code(team_name = team_name, user_id = current_user.user_id) # user_id에 관련한 부분 빠짐, 두 엔드포인트 전부
 
 @router.post("/auth/team/participation", status_code = status.HTTP_200_OK)

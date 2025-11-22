@@ -31,7 +31,7 @@ class JwtAuthService:
 
         return user
 
-    def refresh_acceess_token(self, token: str):
+    def refresh_access_token(self, token: str):
         payload_dict = verify_access_token(token = token)
 
         if not self.jwt_redis.check_blacklist(token = token):

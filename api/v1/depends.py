@@ -58,7 +58,6 @@ def get_current_user(
 ):
     return jwt_service.verify_token_and_get_user(token)
 
-
 def get_team_crud(db: Session = Depends(get_db)):
     return TeamCRUD(db)
 
