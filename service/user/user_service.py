@@ -1,18 +1,15 @@
 from starlette.responses import JSONResponse
-from sqlalchemy.exc import IntegrityError
 from fastapi import HTTPException, status
 
 from models import User
 from schemas.schema import UserCreate, UserResponse, UserLoginResponse, UserUpdate
-from service.jwt.token_generate import new_token_generate, jwt_decode_response
-from service.oauth.hash_oauth import hash_password, verify_password
-from service.redis.redis_service import save_refresh_redis, delete_refresh_redis
+from core.security import hash_password, verify_password, create_jwt_token
 
 
 class UserService:
-    def __init__(self, crud, token_service):
+    def __init__(self, crud, token_repository):
         self.crud = crud
-        self.token_service = token_service
+        self.token_repository = token_repository
 
     def login_user(self, user_id: str, user_pw: str)->UserLoginResponse:
         current_user = self.crud.get_by_user_id(user_id)
@@ -23,10 +20,8 @@ class UserService:
         if not verify_password(user_pw, current_user.hashed_pw):
             raise HTTPException(status_code=401, detail="비밀번호가 일치하지 않습니다")
 
-        access_token = new_token_generate(sub = user_id, expires_minutes= 30, type ="access")
-        refresh_token = new_token_generate(sub = user_id, expires_minutes = 10080, type="refresh")
-
-        save_refresh_redis(token=refresh_token, user_id = user_id) # 만료 시간은 default로 처리
+        access_token = create_jwt_token(user_id = user_id, type ="access")
+        refresh_token = create_jwt_token(user_id = user_id, type="refresh")
 
         return UserLoginResponse(
             user_id=current_user.user_id,
@@ -43,66 +38,24 @@ class UserService:
                 status_code = status.HTTP_400_BAD_REQUEST,
                 detail = "이미 등록된 회원"
             )
-        try:
-            hashed_password = hash_password(user.user_pw)
-            user_data = user.model_dump(exclude={'user_pw'})
-            db_user = User(**user_data, hashed_pw=hashed_password)
-            self.db.add(db_user)
-            self.db.commit()
-            self.db.refresh(db_user)
+        hashed_password = hash_password(user.user_pw)
+        user_data = user.model_dump(exclude={'user_pw'})
+        self.crud.set_user(user_data = user_data, hashed_pw = hashed_password)
 
-            return UserResponse(
-                user_id = db_user.user_id,
-                nickname=db_user.nickname,
-                register_date = db_user.register_date
-            )
-
-        except IntegrityError:
-            self.db.rollback()
-            raise HTTPException(
-                status_code = status.HTTP_400_BAD_REQUEST,
-                detail = "데이터 무결성 오류"
-            )
-        except Exception as e:
-            self.db.rollback()
-            raise HTTPException(
-                status_code = status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail = f"사용자 생성 실패 : {str(e)}"
-            )
-
-    def update_user(self, user: UserUpdate, current_user:dict):
-        cur_user = self.crud.get_by_user_id(current_user["sub"])
+    def update_user(self, user: UserUpdate, current_user: User):
+        cur_user = self.crud.get_by_user_id(current_user.user_id)
         if not cur_user:
             raise HTTPException(status_code = 404, detail="사용자를 찾을 수 없습니다")
 
         update_data = user.model_dump(exclude_unset = True)
 
-        if "user_pw" in update_data and update_data["user_pw"]:
-            update_data["hashed_pw"] = hash_password(update_data["user_pw"])
-
-        for key, value in update_data.items():
-            setattr(cur_user, key, value)
-
-        try:
-            self.db.commit()
-            self.db.refresh(cur_user)
-            return UserResponse(
-                user_id = cur_user.user_id,
-                nickname = cur_user.nickname,
-                register_date = cur_user.register_date
-            )
-        except Exception as e:
-            self.db.rollback()
-            raise HTTPException(status_code=500, detail=f"업데이트 실패: {str(e)}")
+        self.crud.update_user(update_data = update_data, cur_user = cur_user)
 
     def logout_user(self, token: str, current_user:dict):
         try:
-            payload = jwt_decode_response(token)
-
-            if payload["sub"] != current_user["sub"]:
-                raise HTTPException(403, "토큰이 현재 사용자와 맞지 않습니다.")
-
-            delete_refresh_redis(token)
+            payload = self.token_repository.decode_jwt(token = token)
+            self.token_repository.check_current_user(payload = payload, cur_user_id = current_user["user_id"])
+            self.token_repository.set_redis_refresh_token(token = token, user_id=current_user["user_id"])
 
             return JSONResponse(
                 status_code = status.HTTP_200_OK,

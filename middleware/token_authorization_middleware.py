@@ -4,7 +4,6 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from service.jwt.token_generate import jwt_decode_response
 
 SKIP_PREFIXES = (
     "/api/v1/auth/login",

@@ -1,5 +1,5 @@
 from typing import Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 from datetime import datetime
 
 class UserBase(BaseModel):
@@ -9,6 +9,14 @@ class UserBase(BaseModel):
     first_name : str = Field(..., max_length = 20, description="이용자 실제 이름")
     nickname : Optional[str] = Field(None, max_length=20, description="이용자 닉네임, default: 본인 실제 이름")
     email : str = Field(..., max_length = 50, description="ID찾기, 비번찾기, 가입 등에 사용 될 Email")
+
+class UserCurrentResponse(BaseModel):
+    user_id: str
+    nickname: str
+    email: str
+    register_date: datetime
+
+    model_config = ConfigDict(from_attributes=True)
 
 class UserCreate(UserBase):
     pass
@@ -40,15 +48,6 @@ class UserLoginResponse(BaseModel):
     refresh_token: str
     token_type : str
 
-class TokenSchemas(BaseModel):
-    token: str
-
-class UserLogout(TokenSchemas):
-    pass
-
-class RefreshTokenRequest(TokenSchemas):
-    pass
-
 class EmailRequest(BaseModel):
     type : bool
     user_id : Optional[str] = Field(..., max_length=20, description="비밀 번호 확인을 위한 유저 ID")
@@ -57,3 +56,12 @@ class EmailRequest(BaseModel):
 class EmailVerification(BaseModel):
     code : int
     email: str = Field(..., max_length=50, description="인증 이메일")
+
+class Token(BaseModel):
+    access_token: str
+    token_type: str
+
+class TokenPayload(BaseModel):
+    sub: str | None = None
+    type: str | None = None
+    exp: int | None = None

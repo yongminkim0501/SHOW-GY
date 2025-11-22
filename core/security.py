@@ -1,0 +1,54 @@
+import jwt
+import re
+from datetime import timedelta, datetime
+from passlib.context import CryptContext
+
+from schemas.schema import TokenPayload
+from core.config import settings
+
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+def hash_password(password:str)->str:
+    return pwd_context.hash(password)
+
+def verify_password(password: str, hashed_password: str)->bool:
+    return pwd_context.verify(password, hashed_password)
+
+def generate_code_user_id(user_id : str):
+    generated_team_code = hash_password(user_id)
+    clean_code = re.sub(r'[^A-Za-z0-9]', '', generated_team_code)
+    team_code = clean_code[:8].upper()
+    return team_code
+
+def verify_access_token(token: str) -> TokenPayload | None:
+    try:
+        payload = jwt_decode(token = token)
+        user_id: str = payload.get("sub")
+        if user_id is None:
+            return None
+        return TokenPayload(**payload)
+    except Exception as e:
+        return None
+
+def jwt_decode(token:str):
+    return jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+
+def create_jwt_token(user_id: str, type: str):
+    if type == "access":
+        insert_token_type = "access"
+        expires_minutes = settings.ACCESS_TOKEN_EXPIRE_MINUTES
+    else:
+        insert_token_type = "refresh",
+        expires_minutes = settings.REFRESH_TOKEN_EXPIRE_MINUTES
+    return _create_token(
+            data = {"sub": user_id},
+            expires_delta = timedelta(minutes=expires_minutes),
+            token_type = insert_token_type
+    )
+
+def _create_token(data : dict, expires_delta: timedelta, token_type:str):
+    to_encode = data.copy()
+    expire = datetime.utcnow() + expires_delta
+    to_encode.update({"exp":expire, "type":token_type})
+    return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+

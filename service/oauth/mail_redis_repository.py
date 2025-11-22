@@ -1,6 +1,5 @@
 import random
 
-from service.redis import redis_service
 from fastapi import HTTPException
 
 class MailCRUD:

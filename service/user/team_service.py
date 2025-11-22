@@ -1,5 +1,5 @@
 from models import (Team, UserTeam)
-from service.oauth.hash_oauth import generate_code_user_id
+from core.security import generate_code_user_id
 
 class TeamService:
     def __init__(self, crud):

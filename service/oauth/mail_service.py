@@ -6,17 +6,17 @@ from core.config import settings
 
 class MailService:
     def __init__(self, crud, user_crud, sender):
-        self.crud = crud
+        self.mail_repository = crud
         self.user_crud = user_crud
         self.sender = sender
 
     def match_email(self, email: str, code: int):
-        self.crud.match_email(email = email, code = code)
+        self.mail_repository.match_email(email = email, code = code)
 
     def mail_generate(self, type: bool, email:str, user_id: str= ""):
         try:
             if self.type_email(type=type, email=email, user_id=user_id):
-                check_bool = self.crud.send_verification_nm(email=email)
+                check_bool = self.mail_repository.send_verification_nm(email=email)
                 if check_bool:
                     return {
                         "success": True,
@@ -68,7 +68,7 @@ class MailService:
         return msg
 
     def send_verfification(self, email: str):
-        verify_nm = self.crud.send_verification_nm(email = email)
-        msg = self.crud.generate_msg(verify_num=verify_nm, email=email)
+        verify_nm = self.mail_repository.send_verification_nm(email = email)
+        msg = self.mail_repository.generate_msg(verify_num=verify_nm, email=email)
         check = self.sender.send_email(msg, email=email)
         return check
