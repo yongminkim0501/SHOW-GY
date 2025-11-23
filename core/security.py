@@ -3,7 +3,7 @@ import re
 from datetime import timedelta, datetime
 from passlib.context import CryptContext
 
-from schemas.schema import TokenPayload
+from schemas import TokenPayload
 from core.config import settings
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")

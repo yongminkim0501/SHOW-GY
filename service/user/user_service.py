@@ -1,8 +1,7 @@
-from starlette.responses import JSONResponse
 from fastapi import HTTPException, status
 
 from models import User
-from schemas.schema import UserCreate, UserResponse, UserLoginResponse, UserUpdate
+from schemas import UserLoginResponse, ResponseStatus, UserLoginResponseData, UserCreate, UserCreateResponse, UserUpdateResponse, UserUpdate
 from core.security import hash_password, verify_password, create_jwt_token
 
 
@@ -24,15 +23,18 @@ class UserService:
         refresh_token = create_jwt_token(user_id = user_id, type="refresh")
 
         return UserLoginResponse(
-            user_id=current_user.user_id,
-            nickname=current_user.nickname,
-            register_date=current_user.register_date,
-            access_token = access_token,
-            refresh_token = refresh_token,
-            token_type = "bearer"
+            status = ResponseStatus.SUCCESS,
+            data = UserLoginResponseData(
+                user_id = current_user.user_id,
+                nickname = current_user.nickname,
+                register_date = current_user.register_date,
+                access_token = access_token,
+                refresh_token = refresh_token,
+                token_type = "bearer"
+            )
         )
 
-    def create_user(self, user: UserCreate) -> UserResponse:
+    def create_user(self, user: UserCreate) -> UserCreateResponse:
         if self.crud.get_by_user_id(user.user_id):
             raise HTTPException(
                 status_code = status.HTTP_400_BAD_REQUEST,
@@ -53,3 +55,8 @@ class UserService:
 
     def delete_user(self, current_user: User):
         return self.crud.delete_user(user_id = current_user.user_id)
+
+    def register_re_password(self, user_id : str, user_pw: str):
+        cur_user = self.crud.get_by_user_id(user_id = user_id)
+        return self.crud.re_password_edit(user = cur_user, user_pw = user_pw)
+

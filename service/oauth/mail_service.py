@@ -2,38 +2,42 @@ from fastapi import HTTPException
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 
+from schemas import EmailVerificationResponse, ResponseStatus, EmailGenerateResponse, EmailResponseData
 from core.config import settings
 
 class MailService:
-    def __init__(self, crud, user_crud, sender):
-        self.mail_repository = crud
+    def __init__(self, mail_crud, user_crud, sender):
+        self.mail_repository = mail_crud
         self.user_crud = user_crud
         self.sender = sender
 
     def match_email(self, email: str, code: int):
         check = self.mail_repository.match_email(email = email, code = code)
+        # 이메일 인증 이후 반환 데이터가 어떤 과정이냐에 따라 다름, 이 부분에 대한 코드 분리 필요
+        check_user = self.user_crud.get_by_email(email = email)
         if check:
-            return {
-                "success": True,
-                "data": "인증에 성공했습니다."
-            }
-        return{
-            "success": False,
-            "data": "인증에 실패했습니다."
-        }
+            return EmailVerificationResponse(
+                status = ResponseStatus.SUCCESS,
+                data = EmailResponseData(
+                    user_id = check_user.user_id
+                )
+            )
+        return EmailVerificationResponse(
+            status = ResponseStatus.FALSE,
+            message = "이메일 인증에 실패했습니다."
+        )
     def mail_generate(self, type: bool, email:str, user_id: str= ""):
         try:
             if self.type_email(type=type, email=email, user_id=user_id):
                 check_bool = self.mail_repository.send_verification_nm(email=email)
                 if check_bool:
-                    return {
-                        "success": True,
-                        "message": "인증 번호가 전송되었습니다."
-                    }
-                return {
-                    "success": False,
-                    "message": "인증 번호 전송에 실패했습니다."
-                }
+                    return EmailGenerateResponse(
+                        status = ResponseStatus.SUCCESS
+                    )
+                return EmailGenerateResponse(
+                    status = ResponseStatus.FALSE,
+                    message = "인증번호 전송에 실패했습니다."
+                )
         except Exception as e:
             return {
                 "success": False,

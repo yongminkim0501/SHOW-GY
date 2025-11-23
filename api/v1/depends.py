@@ -54,7 +54,7 @@ def get_mail_service(
         mail_crud: MailCRUD = Depends(get_mail_crud),
         mail_sender: MailSender = Depends(get_mail_sender),
 )-> MailService:
-    return MailService(crud=mail_crud, user_crud = user_crud, sender=mail_sender)
+    return MailService(mail_crud = mail_crud, user_crud = user_crud, sender=mail_sender)
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
