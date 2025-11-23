@@ -1,6 +1,8 @@
+from pydantic import BaseModel, Field
 from typing import Optional
-from pydantic import BaseModel, Field, ConfigDict
 from datetime import datetime
+
+from schema_base import BaseResponse
 
 class UserBase(BaseModel):
     user_id: str = Field(..., max_length=20, description="이용자 가입 ID")
@@ -20,7 +22,7 @@ class UserUpdate(BaseModel):
     nickname: Optional[str] = Field(None, max_length=20, description="변경할 닉네임")
     email: Optional[str] = Field(None, max_length=50, description="변경할 이메일")
 
-class UserResponse(BaseModel):
+class UserResponseData(BaseModel):
     user_id : str = Field(..., max_length=20, description="유저 ID")
     nickname : str = Field(None, max_length=20, description="유저 닉네임")
     register_date: datetime
@@ -28,11 +30,37 @@ class UserResponse(BaseModel):
     class Config:
         from_attributes = True
 
+class UserUpdateResponseData(BaseModel):
+    user_id : str
+    user_pw: str | None
+    last_name: str | None
+    first_name: str | None
+    nickname: str | None
+    email: str | None
+
+    class Config:
+        from_attributes = True
+
+class UserDeleteResponseData(BaseModel):
+    user_id : str = Field(..., max_length=20, description="유저 ID")
+
+class UserCreateResponse(BaseResponse):
+    message : str = "유저 회원 가입 성공"
+    data: UserResponseData | None = None
+
+class UserUpdateResponse(BaseResponse):
+    message : str = "유저 데이터 업데이트 성공"
+    data: UserUpdateResponseData | None = None
+
+class UserDeleteResponse(BaseResponse):
+    message : str = "유저 삭제 성공"
+    data: UserDeleteResponseData | None = None
+
 class UserLogin(BaseModel):
     user_id : str = Field(..., max_length=20, description="로그인 ID")
     user_pw : str = Field(..., max_length=72, description="로그인 pw")
 
-class UserLoginResponse(BaseModel):
+class UserLoginResponseData(BaseModel):
     user_id: str = Field(..., max_length=20, description="유저 ID")
     nickname: str = Field(None, max_length=20, description="유저 닉네임")
     register_date : datetime
@@ -40,26 +68,15 @@ class UserLoginResponse(BaseModel):
     refresh_token: str
     token_type : str
 
-class EmailRequest(BaseModel):
-    type : bool
-    user_id : Optional[str] = Field(..., max_length=20, description="비밀 번호 확인을 위한 유저 ID")
-    email : str = Field(..., max_length = 50, description="인증 이메일")
+class UserLoginResponse(BaseResponse):
+    data: UserLoginResponseData | None = None
 
-class EmailVerification(BaseModel):
-    code : int
-    email: str = Field(..., max_length=50, description="인증 이메일")
+class UserLogoutResponse(BaseResponse):
+    message : str = "유저 로그아웃 되었습니다."
 
-class Token(BaseModel):
-    access_token: str
-    token_type: str
+class UserRePasswordRequest(BaseModel):
+    user_id : str = Field(..., max_length=20, description = "재설정 할 유저 접근하기 위한 유저 id")
+    user_pw : str = Field(..., max_length=72, description = "재설정 할 pw")
 
-class TokenPayload(BaseModel):
-    sub: str | None = None
-    type: str | None = None
-    exp: int | None = None
-
-class TeamGenerate(BaseModel):
-    team_name: str
-
-class TeamParticipate(BaseModel):
-    team_code: str
+class UserRePassword(BaseResponse):
+    message: str = "비밀번호 재설정에 성공하였습니다."
