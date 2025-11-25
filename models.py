@@ -29,6 +29,6 @@ class Team(Base):
 
 class UserTeam(Base):
     __tablename__ = "userteam"
-    user_id = Column(VARCHAR(20), primary_key = True, nullable=False)
-    team_id = Column(VARCHAR(20), primary_key = True, nullable=False)
+    team_id = Column(VARCHAR(20), primary_key = True, nullable=False, index=True)
+    user_id = Column(VARCHAR(20), primary_key = True, nullable=False, index=True)
     leader = Column(BOOLEAN, nullable= False, comment = "팀장 여부 저장")

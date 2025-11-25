@@ -8,6 +8,12 @@ class TeamCRUD:
     def find_team_by_team_code(self, team_code: str):
         return self.db.query(Team).filter(Team.team_id == team_code).first()
 
+    def find_all_team_member(self, team_code: str):
+        return self.db.query(UserTeam).filter(UserTeam.team_id == team_code)
+
+    def find_member_participate(self, member_id: str):
+        return self.db.query(UserTeam).filter(UserTeam.user_id == member_id)
+
     def register_team(self, team_code: str, team_name: str):
         try:
             db_team = Team(

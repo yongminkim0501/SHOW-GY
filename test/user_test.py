@@ -73,3 +73,5 @@ sample_user_login_data = {
 }
 sample_email = "test@example.com"
 class TestUserAPI:
+    def __init__(self):
+        self.test = None
