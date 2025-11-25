@@ -27,6 +27,7 @@ class TeamCRUD:
         except Exception as e:
             self.db.rollback()
             raise
+
     def register_team_user(self, team_code: str, user_id:str, leader:bool):
         try:
             db_team_user = UserTeam(
