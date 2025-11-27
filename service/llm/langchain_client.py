@@ -1,12 +1,15 @@
-import os
+from typing import List
 
-from langchain_groq import ChatGroq
+from langchain.agents import create_agent
 
-from core.config import settings
+class CreateAgent:
+    def __init__(self, model):
+        self.model = model
 
-os.environ["GROQ_API_KEY"] = settings.GROQ_API_KEY
-
-llm = ChatGroq(
-    model = "llama-3.3-70b-versatile",
-    temperature=0
-)
+    def get_llm_agent(self, tools: List | None = None):
+        agent = create_agent(
+            model = self.model,
+            tools = tools,
+            system_prompt = "You are a helpful assistant"
+        )
+        return agent
