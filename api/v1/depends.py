@@ -1,11 +1,21 @@
 from fastapi import Depends
 from redis import Redis
+from sqlalchemy.orm import Session
 
 from service.redis.redis_service import RedisClient
+from service.doc.doc_service import DocService
+from repository.doc.doc_repository import DocRepository
 from service.redis.redis_dependency import redis_client
 from service.llm.langchain_client import llm
 from service.llm.langchain_service import LangChainService
 from repository.llm.langchain_repository import LangChainRepository
+from database.local_develop_session import get_db
+
+def get_document_crud(db: Session = Depends(get_db))->DocRepository:
+    return DocRepository(db=db)
+
+def get_document_service(doc_repository: DocRepository = Depends(get_document_crud))->DocService:
+    return DocService(doc_repository=doc_repository)
 
 def get_llm()->llm:
     return llm
