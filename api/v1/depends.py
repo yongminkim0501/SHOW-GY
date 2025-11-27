@@ -20,8 +20,8 @@ def get_document_service(doc_repository: DocRepository = Depends(get_document_cr
 def get_llm()->llm:
     return llm
 
-def get_llm_client(llm: llm = Depends(get_llm))->LangChainService:
-    return LangChainService(llm=llm, doc_crud=None) # 문서에 대한 CRUD 만들어야
+def get_llm_client(llm: llm = Depends(get_llm), doc_crud: DocRepository = Depends(get_document_crud))->LangChainService:
+    return LangChainService(llm=llm, doc_crud=doc_crud)
 
 def get_redis()->redis_client:
     return redis_client
