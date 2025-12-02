@@ -1,8 +1,9 @@
 from fastapi import Request
 from fastapi.responses import JSONResponse
-from core.exceptions import BaseException
 
-async def global_exception_handler(request: Request, exc: BaseException):
+from core.exceptions import BaseCustomException
+
+async def global_exception_handler(request: Request, exc: BaseCustomException)->JSONResponse:
     return JSONResponse(
         status_code=exc.status_code,
         content={

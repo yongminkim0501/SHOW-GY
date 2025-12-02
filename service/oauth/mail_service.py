@@ -2,6 +2,7 @@ from fastapi import HTTPException
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 
+from core.exceptions import InvalidEmailCheck
 from schemas import EmailVerificationResponse, ResponseStatus, EmailGenerateResponse, EmailResponseData
 from core.config import settings
 
@@ -13,18 +14,16 @@ class MailService:
 
     def match_email(self, email: str, code: int):
         check = self.mail_repository.match_email(email = email, code = code)
-        # 이메일 인증 이후 반환 데이터가 어떤 과정이냐에 따라 다름, 이 부분에 대한 코드 분리 필요
         check_user = self.user_crud.get_by_email(email = email)
-        if check:
-            return EmailVerificationResponse(
-                status = ResponseStatus.SUCCESS,
-                data = EmailResponseData(
-                    user_id = check_user.user_id
-                )
-            )
+
+        if check is False:
+            raise InvalidEmailCheck()
+
         return EmailVerificationResponse(
-            status = ResponseStatus.FALSE,
-            message = "이메일 인증에 실패했습니다."
+            status = ResponseStatus.SUCCESS,
+            data = EmailResponseData(
+                user_id = check_user.user_id
+            )
         )
     def mail_generate(self, type: bool, email:str, user_id: str= ""):
         try:

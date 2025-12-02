@@ -1,60 +1,80 @@
-class BaseException(Exception):
+class BaseCustomException(Exception):
     def __init__(self, status_code: int, message: str):
         self.status_code = status_code
         self.message = message
 
-class UserNotFound(BaseException):
+class UserNotFound(BaseCustomException):
     def __init__(self):
         super().__init__(status_code=404, message="해당 유저를 찾을 수 없습니다.")
 
-class UserAlradyExistsByUserID(BaseException):
-    def __init__(self, user_id: str):
+class UserAlradyExistsByUserID(BaseCustomException):
+    def __init__(self, user_id:str):
         super().__init__(status_code=409, message= f"이미 존재하는 유저입니다: {user_id}")
 
-class UserAlreadyExists(BaseException):
+class UserAlreadyExists(BaseCustomException):
     def __init__(self, email:str):
         super().__init__(status_code=409, message=f"이미 등록된 이메일입니다: {email}")
 
-class UserFailUpdate(BaseException):
-    def __init__(self, detail: str):
+class UserFailUpdate(BaseCustomException):
+    def __init__(self, detail:str):
         super().__init__(status_code=500, message=f"업데이트에 실패하였습니다.")
 
-class UserFailDelete(BaseException):
-    def __init__(self, detail: str):
+class UserFailDelete(BaseCustomException):
+    def __init__(self, detail:str):
         super().__init__(status_code=500, message="유저 삭제에 실패했습니다.")
 
-class UserRePasswordFail(BaseException):
-    def __init__(self, detail: str):
+class UserRePasswordFail(BaseCustomException):
+    def __init__(self, detail:str):
         super().__init__(status_code=500, message="비밀번호 재설정에 실패했습니다.")
 
-class TeamNotFound(BaseException):
+class TeamNotFound(BaseCustomException):
     def __init__(self):
         super().__init__(status_code=404, message="해당 팀을 찾을 수 없습니다.")
 
-class TeamIntegrityError(BaseException):
-    def __init__(self, detail: str):
+class TeamIntegrityError(BaseCustomException):
+    def __init__(self, detail:str):
         super().__init__(status_code=409, message="무결성 제약 조건으로 인하여 팀 생성에 실패하였습니다.")
 
-class TeamAlreadyHasLeader(BaseException):
+class TeamAlreadyHasLeader(BaseCustomException):
     def __init__(self):
         super().__init__(status_code=409, message="이미 팀장이 존재합니다.")
 
-class InvalidPassword(BaseException):
+class InvalidPassword(BaseCustomException):
     def __init__(self):
         super().__init__(status_code=401, message="비밀번호가 일치하지 않습니다.")
 
-class EmailSendError(BaseException):
+class EmailSendError(BaseCustomException):
     def __init__(self):
         super().__init__(status_code=500, message="이메일 전송에 실패했습니다.")
 
-class RedisConnectionError(BaseException):
+class RedisFailGetData(BaseCustomException):
+    def __init__(self, detail:str):
+        super().__init__(status_code=500, message="Redis 데이터 가져오기에 실패하였습니다.")
+
+class RedisConnectionError(BaseCustomException):
     def __init__(self):
         super().__init__(status_code=503, message="Redis 서버 연결에 실패했습니다.")
 
-class DatabaseIntegrityError(BaseException):
+class RedisStoreFail(BaseCustomException):
+    def __init__(self, detail:str):
+        super().__init__(status_code=500, message="Redis 저장에 실패하였습니다.")
+
+class DatabaseIntegrityError(BaseCustomException):
     def __init__(self):
         super().__init__(status_code=409, message="데이터 무결성 제약 조건 위반이 발생했습니다.")
 
-class InternalServerError(BaseException):
-    def __init__(self, detail: str):
+class InternalServerError(BaseCustomException):
+    def __init__(self, detail:str):
         super().__init__(status_code=500, message=f"예상치 못한 서버 오류가 발생했습니다.")
+
+class InvalidEmailCheck(BaseCustomException):
+    def __init__(self):
+        super().__init__(status_code=401, message="이메일 인증에 실패했습니다.")
+
+class RedisTokenDeleteFail(BaseCustomException):
+    def __init__(self, detail:str):
+        super().__init__(status_code=401, message="인증번호가 만료되었거나 존재하지 않습니다.")
+
+class RedisCodeIsDone(BaseCustomException):
+    def __init__(self):
+        super().__init__(status_code=401, message="인증번호가 만료되었거나 존재하지 않습니다.")
