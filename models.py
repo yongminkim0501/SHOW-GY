@@ -18,7 +18,7 @@ class User(Base):
     nickname = Column(VARCHAR(20), nullable=True)
     last_name = Column(VARCHAR(8), nullable=False)
     first_name = Column(VARCHAR(20), nullable=False)
-    email = Column(VARCHAR(50), nullable=False)
+    email = Column(VARCHAR(50), nullable=False, unique=True)
     register_date = Column(TIMESTAMP, nullable=False, default=datetime.utcnow)
 
 class Team(Base):

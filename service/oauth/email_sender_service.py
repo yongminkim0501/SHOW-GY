@@ -3,8 +3,10 @@ import smtplib
 from core.config import settings
 
 class MailSender:
+
     def __init__(self):
         self.connection = None
+
     def __connect_email(self):
         connect_result = smtplib.SMTP(settings.SMTP_SERVER, settings.SMTP_PORT)
         connect_result.starttls()
