@@ -27,6 +27,18 @@ class UserRePasswordFail(BaseException):
     def __init__(self, detail: str):
         super().__init__(status_code=500, message="비밀번호 재설정에 실패했습니다.")
 
+class TeamNotFound(BaseException):
+    def __init__(self):
+        super().__init__(status_code=404, message="해당 팀을 찾을 수 없습니다.")
+
+class TeamIntegrityError(BaseException):
+    def __init__(self, detail: str):
+        super().__init__(status_code=409, message="무결성 제약 조건으로 인하여 팀 생성에 실패하였습니다.")
+
+class TeamAlreadyHasLeader(BaseException):
+    def __init__(self):
+        super().__init__(status_code=409, message="이미 팀장이 존재합니다.")
+
 class InvalidPassword(BaseException):
     def __init__(self):
         super().__init__(status_code=401, message="비밀번호가 일치하지 않습니다.")
@@ -44,5 +56,5 @@ class DatabaseIntegrityError(BaseException):
         super().__init__(status_code=409, message="데이터 무결성 제약 조건 위반이 발생했습니다.")
 
 class InternalServerError(BaseException):
-    def __init__(self, detail):
+    def __init__(self, detail: str):
         super().__init__(status_code=500, message=f"예상치 못한 서버 오류가 발생했습니다.")

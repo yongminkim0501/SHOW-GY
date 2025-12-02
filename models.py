@@ -1,5 +1,5 @@
 from sqlalchemy import (
-    Column, BOOLEAN
+    Column, BOOLEAN, UniqueConstraint, and_
 
 )
 from sqlalchemy.dialects.mysql import (

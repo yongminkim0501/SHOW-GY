@@ -1,4 +1,5 @@
 import jwt
+import uuid
 import re
 from datetime import timedelta, datetime
 from passlib.context import CryptContext
@@ -18,6 +19,12 @@ def generate_code_user_id(user_id : str):
     generated_team_code = hash_password(user_id)
     clean_code = re.sub(r'[^A-Za-z0-9]', '', generated_team_code)
     team_code = clean_code[:8].upper()
+    return team_code
+
+def random_generate_code_user_id():
+    random_uuid_string = uuid.uuid4().hex
+    team_code = random_uuid_string[:8].upper()
+
     return team_code
 
 def verify_access_token(token: str) -> TokenPayload | None:
