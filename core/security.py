@@ -4,6 +4,7 @@ import re
 from datetime import timedelta, datetime
 from passlib.context import CryptContext
 
+from core.exceptions import UserNotFound, UnexpectedReason
 from schemas import TokenPayload
 from core.config import settings
 
@@ -32,10 +33,10 @@ def verify_access_token(token: str) -> TokenPayload | None:
         payload = jwt_decode(token = token)
         user_id: str = payload.get("sub")
         if user_id is None:
-            return None
+            raise UserNotFound
         return TokenPayload(**payload)
     except Exception as e:
-        return None
+        raise UnexpectedReason(e=str(e))
 
 def jwt_decode(token:str):
     return jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])

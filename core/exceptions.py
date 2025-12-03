@@ -3,6 +3,10 @@ class BaseCustomException(Exception):
         self.status_code = status_code
         self.message = message
 
+class UnexpectedReason(BaseCustomException):
+    def __init__(self, e: str):
+        super().__init__(status_code=500, message=f"예기치 못한 에러가 발생하였습니다. error: {e}")
+
 class UserNotFound(BaseCustomException):
     def __init__(self):
         super().__init__(status_code=404, message="해당 유저를 찾을 수 없습니다.")
