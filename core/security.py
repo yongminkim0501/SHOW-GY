@@ -1,9 +1,11 @@
 import jwt
+import uuid
 import re
 from datetime import timedelta, datetime
 from passlib.context import CryptContext
 
-from schemas.schema import TokenPayload
+from core.exceptions import UserNotFound, UnexpectedReason
+from schemas import TokenPayload
 from core.config import settings
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -20,15 +22,21 @@ def generate_code_user_id(user_id : str):
     team_code = clean_code[:8].upper()
     return team_code
 
+def random_generate_code_user_id():
+    random_uuid_string = uuid.uuid4().hex
+    team_code = random_uuid_string[:8].upper()
+
+    return team_code
+
 def verify_access_token(token: str) -> TokenPayload | None:
     try:
         payload = jwt_decode(token = token)
         user_id: str = payload.get("sub")
         if user_id is None:
-            return None
+            raise UserNotFound
         return TokenPayload(**payload)
     except Exception as e:
-        return None
+        raise UnexpectedReason(e=str(e))
 
 def jwt_decode(token:str):
     return jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
