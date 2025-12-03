@@ -30,9 +30,9 @@ class UserCRUD:
                 status = ResponseStatus.SUCCESS,
                 data = db_user
             )
-        except IntegrityError:
+        except IntegrityError as e:
             self.db.rollback()
-            raise DatabaseIntegrityError()
+            raise DatabaseIntegrityError(detail=str(e))
 
         except Exception as e:
             self.db.rollback()
@@ -55,7 +55,7 @@ class UserCRUD:
             )
         except IntegrityError as e:
             self.db.rollback()
-            raise DatabaseIntegrityError()
+            raise DatabaseIntegrityError(detail=str(e))
 
         except Exception as e:
             self.db.rollback()

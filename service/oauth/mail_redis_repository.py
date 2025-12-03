@@ -1,7 +1,5 @@
 import random
 
-from fastapi import HTTPException
-
 from core.exceptions import RedisCodeIsDone
 
 

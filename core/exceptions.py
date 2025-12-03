@@ -7,6 +7,14 @@ class UserNotFound(BaseCustomException):
     def __init__(self):
         super().__init__(status_code=404, message="해당 유저를 찾을 수 없습니다.")
 
+class UserNotFoundByEmail(BaseCustomException):
+    def __init__(self, email:str):
+        super().__init__(status_code=404, message=f"해당 이메일로 가입된 유저를 찾을 수 없습니다. 이메일 : {email}")
+
+class NotMatchUserIdAndEmail(BaseCustomException):
+    def __init__(self):
+        super().__init__(status_code=400, message=f"유저의 아이디와 이메일이 일치하지 않습니다.")
+
 class UserAlradyExistsByUserID(BaseCustomException):
     def __init__(self, user_id:str):
         super().__init__(status_code=409, message= f"이미 존재하는 유저입니다: {user_id}")
@@ -43,8 +51,12 @@ class InvalidPassword(BaseCustomException):
     def __init__(self):
         super().__init__(status_code=401, message="비밀번호가 일치하지 않습니다.")
 
-class EmailSendError(BaseCustomException):
+class EmailConnectionFail(BaseCustomException):
     def __init__(self):
+        super().__init__(status_code=401, message="이메일 서버 연결에 실패하였습니다.")
+
+class EmailSendError(BaseCustomException):
+    def __init__(self, detail:str|None=None):
         super().__init__(status_code=500, message="이메일 전송에 실패했습니다.")
 
 class RedisFailGetData(BaseCustomException):
@@ -60,7 +72,7 @@ class RedisStoreFail(BaseCustomException):
         super().__init__(status_code=500, message="Redis 저장에 실패하였습니다.")
 
 class DatabaseIntegrityError(BaseCustomException):
-    def __init__(self):
+    def __init__(self, detail:str):
         super().__init__(status_code=409, message="데이터 무결성 제약 조건 위반이 발생했습니다.")
 
 class InternalServerError(BaseCustomException):
