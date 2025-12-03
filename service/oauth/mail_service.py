@@ -1,7 +1,7 @@
-from fastapi import HTTPException
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 
+from core.exceptions import InvalidEmailCheck, UserNotFoundByEmail, NotMatchUserIdAndEmail, EmailSendError
 from schemas import EmailVerificationResponse, ResponseStatus, EmailGenerateResponse, EmailResponseData
 from core.config import settings
 
@@ -13,36 +13,25 @@ class MailService:
 
     def match_email(self, email: str, code: int):
         check = self.mail_repository.match_email(email = email, code = code)
-        # 이메일 인증 이후 반환 데이터가 어떤 과정이냐에 따라 다름, 이 부분에 대한 코드 분리 필요
+
+        if check is False:
+            raise InvalidEmailCheck()
+
         check_user = self.user_crud.get_by_email(email = email)
-        if check:
-            return EmailVerificationResponse(
-                status = ResponseStatus.SUCCESS,
-                data = EmailResponseData(
-                    user_id = check_user.user_id
-                )
-            )
+
         return EmailVerificationResponse(
-            status = ResponseStatus.FALSE,
-            message = "이메일 인증에 실패했습니다."
+            status = ResponseStatus.SUCCESS,
+            data = EmailResponseData(
+                user_id = check_user.user_id
+            )
         )
     def mail_generate(self, type: bool, email:str, user_id: str= ""):
-        try:
-            if self.type_email(type=type, email=email, user_id=user_id):
-                check_bool = self.mail_repository.send_verification_nm(email=email)
-                if check_bool:
-                    return EmailGenerateResponse(
-                        status = ResponseStatus.SUCCESS
-                    )
-                return EmailGenerateResponse(
-                    status = ResponseStatus.FALSE,
-                    message = "인증번호 전송에 실패했습니다."
-                )
-        except Exception as e:
-            return {
-                "success": False,
-                "message": f"인증 번호 전송에 실패했습니다. {str(e)}"
-            }
+        self.type_email(type=type, email=email, user_id=user_id)
+        self.send_verfification(email=email)
+
+        return EmailGenerateResponse(
+            status=ResponseStatus.SUCCESS
+        )
 
     def type_email(self, type:bool, email:str, user_id: str = ""):
         if type:
@@ -52,16 +41,16 @@ class MailService:
     def __request_email(self, email:str):
         user_by_email = self.user_crud.get_by_email(email)
         if not user_by_email:
-            raise HTTPException(status_code=404, detail="해당 이메일로 가입된 사용자가 없습니다.")
+            raise UserNotFoundByEmail(email=email)
         return True
 
     def __request_email_with_id(self, email: str, user_id: str):
         user_by_email = self.user_crud.get_by_email(email)
         if not user_by_email:
-            raise HTTPException(status_code=404, detail="해당 이메일로 가입된 사용자가 없습니다.")
+            raise UserNotFoundByEmail(email=email)
 
         if user_by_email.user_id != user_id:
-            raise HTTPException(status_code=400, detail="이메일과 아이디가 일치하지 않습니다.")
+            raise NotMatchUserIdAndEmail()
         return True
 
     def __generate_msg(verify_num: int, email: str):
@@ -83,4 +72,6 @@ class MailService:
         verify_nm = self.mail_repository.send_verification_nm(email = email)
         msg = self.mail_repository.generate_msg(verify_num=verify_nm, email=email)
         check = self.sender.send_email(msg, email=email)
-        return check
+        if check is True:
+            return check
+        raise EmailSendError()

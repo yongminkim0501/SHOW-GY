@@ -3,6 +3,8 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 from typing import Optional
 
+from core.exceptions import DatabaseIntegrityError, InternalServerError, UserFailUpdate, UserFailDelete, \
+    UserRePasswordFail
 from core.security import hash_password
 from models import User
 from schemas import UserCreateResponse, ResponseStatus, UserUpdateResponse,UserDeleteResponse, UserDeleteResponseData, UserRePassword
@@ -28,18 +30,13 @@ class UserCRUD:
                 status = ResponseStatus.SUCCESS,
                 data = db_user
             )
-        except IntegrityError:
+        except IntegrityError as e:
             self.db.rollback()
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="데이터 무결성 오류"
-            )
+            raise DatabaseIntegrityError(detail=str(e))
+
         except Exception as e:
             self.db.rollback()
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"사용자 생성 실패 : {str(e)}"
-            )
+            raise InternalServerError(detail=str(e))
 
     def update_user(self, update_data: dict, cur_user: User):
         if "user_pw" in update_data and update_data["user_pw"]:
@@ -56,9 +53,13 @@ class UserCRUD:
                 status=ResponseStatus.SUCCESS,
                 data=cur_user
             )
+        except IntegrityError as e:
+            self.db.rollback()
+            raise DatabaseIntegrityError(detail=str(e))
+
         except Exception as e:
             self.db.rollback()
-            raise HTTPException(status_code=500, detail=f"업데이트 실패: {str(e)}")
+            raise UserFailUpdate(detail = str(e))
 
     def delete_user(self, user_id: str):
         try:
@@ -71,10 +72,8 @@ class UserCRUD:
                 )
             )
         except Exception as e:
-            return {
-                "success": False,
-                "message": f"삭제에 실패했습니다. Error: {str(e)}"
-            }
+            return UserFailDelete(detail = str(e))
+
     def re_password_edit(self, user: User, user_pw: str):
         user.hashed_pw = hash_password(user_pw)
         try:
@@ -83,4 +82,4 @@ class UserCRUD:
                 status = ResponseStatus.SUCCESS
             )
         except Exception as e:
-            raise
+            raise UserRePasswordFail(detail = str(e))

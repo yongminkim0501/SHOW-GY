@@ -1,5 +1,5 @@
 from sqlalchemy import (
-    Column, BOOLEAN
+    Column, BOOLEAN, UniqueConstraint, and_
 
 )
 from sqlalchemy.dialects.mysql import (
@@ -18,7 +18,7 @@ class User(Base):
     nickname = Column(VARCHAR(20), nullable=True)
     last_name = Column(VARCHAR(8), nullable=False)
     first_name = Column(VARCHAR(20), nullable=False)
-    email = Column(VARCHAR(50), nullable=False)
+    email = Column(VARCHAR(50), nullable=False, unique=True)
     register_date = Column(TIMESTAMP, nullable=False, default=datetime.utcnow)
 
 class Team(Base):
@@ -29,6 +29,6 @@ class Team(Base):
 
 class UserTeam(Base):
     __tablename__ = "userteam"
-    user_id = Column(VARCHAR(20), primary_key = True, nullable=False)
-    team_id = Column(VARCHAR(20), primary_key = True, nullable=False)
+    team_id = Column(VARCHAR(20), primary_key = True, nullable=False, index=True)
+    user_id = Column(VARCHAR(20), primary_key = True, nullable=False, index=True)
     leader = Column(BOOLEAN, nullable= False, comment = "팀장 여부 저장")

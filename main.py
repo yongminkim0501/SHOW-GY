@@ -1,10 +1,14 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from core.exceptions import BaseCustomException
+from core.handlers import global_exception_handler
 from api.v1.api import router as router_v1
 from core.config import settings
 
 app = FastAPI()
+
+app.add_exception_handler(BaseCustomException, global_exception_handler)
 
 app.add_middleware(
     CORSMiddleware,
