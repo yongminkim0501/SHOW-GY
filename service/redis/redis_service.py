@@ -1,7 +1,5 @@
 import redis
 
-from typing_extensions import deprecated
-
 from service.redis.redis_singleton import Singleton
 from core.config import settings
 
@@ -20,7 +18,6 @@ class RedisClient(metaclass=Singleton):
     def delete_redis_data(self, key: str):
         return self.client.delete(key)
 
-    @deprecated
     def get_redis_data(self, key):
         return self.client.get(key)
 
@@ -31,10 +28,24 @@ class RedisClient(metaclass=Singleton):
             raise Exception(f"error가 발생했습니다. error 내용 : {str(e)}")
 
     def check_redis_data(self, key:str) -> bool:
+        '''
+        :param key: 키로 저장 되어 있는지 확인하는 용도
+        :return: 있으면 True, 없으면 False
+        '''
         return bool(self.client.exists(key))
 
     def hget_redis_data(self, key:str, data:str):
+        '''
+        :param key: 해시 키
+        :param data: 해시 키 밑 지정 필드 값 (있으면 덮어 씌움)
+        :return:
+        '''
         return self.client.hset(key, data)
 
-    def hset_structed_redis_data(self, key:str, struct, data):
-        return self.client.hset(key, struct, data)
+    def hset_structed_redis_data(self, key:str, data):
+        '''
+        :param key: Redis 해시 키 값
+        :param data: 해시 키 밑 멀티 필드 값 (있으면 덮어 씌움)
+        :return:
+        '''
+        return self.client.hmset(key, data)

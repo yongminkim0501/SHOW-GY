@@ -53,7 +53,10 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES : int
     REFRESH_TOKEN_EXPIRE_MINUTES : int
 
-    GROQ_API_KEY = str
+    GROQ_API_KEY : str
+
+    HEAVY_MODEL: str = "llama-3.3-70b-versatile"
+    LIGHT_MODEL: str = "llama-3.1-8b-instant"
 
     class Config:
         env_file = ".env"
