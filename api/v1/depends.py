@@ -1,15 +1,14 @@
 from fastapi import Depends
-from redis import Redis
+from sqlalchemy.orm import Session
 
-from service.redis.redis_service import RedisClient
-from chatbot.workflows.workflow import compile_agent_graph
-from chatbot.service import LLM_service
+from database.local_develop_session import get_db
+# from database.mariadb_session import get_db
+from service.llm.llm_repository import LLM_repository
+from service.llm.llm_service import LLM_service
 
-def get_compiled_graph()->compile_agent_graph:
-    return compile_agent_graph()
+def get_llm_repo(db: Session = Depends(get_db)) -> LLM_repository:
+    return LLM_repository(db = db)
 
-def get_llm_service(graph:compile_agent_graph = Depends(get_compiled_graph))->LLM_service:
-    return LLM_service(graph = graph)
-
-
+def get_llm_service(repo: LLM_repository = get_llm_repo):
+    return LLM_service(repo = repo)
 
