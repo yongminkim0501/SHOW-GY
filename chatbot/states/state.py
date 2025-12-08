@@ -9,9 +9,9 @@ class RouteDecision(BaseModel):
 
 class LangGraph_State(TypedDict):
     # 기존 필드
-    query: str
+    query: str | None
     redis_original_key: str
-    redis_tagged_key: str
+    redis_tagged_key: str | None
     iteration_count: int
 
     # [추가] Dispatcher가 판단한 경로를 저장할 필드

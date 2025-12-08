@@ -1,9 +1,10 @@
 import redis
 
-from service.redis.redis_singleton import Singleton
-from core.config import settings
 
-class RedisClient(metaclass=Singleton):
+from core.config import settings
+from core.interface import AbstractCacheClient
+
+class RedisClient(AbstractCacheClient):
     def __init__(self):
         self.pool = redis.ConnectionPool(
             host=settings.REDIS_HOST,
@@ -21,9 +22,9 @@ class RedisClient(metaclass=Singleton):
     def get_redis_data(self, key):
         return self.client.get(key)
 
-    def save_redis_data(self, key, value, exp: int):
+    def save_redis_data(self, key, data, exp: int):
         try:
-            self.client.setex(key, exp, value)
+            self.client.setex(key, exp, data)
         except Exception as e:
             raise Exception(f"error가 발생했습니다. error 내용 : {str(e)}")
 
@@ -42,7 +43,7 @@ class RedisClient(metaclass=Singleton):
         '''
         return self.client.hset(key, data)
 
-    def hset_structed_redis_data(self, key:str, data):
+    def hset_struct_redis_data(self, key:str, data):
         '''
         :param key: Redis 해시 키 값
         :param data: 해시 키 밑 멀티 필드 값 (있으면 덮어 씌움)

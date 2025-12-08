@@ -58,6 +58,8 @@ class Settings(BaseSettings):
     HEAVY_MODEL: str = "llama-3.3-70b-versatile"
     LIGHT_MODEL: str = "llama-3.1-8b-instant"
 
+    EXPIRY_TIME_SECONDS = 86400
+
     class Config:
         env_file = ".env"
         case_sensitive = True
