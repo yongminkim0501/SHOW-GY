@@ -21,7 +21,10 @@ async def large_language_model_call(
         ]
 ):
 
-    initial_state = {"query": query, ...}
+    initial_state = {
+        "query": query,
+        "iteration_count": 0,
+    }
 
     final_state = langgraph_app.invoke(
         initial_state,
