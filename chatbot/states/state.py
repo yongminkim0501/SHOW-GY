@@ -1,4 +1,4 @@
-from typing import TypedDict, Literal
+from typing import TypedDict, Literal, List
 from pydantic import BaseModel, Field
 # 데이터 스키마 라인 비슷 (Graph State)
 class RouteDecision(BaseModel):
@@ -13,7 +13,7 @@ class LangGraph_State(TypedDict):
     redis_original_key: str
     redis_tagged_key: str | None
     iteration_count: int
-
+    extract_topic : str | None
     # [추가] Dispatcher가 판단한 경로를 저장할 필드
     # (first, second, exception 중 하나의 값을 가짐)
     classification: str

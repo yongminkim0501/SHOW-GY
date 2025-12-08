@@ -1,6 +1,8 @@
 from langgraph.graph import StateGraph, START, END
 
-from chatbot.nodes.node import dispatcher_node, first_llm_node, second_llm_node, exception_node
+from chatbot.nodes.node import (
+    dispatcher_node, first_llm_node, second_llm_node, exception_node, topic_extract_node
+)
 from chatbot.routes.route import decide_route
 from chatbot.states.state import LangGraph_State
 
@@ -11,7 +13,7 @@ graph.add_node("first_llm", first_llm_node)
 graph.add_node("second_llm", second_llm_node)
 graph.add_node("exception", exception_node)
 
-graph.add_node("selection_main_topic", lambda s: print("메인 토픽 선정"))
+graph.add_node("selection_main_topic", topic_extract_node)
 graph.add_node("check_ban_list", lambda s: print("금칙어 확인"))
 graph.add_node("selection_negative_sentence", lambda s: print("부정 문장 선정"))
 
