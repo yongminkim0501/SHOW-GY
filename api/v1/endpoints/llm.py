@@ -1,14 +1,15 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, status
 
 from api.v1.depends import get_db_repo, get_redis_client
-from chatbot.workflows.workflow import app as langgraph_app
+from chatbot.service import llm_response
 from core.interface import AbstractLLMRepository, AbstractCacheClient
+from schemas.schema import LLM_Response
 
 router = APIRouter(tags = ["챗봇"])
 
-@router.post("/api/v1/llm")
+@router.post("/api/v1/llm", response_model = LLM_Response, status_code = status.HTTP_200_OK)
 async def large_language_model_call(
         query: str,
         db_repo: Annotated[
@@ -20,21 +21,4 @@ async def large_language_model_call(
             Depends(get_redis_client)
         ]
 ):
-
-    initial_state = {
-        "query": query,
-        "iteration_count": 0,
-    }
-
-    final_state = langgraph_app.invoke(
-        initial_state,
-        config={
-            "recursion_limit": 50,
-            "configurable": {
-                "redis_client": redis_client,
-                "repo": db_repo
-            }
-        }
-    )
-
-    return {"status": "success", "data": final_state}
+    return llm_response(query = query, redis_client = redis_client, db_repo = db_repo)

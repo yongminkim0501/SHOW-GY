@@ -1,0 +1,23 @@
+from chatbot.workflows.workflow import app as langgraph_app
+from schemas.schema import LLM_Response
+
+
+def llm_response(query: str, redis_client, db_repo):
+    initial_state = {
+        "query": query,
+        "iteration_count": 0,
+    }
+    final_state = langgraph_app.invoke(
+        initial_state,
+        config={
+            "recursion_limit": 50,
+            "configurable": {
+                "redis_client": redis_client,
+                "repo": db_repo
+            }
+        }
+    )
+    return LLM_Response(
+        status = "success",
+        data = final_state
+    )
