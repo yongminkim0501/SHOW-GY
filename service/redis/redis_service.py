@@ -1,8 +1,8 @@
 import redis
 
-
 from core.config import settings
 from core.interface import AbstractCacheClient
+from service.redis.redis_error_check import handle_redis_connection_error
 
 class RedisClient(AbstractCacheClient):
     def __init__(self):
@@ -16,18 +16,19 @@ class RedisClient(AbstractCacheClient):
         )
         self.client = redis.Redis(connection_pool=self.pool)
 
+    @handle_redis_connection_error
     def delete_redis_data(self, key: str):
         return self.client.delete(key)
 
+    @handle_redis_connection_error
     def get_redis_data(self, key):
         return self.client.get(key)
 
+    @handle_redis_connection_error
     def save_redis_data(self, key, data, exp: int):
-        try:
-            self.client.setex(key, exp, data)
-        except Exception as e:
-            raise Exception(f"error가 발생했습니다. error 내용 : {str(e)}")
+        self.client.setex(key, exp, data)
 
+    @handle_redis_connection_error
     def check_redis_data(self, key:str) -> bool:
         '''
         :param key: 키로 저장 되어 있는지 확인하는 용도
@@ -35,6 +36,7 @@ class RedisClient(AbstractCacheClient):
         '''
         return bool(self.client.exists(key))
 
+    @handle_redis_connection_error
     def hget_redis_data(self, key:str, data:str):
         '''
         :param key: 해시 키
@@ -43,6 +45,7 @@ class RedisClient(AbstractCacheClient):
         '''
         return self.client.hset(key, data)
 
+    @handle_redis_connection_error
     def hset_struct_redis_data(self, key:str, data):
         '''
         :param key: Redis 해시 키 값

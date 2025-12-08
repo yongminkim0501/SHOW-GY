@@ -16,7 +16,7 @@ def saver_tool(state: LangGraph_State, repo: AbstractLLMRepository) -> dict:
 def save_data_in_redis(document:str, redis_client: AbstractCacheClient)->Any:
     redis_unique_key = create_unique_key(document)
     redis_client.save_redis_data(key=redis_unique_key, data=document, exp=Settings.EXPIRY_TIME_SECONDS)
-    return redis_unique_key, True
+    return redis_unique_key
 
 def extract_topic(redis_key: str, redis_client: AbstractCacheClient)->dict:
     document = redis_client.get_redis_data(key = redis_key)
@@ -24,4 +24,3 @@ def extract_topic(redis_key: str, redis_client: AbstractCacheClient)->dict:
     response = topic_chain.invoke({"input": document})
 
     return {"extract_topic_sentence": response}
-
