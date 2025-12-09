@@ -2,8 +2,9 @@ from chatbot.workflows.workflow import app as langgraph_app
 from schemas.schema import LLM_Response
 
 
-def llm_response(query: str, redis_client, db_repo):
+def llm_response(data: str, query: str, redis_client, db_repo):
     initial_state = {
+        "data": data,
         "query": query,
         "iteration_count": 0,
     }

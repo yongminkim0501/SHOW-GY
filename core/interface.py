@@ -1,7 +1,9 @@
 from typing import Protocol
 
+from schemas.schema import Ban_List_Response
+
 class AbstractLLMRepository(Protocol):
-    def save_response(self, response: str)->None: ...
+    def get_ban_list(self, user_name: str)->Ban_List_Response: ...
 
 class AbstractCacheClient(Protocol):
     def delete_redis_data(self, key: str): ...

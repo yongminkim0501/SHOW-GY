@@ -8,10 +8,12 @@ class RouteDecision(BaseModel):
     )
 
 class LangGraph_State(TypedDict):
-    query: str | None
-    redis_original_key: str | None
-    redis_tagged_key: str | None
-    iteration_count: int
+    data: str | None
+    query : str | None
+    approve_user : str | None
+    redis_original_key : str | None
+    redis_tagged_key : str | None
+    iteration_count : int
     extract_topic : str | None
     # [추가] Dispatcher가 판단한 경로를 저장할 필드
     # (first, second, exception 중 하나의 값을 가짐)
