@@ -20,5 +20,5 @@ class Check_Ban_List_Response(BaseModel):
     ban_context: List[str] | None
 
 class TopicExtraction(BaseModel):
-    topic: str = Field(description="문서에서 추출한 주제문")
-    approve_user: str | None = Field(description="승인자 이름")
+    topic: str = Field(description="문서에서 추출한 주제문") | None
+    approve_user: str | None = Field(description="승인자 이름") | None

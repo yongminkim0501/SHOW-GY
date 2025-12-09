@@ -5,6 +5,7 @@ from chatbot.states.state import LangGraph_State, RouteDecision
 from chatbot.config.llm import fast_model
 from chatbot.langchain_service.tools.tool import extract_topic, save_data_in_redis, check_ban_list
 from core.interface import AbstractCacheClient, AbstractLLMRepository
+from schemas.schema import Check_Ban_List_Response
 
 
 def dispatcher_node(state: LangGraph_State):
@@ -36,7 +37,6 @@ def topic_extract_node(state: LangGraph_State, redis_client: AbstractCacheClient
         redis_key = state["redis_original_key"],
         redis_client = redis_client
     )
-
     update_data = {
         "extract_topic" : extract_data.topic,
         "approver": extract_data.approve_user
@@ -44,8 +44,11 @@ def topic_extract_node(state: LangGraph_State, redis_client: AbstractCacheClient
     print("메인 토픽 선정 노드 진입 -> 디버깅 용")
     return update_data
 
-def selection_negative_sentence_node(user_name: str, state: LangGraph_State, db: AbstractLLMRepository):
-    check_ban_list(user_name = user_name, repo = db)
+def selection_negative_sentence_node(state: LangGraph_State, db: AbstractLLMRepository):
+    ban_list_response: Check_Ban_List_Response = check_ban_list(user_name = state["approve_user"], repo = db)
+
+    ban_word_data = ban_list_response.ban_word if ban_list_response.ban_word is not None else None
+    ban_context_data = ban_list_response.ban_context if ban_list_response.ban_context is not None else None
 
 def second_llm_node(state: LangGraph_State):
     print("✏️ 2차 LLM 노드 진입 (수정 로직)")

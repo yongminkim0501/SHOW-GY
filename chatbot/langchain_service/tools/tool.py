@@ -36,7 +36,7 @@ def extract_topic(query:str,redis_key: str, redis_client: AbstractCacheClient)->
 
 def check_ban_list(user_name:str, repo: AbstractLLMRepository)-> Check_Ban_List_Response:
     ban_data = repo.get_ban_list(user_name=user_name)
-
+    # 여기서는 ban_list는 그냥 불러오고 ban_type을 통해 확인하였으나 ban 테이블 자체를 나눌 수도 있음
     if ban_data.type == "word":
         ban_word = ban_data.bans_list
 
