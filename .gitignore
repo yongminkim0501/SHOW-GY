@@ -1,0 +1,21 @@
+# 가상환경
+venv/
+.venv/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# PyCharm
+.idea/
+
+# macOS
+.DS_Store
+
+# 환경변수
+.env
+EOF
