@@ -22,3 +22,7 @@ class Check_Ban_List_Response(BaseModel):
 class TopicExtraction(BaseModel):
     topic: str = Field(description="문서에서 추출한 주제문") | None
     approve_user: str | None = Field(description="승인자 이름") | None
+
+class CheckBanWord(BaseModel):
+    negative_sentence_List = List[str] | None
+

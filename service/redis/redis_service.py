@@ -37,13 +37,13 @@ class RedisClient(AbstractCacheClient):
         return bool(self.client.exists(key))
 
     @handle_redis_connection_error
-    def hget_redis_data(self, key:str, data:str):
+    def hget_redis_data(self, key:str, field:str):
         '''
         :param key: 해시 키
-        :param data: 해시 키 밑 지정 필드 값 (있으면 덮어 씌움)
-        :return:
+        :param field: 해시 키 밑 지정 필드 값
+        :return: 특정 필드 값 조회 (가져오기)
         '''
-        return self.client.hset(key, data)
+        return self.client.hget(key, field)
 
     @handle_redis_connection_error
     def hset_struct_redis_data(self, key:str, data):
@@ -52,4 +52,13 @@ class RedisClient(AbstractCacheClient):
         :param data: 해시 키 밑 멀티 필드 값 (있으면 덮어 씌움)
         :return:
         '''
-        return self.client.hmset(key, data)
+        return self.client.hset(key, data)
+
+    @handle_redis_connection_error
+    def get_all_document_by_sentence_list(self, key):
+        # document 전체 문장 가져오기 by Sentence List
+        return self.client.hgetall(key)
+
+    @handle_redis_connection_error
+    def save_set_redis_data(self, sent_id, doc_id, text):
+        return self.client.hset(sent_id, mapping = {"text": text, "doc_id": doc_id})

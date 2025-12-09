@@ -1,13 +1,12 @@
-from typing import Any
+from typing import Any, List
 
 from chatbot.config.llm import fast_model
 from chatbot.states.state import LangGraph_State
 from chatbot.prompts.prompt import topic_prompt
-from core.exceptions import ChainRunningError
 from core.interface import AbstractLLMRepository, AbstractCacheClient
 from core.security import create_unique_key
 from core.config import Settings
-from schemas.schema import Check_Ban_List_Response, TopicExtraction
+from schemas.schema import Check_Ban_List_Response, TopicExtraction, BanWordRequest
 
 
 def saver_tool(state: LangGraph_State, repo: AbstractLLMRepository) -> dict:
@@ -47,3 +46,16 @@ def check_ban_list(user_name:str, repo: AbstractLLMRepository)-> Check_Ban_List_
         ban_word = ban_word, # If, elif를 사용하였기 때문에 참조 전 할당 가능성에 대해서 주의문 띄움, 실제로는 None으로 처리 가능하기 때문에 일단 무시
         ban_context = ban_context
     )
+
+def check_ban_data(candidate_negative_sentence: List[str] | None, ban_word: List[str], redis_client: AbstractCacheClient):
+    # 여기에서 document의 개별 문장에 대해서 태그를 걸어야 하기 때문에 문장 단위로 다뤄야 함
+    return 0
+
+def save_sentence_unit(redis_key: str, document: str, redis_client: AbstractCacheClient)->bool:
+    sentences = document.split(" ") # -> 임의로 이거로 함, 원래는 html 파일 기준으로 문장을 나누는 것이 맞다고 생각함
+    for idx in range (len(sentences)):
+        redis_client.hset_struct_redis_data(key = f"sent:{redis_key}:{idx}", data={
+            "text":"문장",
+            "doc_id": redis_key
+        })
+    # redis에 한 문장씩 저장, 저장 문장 키 값 : sent:redis_key:idx -> 예시) sent:redis_key:0 = 첫 문장
