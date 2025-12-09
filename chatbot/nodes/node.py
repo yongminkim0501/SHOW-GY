@@ -50,6 +50,8 @@ def selection_negative_sentence_node(state: LangGraph_State, db: AbstractLLMRepo
     ban_word_data = ban_list_response.ban_word if ban_list_response.ban_word is not None else None
     ban_context_data = ban_list_response.ban_context if ban_list_response.ban_context is not None else None
 
+    # ban과 주제문을 기반으로 부정문 선정 코드 추가 필요 -> LLM 응답을 Structure 형태로 반환하게 설정하여 하기
+
 def second_llm_node(state: LangGraph_State):
     print("✏️ 2차 LLM 노드 진입 (수정 로직)")
     return {"iteration_count": state.get("iteration_count", 0) + 1}
