@@ -22,8 +22,14 @@ from database.local_develop_session import get_db
 def get_user_crud(db: Session = Depends(get_db))->UserCRUD:
     return UserCRUD(db)
 
-def get_jwt_repository()->JwtRepository:
-    return JwtRepository()
+def get_redis()->redis_client:
+    return redis_client
+
+def get_redis_client(redis_client:Redis = Depends(get_redis))->RedisClient:
+    return RedisClient(redis_client=redis_client)
+
+def get_jwt_repository(redis_client: Redis = Depends(get_redis_client))->JwtRepository:
+    return JwtRepository(redis_client = redis_client)
 
 def get_JwtAuthService(
         user_crud: UserCRUD = Depends(get_user_crud),
@@ -36,12 +42,6 @@ def get_user_service(
         token_repository: JwtRepository = Depends(get_jwt_repository)
 )-> UserService:
     return UserService(crud=user_crud, token_repository=token_repository)
-
-def get_redis()->redis_client:
-    return redis_client
-
-def get_redis_client(redis_client:Redis = Depends(get_redis))->RedisClient:
-    return RedisClient(redis_client=redis_client)
 
 def get_mail_crud(redis:RedisClient = Depends(get_redis_client))->MailCRUD:
     return MailCRUD(redis)
