@@ -21,28 +21,28 @@ export function StatsCards({ logs }: StatsCardsProps) {
 
   const stats = [
     {
-      title: '총 요청 수',
+      title: 'Total Requests',
       value: totalRequests,
       icon: Activity,
-      color: 'text-blue-500',
+      color: 'text-teal-500',
     },
     {
-      title: '평균 응답 시간',
+      title: 'Avg Response Time',
       value: `${avgResponseTime.toFixed(0)}ms`,
       icon: Clock,
-      color: 'text-purple-500',
+      color: 'text-teal-500',
     },
     {
-      title: '성공률',
+      title: 'Success Rate',
       value: `${successRate.toFixed(1)}%`,
       icon: CheckCircle,
-      color: 'text-green-500',
+      color: 'text-teal-500',
     },
     {
-      title: '에러 수',
+      title: 'Error Count',
       value: errorCount,
       icon: XCircle,
-      color: 'text-red-500',
+      color: 'text-red-400',
     },
   ];
 
@@ -51,15 +51,18 @@ export function StatsCards({ logs }: StatsCardsProps) {
       {stats.map((stat) => {
         const Icon = stat.icon;
         return (
-          <Card key={stat.title}>
+          <Card 
+            key={stat.title}
+            className="bg-white border border-gray-200 shadow-sm"
+          >
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">
+              <CardTitle className="text-xs font-medium text-gray-500 uppercase tracking-wide">
                 {stat.title}
               </CardTitle>
-              <Icon className={`h-4 w-4 ${stat.color}`} />
+              <Icon className={`h-5 w-5 ${stat.color}`} />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{stat.value}</div>
+              <div className="text-3xl font-bold text-gray-800">{stat.value}</div>
             </CardContent>
           </Card>
         );
