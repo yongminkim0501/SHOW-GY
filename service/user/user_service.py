@@ -1,8 +1,6 @@
-from fastapi import HTTPException, status
-
 from core.exceptions import UserAlradyExistsByUserID, UserNotFound, InvalidPassword
 from models import User
-from schemas import UserLoginResponse, ResponseStatus, UserLoginResponseData, UserCreate, UserCreateResponse, UserUpdateResponse, UserUpdate
+from schemas import UserLoginResponse, ResponseStatus, UserLoginResponseData, UserCreate, UserCreateResponse, UserUpdate
 from core.security import hash_password, verify_password, create_jwt_token
 
 

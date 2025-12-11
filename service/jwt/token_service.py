@@ -1,5 +1,4 @@
 from fastapi import HTTPException, status
-from starlette.responses import JSONResponse
 
 from core.security import verify_access_token, create_jwt_token
 from schemas import RefreshAccessTokenResponseData, RefreshAccessTokenResponse, ResponseStatus, \

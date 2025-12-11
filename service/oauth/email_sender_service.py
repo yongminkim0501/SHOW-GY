@@ -3,7 +3,6 @@ import smtplib
 from core.config import settings
 from core.exceptions import EmailSendError, EmailConnectionFail
 
-
 class MailSender:
 
     def __init__(self):
