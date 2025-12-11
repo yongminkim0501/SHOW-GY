@@ -5,6 +5,7 @@ from core.exceptions import InvalidEmailCheck, UserNotFoundByEmail, NotMatchUser
 from schemas import EmailVerificationResponse, EmailGenerateResponse, EmailResponseData
 from schemas.schema_base import ResponseStatus
 from core.config import settings
+from service.oauth.email_html_body import get_html_data
 
 class MailService:
     def __init__(self, mail_crud, user_crud, sender):
@@ -55,17 +56,13 @@ class MailService:
 
     def __generate_msg(verify_num: int, email: str):
         msg = MIMEMultipart()
-        msg['subject'] = '[SHOW-GY] 이메일 인증번호'
+        msg['subject'] = '[SHOW-GY] 이메일 인증번호 안내'
         msg['From'] = settings.MANAGER_EMAIL
         msg["To"] = email
-        body = f"""
-    안녕하세요, SHOW-GY입니다.
 
-    인증번호: {verify_num}
-
-    이 코드는 5분 동안 유효합니다.
-        """
-        msg.attach(MIMEText(body, 'plain', 'utf-8'))
+        # 깔끔한 디자인의 HTML 템플릿 (CSS 인라인 적용)
+        html_body = get_html_data(verify_num=verify_num)
+        msg.attach(MIMEText(html_body, 'html', 'utf-8'))
         return msg
 
     def send_verfification(self, email: str):
