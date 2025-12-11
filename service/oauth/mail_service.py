@@ -53,7 +53,7 @@ class MailService:
             raise NotMatchUserIdAndEmail()
         return True
 
-    def __generate_msg(verify_num: int, email: str):
+    def __generate_msg(self, verify_num: int, email: str):
         msg = MIMEMultipart()
         msg['subject'] = '[SHOW-GY] 이메일 인증번호 안내'
         msg['From'] = settings.MANAGER_EMAIL
@@ -66,7 +66,7 @@ class MailService:
 
     def send_verfification(self, email: str):
         verify_nm = self.mail_repository.send_verification_nm(email = email)
-        msg = self.mail_repository.generate_msg(verify_num=verify_nm, email=email)
+        msg = self.__generate_msg(verify_num=verify_nm, email=email)
         check = self.sender.send_email(msg, email=email)
         if check is True:
             return check
