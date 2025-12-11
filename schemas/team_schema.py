@@ -19,11 +19,11 @@ class TeamParticipateResponseData(BaseModel):
     team_owner : bool = False
 
 class TeamGenerateResponse(BaseModel):
-    status: ResponseStatus.SUCCESS
+    status : str = ResponseStatus.SUCCESS
     message : str = "팀 생성에 성공했습니다."
     data : TeamGenerateResponseData | None = None
 
 class TeamParticipateResponse(BaseModel):
-    status : ResponseStatus.SUCCESS
+    status : str = ResponseStatus.SUCCESS
     message : str = "팀 참가에 성공했습니다."
     data : TeamParticipateResponseData | None = None

@@ -11,6 +11,6 @@ class RefreshAccessTokenResponseData(BaseModel):
     access_token : str
 
 class RefreshAccessTokenResponse(BaseModel):
-    status : ResponseStatus.SUCCESS
+    status : str = ResponseStatus.SUCCESS
     message : str = "access 토큰을 재생성했습니다."
     data : RefreshAccessTokenResponseData
