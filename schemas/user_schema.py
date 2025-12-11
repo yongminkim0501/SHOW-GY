@@ -2,8 +2,6 @@ from pydantic import BaseModel, Field
 from typing import Optional
 from datetime import datetime
 
-from schema_base import ResponseStatus
-
 class UserBase(BaseModel):
     user_id: str = Field(..., max_length=20, description="이용자 가입 ID")
     user_pw: str = Field(..., max_length=72, description="이용자 가입 PW")
@@ -45,17 +43,17 @@ class UserDeleteResponseData(BaseModel):
     user_id : str = Field(..., max_length=20, description="유저 ID")
 
 class UserCreateResponse(BaseModel):
-    status : str = ResponseStatus.SUCCESS
+    status : str
     message : str = "유저 회원 가입 성공"
     data: UserResponseData | None = None
 
 class UserUpdateResponse(BaseModel):
-    status : str = ResponseStatus.SUCCESS
+    status : str
     message : str = "유저 데이터 업데이트 성공"
     data: UserUpdateResponseData | None = None
 
 class UserDeleteResponse(BaseModel):
-    status : str = ResponseStatus.SUCCESS
+    status : str
     message : str = "유저 삭제 성공"
     data: UserDeleteResponseData | None = None
 
@@ -72,11 +70,11 @@ class UserLoginResponseData(BaseModel):
     token_type : str
 
 class UserLoginResponse(BaseModel):
-    status : str = ResponseStatus.SUCCESS
+    status : str
     data : UserLoginResponseData | None = None
 
 class UserLogoutResponse(BaseModel):
-    status : str = ResponseStatus.SUCCESS
+    status : str
     message : str = "유저 로그아웃 되었습니다."
 
 class UserRePasswordRequest(BaseModel):
@@ -84,5 +82,5 @@ class UserRePasswordRequest(BaseModel):
     user_pw : str = Field(..., max_length=72, description = "재설정 할 pw")
 
 class UserRePassword(BaseModel):
-    status : str = ResponseStatus.SUCCESS
+    status : str
     message: str = "비밀번호 재설정에 성공하였습니다."

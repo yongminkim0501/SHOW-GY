@@ -1,5 +1,4 @@
 from fastapi import HTTPException, status
-from starlette.responses import JSONResponse
 
 from core.security import verify_access_token, create_jwt_token
 from schemas import RefreshAccessTokenResponseData, RefreshAccessTokenResponse, ResponseStatus, \
@@ -65,7 +64,7 @@ class JwtAuthService:
             self.jwt_redis.check_current_user(payload=payload, cur_user_id = payload["sub"])
             self.jwt_redis.set_redis_refresh_token(token=token, user_id = payload["sub"])
 
-            return UserLogoutResponse()
+            return UserLogoutResponse(status = ResponseStatus.SUCCESS)
         except Exception as e:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
