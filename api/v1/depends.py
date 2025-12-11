@@ -13,8 +13,8 @@ from service.jwt.token_service import JwtAuthService
 from service.redis.redis_service import RedisClient
 from service.user.user_service import UserService
 from service.user.user_repository import UserCRUD
-from service.user.team_service import TeamService
-from service.user.team_repository import TeamCRUD
+from service.team.team_service import TeamService
+from service.team.team_repository import TeamCRUD
 
 #from database.mariadb_session import get_db
 from database.local_develop_session import get_db

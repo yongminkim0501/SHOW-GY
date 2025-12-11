@@ -2,7 +2,8 @@ from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 
 from core.exceptions import InvalidEmailCheck, UserNotFoundByEmail, NotMatchUserIdAndEmail, EmailSendError
-from schemas import EmailVerificationResponse, ResponseStatus, EmailGenerateResponse, EmailResponseData
+from schemas import EmailVerificationResponse, EmailGenerateResponse, EmailResponseData
+from schemas.schema_base import ResponseStatus
 from core.config import settings
 
 class MailService:
@@ -20,7 +21,6 @@ class MailService:
         check_user = self.user_crud.get_by_email(email = email)
 
         return EmailVerificationResponse(
-            status = ResponseStatus.SUCCESS,
             data = EmailResponseData(
                 user_id = check_user.user_id
             )
