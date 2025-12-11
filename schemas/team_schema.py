@@ -1,5 +1,7 @@
 from pydantic import BaseModel
 
+from schema_base import ResponseStatus
+
 class TeamGenerate(BaseModel):
     team_name: str
 
@@ -17,9 +19,11 @@ class TeamParticipateResponseData(BaseModel):
     team_owner : bool = False
 
 class TeamGenerateResponse(BaseModel):
-    message:str = "팀 생성에 성공했습니다."
+    status : str = ResponseStatus.SUCCESS
+    message : str = "팀 생성에 성공했습니다."
     data : TeamGenerateResponseData | None = None
 
 class TeamParticipateResponse(BaseModel):
-    message:str = "팀 참가에 성공했습니다."
+    status : str = ResponseStatus.SUCCESS
+    message : str = "팀 참가에 성공했습니다."
     data : TeamParticipateResponseData | None = None

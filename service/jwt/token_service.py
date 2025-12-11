@@ -65,9 +65,7 @@ class JwtAuthService:
             self.jwt_redis.check_current_user(payload=payload, cur_user_id = payload["sub"])
             self.jwt_redis.set_redis_refresh_token(token=token, user_id = payload["sub"])
 
-            return UserLogoutResponse(
-                status = ResponseStatus.SUCCESS,
-            )
+            return UserLogoutResponse()
         except Exception as e:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
