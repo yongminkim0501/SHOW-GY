@@ -28,7 +28,6 @@ current_process = psutil.Process(os.getpid())
 
 class PrometheusMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request, call_next):
-        # 활성 요청 증가
         active_requests.inc()
 
         process_cpu.set(current_process.cpu_percent())

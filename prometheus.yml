@@ -7,3 +7,6 @@ scrape_configs:
       - targets: ['host.docker.internal:8000']
     #static_configs:
     #  - targets: ['fastapi:8000']
+  - job_name: 'node-exporter'
+    static_configs:
+      - targets: [ 'node-exporter:9100' ]
