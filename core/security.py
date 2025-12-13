@@ -45,9 +45,11 @@ def create_jwt_token(user_id: str, type: str):
     if type == "access":
         insert_token_type = "access"
         expires_minutes = settings.ACCESS_TOKEN_EXPIRE_MINUTES
+
     else:
         insert_token_type = "refresh"
         expires_minutes = settings.REFRESH_TOKEN_EXPIRE_MINUTES
+
     return _create_token(
             data = {"sub": user_id},
             expires_delta = timedelta(minutes=expires_minutes),

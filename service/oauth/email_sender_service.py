@@ -18,11 +18,9 @@ class MailSender:
             )
             return connect_result
         except (smtplib.SMTPConnectError, smtplib.SMTPAuthenticationError) as e:
-            print("🚨 SMTP Connection/Auth Error Detail:", str(e))  # 임시 추가
             raise EmailConnectionFail(detail=str(e))
 
         except Exception as e:
-            print("🚨 Unexpected SMTP Error Detail:", str(e))  # 임시 추가
             raise EmailSendError(detail=f"Connection/Auth unexpected error: {str(e)}")
 
     def send_email(self, msg, email:str)-> bool:

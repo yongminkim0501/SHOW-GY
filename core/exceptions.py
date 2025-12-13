@@ -11,6 +11,10 @@ class UserNotFound(BaseCustomException):
     def __init__(self):
         super().__init__(status_code=404, message="해당 유저를 찾을 수 없습니다.")
 
+class UserLogoutFail(BaseCustomException):
+    def __init__(self, detail: str):
+        super().__init__(status_code=404, message = f"로그아웃에 실패 하였습니다. : {detail}")
+
 class UserNotFoundByEmail(BaseCustomException):
     def __init__(self, email:str):
         super().__init__(status_code=404, message=f"해당 이메일로 가입된 유저를 찾을 수 없습니다. 이메일 : {email}")
@@ -86,6 +90,10 @@ class InternalServerError(BaseCustomException):
 class InvalidEmailCheck(BaseCustomException):
     def __init__(self):
         super().__init__(status_code=401, message="이메일 인증에 실패했습니다.")
+
+class AlreadyLogoutToken(BaseCustomException):
+    def __init__(self):
+        super().__init__(status_code=401, message="이미 로그아웃 한 토큰 입니다.")
 
 class RedisTokenDeleteFail(BaseCustomException):
     def __init__(self, detail:str):
