@@ -60,6 +60,11 @@ class Settings(BaseSettings):
 
     EXPIRY_TIME_SECONDS = 86400
 
+    # Google Search Engine
+    GOOGLE_SEARCH_API_KEY: str
+    GOOGLE_SEARCH_ENGINE_ID: str
+    GOOGLE_SEARCH_URL: str
+
     class Config:
         env_file = ".env"
         case_sensitive = True

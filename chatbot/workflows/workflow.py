@@ -33,7 +33,7 @@ graph.add_edge("first_llm", "selection_main_topic")
 
 graph.add_edge("selection_main_topic", "selection_negative_sentence")
 
-graph.add_edge("selection_negative_sentence", END)
+graph.add_edge("selection_negative_sentence",END)
 graph.add_edge("second_llm", END)
 graph.add_edge("exception", END)
 
