@@ -14,8 +14,8 @@ graph.add_node("second_llm", second_llm_node)
 graph.add_node("exception", exception_node)
 
 graph.add_node("selection_main_topic", topic_extract_node)
-graph.add_node("check_ban_list", lambda s: print("금칙어 확인"))
-graph.add_node("selection_negative_sentence", lambda s: print("부정 문장 선정"))
+
+graph.add_node("selection_negative_sentence", selection_negative_sentence_node)
 
 graph.add_edge(START, "dispatcher")
 
@@ -33,7 +33,7 @@ graph.add_edge("first_llm", "selection_main_topic")
 
 graph.add_edge("selection_main_topic", "selection_negative_sentence")
 
-graph.add_edge("selection_negative_sentence", END)
+graph.add_edge("selection_negative_sentence",END)
 graph.add_edge("second_llm", END)
 graph.add_edge("exception", END)
 
