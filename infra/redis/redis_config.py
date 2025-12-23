@@ -1,10 +1,9 @@
 import redis
 
 from core.config import settings
-from core.interface import AbstractCacheClient
-from service.redis.redis_error_check import handle_redis_connection_error
+from infra.redis.redis_error_check import handle_redis_connection_error
 
-class RedisClient(AbstractCacheClient):
+class RedisClient:
     def __init__(self):
         self.pool = redis.ConnectionPool(
             host=settings.REDIS_HOST,
@@ -15,6 +14,10 @@ class RedisClient(AbstractCacheClient):
             decode_responses=True
         )
         self.client = redis.Redis(connection_pool=self.pool)
+
+    @handle_redis_connection_error
+    def get_redis_client(self):
+        return self.client
 
     @handle_redis_connection_error
     def delete_redis_data(self, key: str):
@@ -29,7 +32,7 @@ class RedisClient(AbstractCacheClient):
         self.client.setex(key, exp, data)
 
     @handle_redis_connection_error
-    def check_redis_data(self, key:str) -> bool:
+    def check_redis_data(self, key: str) -> bool:
         '''
         :param key: 키로 저장 되어 있는지 확인하는 용도
         :return: 있으면 True, 없으면 False
@@ -37,7 +40,7 @@ class RedisClient(AbstractCacheClient):
         return bool(self.client.exists(key))
 
     @handle_redis_connection_error
-    def hget_redis_data(self, key:str, field:str):
+    def hget_redis_data(self, key: str, field: str):
         '''
         :param key: 해시 키
         :param field: 해시 키 밑 지정 필드 값
@@ -46,7 +49,7 @@ class RedisClient(AbstractCacheClient):
         return self.client.hget(key, field)
 
     @handle_redis_connection_error
-    def hset_struct_redis_data(self, key:str, data):
+    def hset_struct_redis_data(self, key: str, data):
         '''
         :param key: Redis 해시 키 값
         :param data: 해시 키 밑 멀티 필드 값 (있으면 덮어 씌움)
@@ -61,4 +64,4 @@ class RedisClient(AbstractCacheClient):
 
     @handle_redis_connection_error
     def save_set_redis_data(self, sent_id, doc_id, text):
-        return self.client.hset(sent_id, mapping = {"text": text, "doc_id": doc_id})
+        return self.client.hset(sent_id, mapping={"text": text, "doc_id": doc_id})
