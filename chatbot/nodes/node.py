@@ -8,7 +8,15 @@ from chatbot.states.state import LangGraph_State, RouteDecision
 from chatbot.config.llm import fast_model
 from schemas.schema import Check_Ban_List_Response
 from chatbot.langchain_service.tools.tool import extract_topic, first_start_call, get_google_search_site_list, check_ban_list
-
+'''
+initial_state = {
+        "data": data,
+        "query": query,
+        "iteration_count": 0,
+    }
+    
+-> Initial state 구조 ... data를 뭐를 하려고 했더라... -> 필요한 가?
+'''
 def dispatcher_node(state: LangGraph_State):
     query = state["query"]
 
@@ -22,7 +30,7 @@ def dispatcher_node(state: LangGraph_State):
     print(f"🤖 Dispatcher 판단 결과: {decision}")
     return {"classification": decision}
 
-def first_llm_node(state: LangGraph_State, config = RunnableConfig):
+def light_weight_llm_node(state: LangGraph_State, config = RunnableConfig):
     redis_client = config["configurable"].get("redis_client")
 
     redis_approach_key = first_start_call(document=state["data"], redis_client = redis_client)
@@ -50,7 +58,7 @@ def selection_negative_sentence_node(state: LangGraph_State, config = RunnableCo
 
     # ban과 주제문을 기반으로 부정문 선정 코드 추가 필요 -> LLM 응답을 Structure 형태로 반환하게 설정하여 하기
 
-def second_llm_node(state: LangGraph_State, config = RunnableConfig):
+def heavy_weight_llm_node(state: LangGraph_State, config = RunnableConfig):
     print("✏️ 2차 LLM 노드 진입 (수정 로직)")
     return {"iteration_count": state.get("iteration_count", 0) + 1}
 
@@ -68,4 +76,16 @@ def google_search_node(state: LangGraph_State, config: RunnableConfig):
                                 key = settings.GOOGLE_SEARCH_API_KEY,
                                 engine_id = settings.GOOGLE_SEARCH_ENGINE_ID
                                 )
+
+    response_data_list = []
+
+    for item in response.get('items', []):
+        title = item["title"]
+        link = item["link"]
+        json_data = {title: link}
+        response_data_list.append(json_data)
+
+    prompt = decision_prompt
+    chain = prompt | fast_model
+
     return response

@@ -7,6 +7,7 @@ from core.config import settings
 from core.security import create_unique_key
 from chatbot.langchain_service.tools.redis_common_repo import get_redis_data
 from schemas.schema import TopicExtraction, Check_Ban_List_Response, Ban_List_Response, Ban_type
+from chatbot.prompts.prompt import google_search_prompt
 
 def get_google_search_site_list(query:str, url:str, key:str, engine_id:str)->dict:
     params = {
@@ -73,3 +74,7 @@ def save_sentence_unit(self, redis_key: str, document: str) -> bool:
             "doc_id": redis_key
         })
     # redis에 한 문장씩 저장, 저장 문장 키 값 : sent:redis_key:idx -> 예시) sent:redis_key:0 = 첫 문장
+
+def google_search_tool(self, response_data_list: List):
+    prompt = google_search_prompt
+    chain = prompt | fast_model

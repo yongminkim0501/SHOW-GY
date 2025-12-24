@@ -1,7 +1,7 @@
 from langgraph.graph import StateGraph, START, END
 
 from chatbot.nodes.node import (
-    dispatcher_node, first_llm_node, second_llm_node, exception_node, topic_extract_node
+    dispatcher_node, light_weight_llm_node, heavy_weight_llm_node, exception_node, topic_extract_node, selection_negative_sentence_node
 )
 from chatbot.routes.route import decide_route
 from chatbot.states.state import LangGraph_State
@@ -9,8 +9,8 @@ from chatbot.states.state import LangGraph_State
 graph = StateGraph(LangGraph_State)
 
 graph.add_node("dispatcher", dispatcher_node)
-graph.add_node("first_llm", first_llm_node)
-graph.add_node("second_llm", second_llm_node)
+graph.add_node("light_weight_llm", light_weight_llm_node)
+graph.add_node("heavy_weight_llm", heavy_weight_llm_node)
 graph.add_node("exception", exception_node)
 
 graph.add_node("selection_main_topic", topic_extract_node)
@@ -23,13 +23,13 @@ graph.add_conditional_edges(
     "dispatcher",
     decide_route,
     {
-        "first_llm": "first_llm",
-        "second_llm": "second_llm",
+        "light_weight_llm": "light_weight_llm",
+        "heavy_weight_llm": "heavy_weight_llm",
         "exception": "exception"
     }
 )
 
-graph.add_edge("first_llm", "selection_main_topic")
+graph.add_edge("light_weight_llm", "selection_main_topic")
 
 graph.add_edge("selection_main_topic", "selection_negative_sentence")
 
