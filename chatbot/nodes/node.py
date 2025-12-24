@@ -1,3 +1,4 @@
+from typing import List
 from pydantic import Literal
 
 from langchain_core.runnables import RunnableConfig
@@ -8,7 +9,7 @@ from chatbot.states.state import LangGraph_State, RouteDecision
 from chatbot.config.llm import fast_model
 from schemas.schema import Check_Ban_List_Response, CrawlingDataList
 from chatbot.langchain_service.tools.tool import extract_topic, first_start_call, get_google_search_site_list, \
-    check_ban_list, get_url_content
+    check_ban_list, get_url_content, get_crawled_data, get_analyze_google_search_tool
 
 '''
 initial_state = {
@@ -90,31 +91,10 @@ def google_search_node(state: LangGraph_State, config: RunnableConfig):
     )
     # crawling_response_by_link에는 title, paragraphs, content 3가지 요소 담김
 
-    data = {
-        "title": str,
-        "content": str
-    }
     # 데이터 스키마 자체에서 paragraphs를 제거하고 사용해도 괜찮지만, 혹시나 사용할 수 있다고 생각해서 일단 보류
-
-    crawled_data = []
-
-    for crawling_data in crawling_response_by_link:
-        title = crawling_data["title"]
-        content = crawling_data["content"]
-
-        data["title"] = title
-        data["content"] = content
-
-        crawled_data.append(data)
-
-    prompt = google_search_prompt
-
-    chain = prompt | fast_model
-
-    llm_response = chain.invoke({
-        "crawled_data": crawled_data,
-        "user_query": state["query"]
-        # -> 이 부분은 수정해야 함 | query에 대한 제어 필요, 단순히 query가 아님
-    })
+    crawled_data: List[dict] = get_crawled_data(crawled_response=crawling_response_by_link)
+    # -> query = state["query"] 가 아닌, 구글 검색 분석을 위하여 query를 바꿔야 함
+    query = (f"{state['query']}가 초반에 들어온 데이터이고, crawled_data가 query와 관련된 url 데이터 입니다. 그래서 이것을 기준으로 분석을 진행해야합니다.")
+    llm_response = get_analyze_google_search_tool(crawled_data = crawled_data, query=query)
 
     return llm_response
