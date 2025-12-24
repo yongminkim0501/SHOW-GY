@@ -1,4 +1,5 @@
 import requests
+import urllib.request
 from typing import List
 
 from chatbot.config.llm import fast_model
@@ -7,6 +8,25 @@ from core.config import settings
 from core.security import create_unique_key
 from chatbot.langchain_service.tools.redis_common_repo import get_redis_data
 from schemas.schema import TopicExtraction, Check_Ban_List_Response, Ban_List_Response, Ban_type
+
+def get_naver_search_data(query:str)->dict:
+    naver_id = settings.NAVER_ID
+    naver_secret = settings.NAVER_SECRET
+
+    encText = urllib.parse.quote(query)
+    url = "https://openapi.naver.com/v1/search/blog?query=" + encText
+
+    request = urllib.request.Request(url)
+    request.add_header("X-Naver-Client-Id", naver_id)
+    request.add_header("X-Naver-Client-Secret", naver_secret)
+    response = urllib.request.urlopen(request)
+    rescode = response.getcode()
+    if rescode == 200 :
+        response_body = response.read()
+        data = response_body.decode('utf-8')
+        return data
+    else:
+        return {"Error Code": rescode}
 
 def get_google_search_site_list(query:str, url:str, key:str, engine_id:str)->dict:
     params = {

@@ -65,6 +65,10 @@ class Settings(BaseSettings):
     GOOGLE_SEARCH_ENGINE_ID: str
     GOOGLE_SEARCH_URL: str
 
+    # NAVER Search
+    NAVER_ID : str
+    NAVER_SECRET : str
+
     class Config:
         env_file = ".env"
         case_sensitive = True
