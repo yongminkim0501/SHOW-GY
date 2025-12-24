@@ -2,11 +2,13 @@ import requests
 from typing import List
 
 from chatbot.config.llm import fast_model
+from chatbot.langchain_service.tools.bs4_repo import get_url_content_by_soup
 from chatbot.prompts.prompt import topic_prompt
 from core.config import settings
 from core.security import create_unique_key
 from chatbot.langchain_service.tools.redis_common_repo import get_redis_data
-from schemas.schema import TopicExtraction, Check_Ban_List_Response, Ban_List_Response, Ban_type
+from schemas.schema import TopicExtraction, Check_Ban_List_Response, Ban_List_Response, Ban_type, CrawlingData, \
+    CrawlingDataList
 from chatbot.prompts.prompt import google_search_prompt
 
 def get_google_search_site_list(query:str, url:str, key:str, engine_id:str)->dict:
@@ -78,3 +80,14 @@ def save_sentence_unit(self, redis_key: str, document: str) -> bool:
 def google_search_tool(self, response_data_list: List):
     prompt = google_search_prompt
     chain = prompt | fast_model
+    get_url_content()
+
+def get_url_content(link_list: List)->CrawlingDataList|str:
+    try:
+        response : CrawlingDataList = get_url_content_by_soup(
+            link_list = link_list,
+            timeout = 10
+        )
+        return response
+    except Exception as e:
+        return f"Error: {str(e)}"

@@ -7,7 +7,9 @@ from chatbot.prompts.prompt import decision_prompt
 from chatbot.states.state import LangGraph_State, RouteDecision
 from chatbot.config.llm import fast_model
 from schemas.schema import Check_Ban_List_Response
-from chatbot.langchain_service.tools.tool import extract_topic, first_start_call, get_google_search_site_list, check_ban_list
+from chatbot.langchain_service.tools.tool import extract_topic, first_start_call, get_google_search_site_list, \
+    check_ban_list, get_url_content
+
 '''
 initial_state = {
         "data": data,
@@ -77,13 +79,16 @@ def google_search_node(state: LangGraph_State, config: RunnableConfig):
                                 engine_id = settings.GOOGLE_SEARCH_ENGINE_ID
                                 )
 
-    response_data_list = []
+    title_list = []
+    link_list = []
 
     for item in response.get('items', []):
         title = item["title"]
         link = item["link"]
-        json_data = {title: link}
-        response_data_list.append(json_data)
+        title_list.append(title)
+        link_list.append(link)
+
+    get_url_content(title_list = title_list, link_list = link_list)
 
     prompt = decision_prompt
     chain = prompt | fast_model

@@ -26,3 +26,10 @@ class TopicExtraction(BaseModel):
 class CheckBanWord(BaseModel):
     negative_sentence_List = List[str] | None
 
+class CrawlingData(BaseModel):
+    title: str
+    paragraphs: List[str]
+    content: str
+
+class CrawlingDataList(BaseModel):
+    DataList: List[CrawlingData]
