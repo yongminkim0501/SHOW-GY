@@ -1,3 +1,5 @@
+from typing import List
+
 from langchain_core.prompts import ChatPromptTemplate
 
 decision_prompt = ChatPromptTemplate.from_messages([
@@ -39,7 +41,10 @@ topic_prompt = ChatPromptTemplate.from_messages([
 google_search_prompt = ChatPromptTemplate.from_messages([
     ("system",
     """당신은 사용자가 제공한 URL에서 정보를 추출하여 JSON 형식으로 반환하는 웹 정보 추출기입니다.
-
+    
+    [크롤링된 데이터]
+    {crawled_data}
+    
     [작업 단계]
     1. 제공된 URL에 접근하여 웹페이지 콘텐츠를 가져옵니다.
     2. HTML을 파싱하여 주요 정보를 추출합니다.

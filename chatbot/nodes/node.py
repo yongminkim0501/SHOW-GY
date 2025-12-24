@@ -3,10 +3,10 @@ from pydantic import Literal
 from langchain_core.runnables import RunnableConfig
 
 from core.config import settings
-from chatbot.prompts.prompt import decision_prompt
+from chatbot.prompts.prompt import decision_prompt, google_search_prompt
 from chatbot.states.state import LangGraph_State, RouteDecision
 from chatbot.config.llm import fast_model
-from schemas.schema import Check_Ban_List_Response
+from schemas.schema import Check_Ban_List_Response, CrawlingDataList
 from chatbot.langchain_service.tools.tool import extract_topic, first_start_call, get_google_search_site_list, \
     check_ban_list, get_url_content
 
@@ -79,18 +79,42 @@ def google_search_node(state: LangGraph_State, config: RunnableConfig):
                                 engine_id = settings.GOOGLE_SEARCH_ENGINE_ID
                                 )
 
-    title_list = []
     link_list = []
 
     for item in response.get('items', []):
-        title = item["title"]
         link = item["link"]
-        title_list.append(title)
         link_list.append(link)
 
-    get_url_content(title_list = title_list, link_list = link_list)
+    crawling_response_by_link : CrawlingDataList = get_url_content(
+        link_list = link_list
+    )
+    # crawling_response_by_link에는 title, paragraphs, content 3가지 요소 담김
 
-    prompt = decision_prompt
+    data = {
+        "title": str,
+        "content": str
+    }
+    # 데이터 스키마 자체에서 paragraphs를 제거하고 사용해도 괜찮지만, 혹시나 사용할 수 있다고 생각해서 일단 보류
+
+    crawled_data = []
+
+    for crawling_data in crawling_response_by_link:
+        title = crawling_data["title"]
+        content = crawling_data["content"]
+
+        data["title"] = title
+        data["content"] = content
+
+        crawled_data.append(data)
+
+    prompt = google_search_prompt
+
     chain = prompt | fast_model
 
-    return response
+    llm_response = chain.invoke({
+        "crawled_data": crawled_data,
+        "user_query": state["query"]
+        # -> 이 부분은 수정해야 함 | query에 대한 제어 필요, 단순히 query가 아님
+    })
+
+    return llm_response
