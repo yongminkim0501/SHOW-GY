@@ -2,7 +2,7 @@ import requests
 from typing import List
 
 from chatbot.config.llm import fast_model
-from chatbot.langchain_service.tools.bs4_repo import get_url_content_by_soup
+from chatbot.langchain_service.tools.bs4_repo import get_beautiful_soup_object, get_paragraphs, get_title
 from chatbot.prompts.prompt import topic_prompt, google_search_prompt
 from core.config import settings
 from core.security import create_unique_key
@@ -105,12 +105,26 @@ def get_analyze_google_search_tool(crawled_data: List[dict], query: str):
 
     return llm_response
 
-def get_url_content(link_list: List)->CrawlingDataList|str:
+def get_url_content_by_soup(link_list, timeout=10)->CrawlingDataList|str:
+    crawling_data_list = []
     try:
-        response : CrawlingDataList = get_url_content_by_soup(
-            link_list = link_list,
-            timeout = 10
+        for idx in range(len(link_list)):
+            response = requests.get(link_list[idx], timeout = timeout)
+            soup = get_beautiful_soup_object(response.text)
+            title = get_title(soup)
+            paragraphs = get_paragraphs(soup)
+            content = '\n'.join(paragraphs)
+
+            crawling_data = CrawlingData(
+                title = title,
+                paragraphs = paragraphs,
+                content = content
+            )
+
+            crawling_data_list.append(crawling_data)
+
+        return CrawlingDataList(
+            DataList = crawling_data_list
         )
-        return response
     except Exception as e:
-        return f"Error: {str(e)}"
+        return str(e)

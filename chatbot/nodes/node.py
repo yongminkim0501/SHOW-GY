@@ -4,12 +4,12 @@ from pydantic import Literal
 from langchain_core.runnables import RunnableConfig
 
 from core.config import settings
-from chatbot.prompts.prompt import decision_prompt, google_search_prompt
+from chatbot.prompts.prompt import decision_prompt
 from chatbot.states.state import LangGraph_State, RouteDecision
 from chatbot.config.llm import fast_model
 from schemas.schema import Check_Ban_List_Response, CrawlingDataList
 from chatbot.langchain_service.tools.tool import extract_topic, first_start_call, get_google_search_site_list, \
-    check_ban_list, get_url_content, get_crawled_data, get_analyze_google_search_tool
+    check_ban_list, get_url_content_by_soup, get_crawled_data, get_analyze_google_search_tool
 
 '''
 initial_state = {
@@ -17,7 +17,6 @@ initial_state = {
         "query": query,
         "iteration_count": 0,
     }
-    
 -> Initial state 구조 ... data를 뭐를 하려고 했더라... -> 필요한 가?
 '''
 def dispatcher_node(state: LangGraph_State):
@@ -86,7 +85,7 @@ def google_search_node(state: LangGraph_State, config: RunnableConfig):
         link = item["link"]
         link_list.append(link)
 
-    crawling_response_by_link : CrawlingDataList = get_url_content(
+    crawling_response_by_link : CrawlingDataList = get_url_content_by_soup(
         link_list = link_list
     )
     # crawling_response_by_link에는 title, paragraphs, content 3가지 요소 담김
