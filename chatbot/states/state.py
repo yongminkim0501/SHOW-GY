@@ -22,9 +22,8 @@ class MainTopicState(BaseModel):
     search_query: str = Field(default="", description="검색 쿼리")
     main_topic: List[str] = Field(default_factory=list, description="주제 후보들")
     iter: int = Field(default=0, ge=0, le=5, description="반복 횟수 (최대 5회)")
-    needs_both: bool = False
-    has_internal_docs: bool = False
-    has_input_docs: bool = True
+    needs_pass: bool = True
+    has_input_docs: bool = False
 
     class Config:
         arbitrary_types_allowed = True
