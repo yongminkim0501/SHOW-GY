@@ -1,5 +1,6 @@
 import requests
-from typing import List
+import urllib.request
+from typing import List, Any
 
 from chatbot.config.llm import fast_model
 from chatbot.langchain_service.tools.bs4_repo import get_beautiful_soup_object, get_paragraphs, get_title
@@ -128,3 +129,23 @@ def get_url_content_by_soup(link_list, timeout=10)->CrawlingDataList|str:
         )
     except Exception as e:
         return str(e)
+
+
+def get_naver_list(query:str) -> Any:
+    naver_id, naver_secret, naver_url = settings.NAVER_ID, settings._NAVER_SECRET, settings.NAVER_URL
+
+    encText = urllib.parse.quote(query)
+    url = naver_url + encText
+
+    request = urllib.request.Request(url)
+    request.add_header("X-Naver-Client-Id", naver_id)
+    request.add_header("X-Naver-Client-Secret", naver_secret)
+    response = urllib.request.urlopen(request)
+    rescode = response.getcode()
+
+    if rescode == 200 :
+        response_body = response.read()
+        data = response_body.decode('utf-8')
+        return data
+    else:
+        return str(rescode)
