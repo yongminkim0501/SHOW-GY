@@ -22,7 +22,6 @@ def check_redis_data(key: str, redis_client) -> bool:
     '''
     return bool(redis_client.exists(key))
 
-
 @handle_redis_connection_error
 def hget_redis_data(key: str, field: str, redis_client):
     '''
@@ -31,7 +30,6 @@ def hget_redis_data(key: str, field: str, redis_client):
     :return: 특정 필드 값 조회 (가져오기)
     '''
     return redis_client.hget(key, field)
-
 
 @handle_redis_connection_error
 def hset_struct_redis_data(key: str, data, redis_client):

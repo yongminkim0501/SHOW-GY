@@ -4,12 +4,22 @@ from typing import List, Any
 
 from chatbot.config.llm import fast_model
 from chatbot.langchain_service.tools.bs4_repo import get_beautiful_soup_object, get_paragraphs, get_title
-from chatbot.prompts.prompt import topic_prompt, google_search_prompt
+from chatbot.prompts.prompt import topic_prompt, google_search_prompt, generate_query_prompt
 from core.config import settings
 from core.security import create_unique_key
 from chatbot.langchain_service.tools.redis_common_repo import get_redis_data
 from schemas.schema import TopicExtraction, Check_Ban_List_Response, Ban_List_Response, Ban_type, CrawlingData, \
     CrawlingDataList
+
+def generate_search_query(document:str, query:str) -> str:
+    prompt = generate_query_prompt
+    chain = prompt | fast_model
+    llm_response = chain.invoke({
+        "document": document,
+        "user_query": query
+    })
+    return llm_response["query"]
+
 
 def get_google_search_site_list(query:str, url:str, key:str, engine_id:str)->dict:
     params = {
@@ -149,3 +159,4 @@ def get_naver_list(query:str) -> Any:
         return data
     else:
         return str(rescode)
+

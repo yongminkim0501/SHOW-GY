@@ -2,6 +2,20 @@ from typing import List
 
 from langchain_core.prompts import ChatPromptTemplate
 
+generate_query_prompt = ChatPromptTemplate.from_messages([
+    ("system",
+     """
+     
+     [출력 형식]
+        반드시 아래 JSON 스키마만 출력하십시오:
+        {{
+          "query": "검색 엔진에 URL 응답을 받기 위한 질의문",
+        }}
+     """
+     ),
+    ("human", "사용자 쿼리 : {user_query}, 입력 문서 : {document}")
+])
+
 decision_prompt = ChatPromptTemplate.from_messages([
     ("system",
      """너는 사용자 의도 분류기야. 들어오는 입력을 분석해서 다음 3가지 중 하나로만 정확하게 대답해야 해.
