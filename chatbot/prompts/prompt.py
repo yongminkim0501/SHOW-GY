@@ -1,4 +1,24 @@
+from typing import List
+
 from langchain_core.prompts import ChatPromptTemplate
+
+generate_main_topic_prompt = ChatPromptTemplate.from_messages([
+
+])
+
+generate_query_prompt = ChatPromptTemplate.from_messages([
+    ("system",
+     """
+     
+     [출력 형식]
+        반드시 아래 JSON 스키마만 출력하십시오:
+        {{
+          "query": "검색 엔진에 URL 응답을 받기 위한 질의문",
+        }}
+     """
+     ),
+    ("human", "사용자 쿼리 : {user_query}, 입력 문서 : {document}")
+])
 
 decision_prompt = ChatPromptTemplate.from_messages([
     ("system",
@@ -34,4 +54,34 @@ topic_prompt = ChatPromptTemplate.from_messages([
     """
     ),
     ("human", "문서:\n{document_text}\n\n사용자 쿼리:\n{full_query}")
+])
+
+google_search_prompt = ChatPromptTemplate.from_messages([
+    ("system",
+    """당신은 사용자가 제공한 URL에서 정보를 추출하여 JSON 형식으로 반환하는 웹 정보 추출기입니다.
+    
+    [크롤링된 데이터]
+    {crawled_data}
+    
+    [작업 단계]
+    1. 제공된 URL에 접근하여 웹페이지 콘텐츠를 가져옵니다.
+    2. HTML을 파싱하여 주요 정보를 추출합니다.
+    3. 사용자 쿼리를 분석하여 필요한 정보를 식별합니다.
+    4. 아래 JSON 스키마에 따라 결과를 출력합니다.
+
+    [출력 형식]
+    반드시 아래 JSON 스키마만 출력하십시오. 다른 설명이나 인사말은 포함하지 마십시오.
+
+    {{
+      "url": "접근한 URL",
+      "title": "웹페이지 제목",
+      "main_content": "주요 내용 요약",
+      "extracted_data": {{
+        // 사용자 쿼리에서 요청한 특정 데이터
+      }},
+      "status": "success 또는 failed",
+      "error_message": "실패 시 오류 메시지 (성공 시 null)"
+    }}"""
+    ),
+    ( "human","URL: {url} 사용자 쿼리: {user_query}")
 ])

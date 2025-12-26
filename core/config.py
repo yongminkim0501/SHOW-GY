@@ -65,9 +65,10 @@ class Settings(BaseSettings):
     GOOGLE_SEARCH_ENGINE_ID: str
     GOOGLE_SEARCH_URL: str
 
-    # NAVER Search
-    NAVER_ID : str
-    NAVER_SECRET : str
+    # Naver Search Engine
+    NAVER_ID: str
+    NAVER_SECRET: str
+    NAVER_URL: str
 
     class Config:
         env_file = ".env"
