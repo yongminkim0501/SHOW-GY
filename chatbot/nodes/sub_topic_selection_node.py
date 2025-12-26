@@ -3,12 +3,11 @@ from pydantic import Literal
 
 from langchain_core.runnables import RunnableConfig
 
-from core.config import settings
 from chatbot.states.state import MainTopicState, LangGraph_State
 from schemas.schema import CrawlingDataList
-from chatbot.langchain_service.tools.tool import generate_search_query, get_naver_list, get_google_search_site_list, \
-    get_url_content_by_soup, get_crawled_data, generate_main_topic_sentence
-from chatbot.langchain_service.tools.redis_common_repo import hget_redis_data
+from chatbot.langchain_service.tools.tool import get_crawled_data, generate_main_topic_sentence
+from chatbot.langchain_service.repos.redis_common_repo import hget_redis_data
+from chatbot.langchain_service.tools.main_topic_tool import get_naver_list, get_google_list, generate_search_query, get_url_content_by_soup
 
 def generate_query_node(state: MainTopicState, redis_document_id, config: RunnableConfig)->dict:
     redis_client = config["configurable"].get("redis_client")                                        # redis에 저장된 문서 가져오기 / redis 문서 저장은 First llm 으로 판별되어 첫 노드로 움직였을 때 저장됨
@@ -23,11 +22,8 @@ def generate_query_node(state: MainTopicState, redis_document_id, config: Runnab
 
 def parallel_search_node(state: MainTopicState, main_state: LangGraph_State):
     generated_search_query = state["search_query"]
-    google_response_data: dict = get_google_search_site_list(
-        query = main_state["query"],
-        url = settings.GOOGLE_SEARCH_URL,
-        key = settings.GOOGLE_SEARCH_API_KEY,
-        engine_id = settings.GOOGLE_SEARCH_ENGINE_ID
+    google_response_data: dict = get_google_list(
+        query = main_state["query"]
     )
     # 지금 노드에 로직 상으로 묶어 놓기는 하였지만, 일부로 묶어 뒀기 때문에 로직 분리하며 데이터 직렬화와 로직 수정 필요
     naver_response_data: List[str] = get_naver_list(query = generated_search_query)

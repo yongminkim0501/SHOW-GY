@@ -1,51 +1,18 @@
 import requests
-import urllib.request
-from typing import List, Any
-
+from typing import List
 from chatbot.config.llm import fast_model
-from chatbot.langchain_service.tools.bs4_repo import get_beautiful_soup_object, get_paragraphs, get_title
-from chatbot.prompts.prompt import topic_prompt, google_search_prompt, generate_query_prompt, generate_main_topic_prompt
+from chatbot.langchain_service.repos.bs4_repo import get_beautiful_soup_object, get_paragraphs, get_title
+from chatbot.prompts.prompt import google_search_prompt, generate_main_topic_prompt
 from core.config import settings
 from core.security import create_unique_key
-from chatbot.langchain_service.tools.redis_common_repo import get_redis_data
-from schemas.schema import TopicExtraction, Check_Ban_List_Response, Ban_List_Response, Ban_type, CrawlingData, \
+from schemas.schema import Check_Ban_List_Response, Ban_List_Response, Ban_type, CrawlingData, \
     CrawlingDataList
-
-def generate_search_query(document:str, query:str) -> str:
-    prompt = generate_query_prompt
-    chain = prompt | fast_model
-    llm_response = chain.invoke({
-        "document": document,
-        "user_query": query
-    })
-    return llm_response["query"]
-
-
-def get_google_search_site_list(query:str, url:str, key:str, engine_id:str)->dict:
-    params = {
-        "key": key,
-        "cx": engine_id,
-        "q": query
-    }
-    response = requests.get(url, params=params)
-    return response.json()
 
 def save_data_in_redis(document: str, redis_client) -> str:
     # redis에 데이터 저장 위한 함수 (툴)
     redis_unique_key = create_unique_key(document)
     redis_client.save_redis_data(key=redis_unique_key, data=document, exp=settings.EXPIRY_TIME_SECONDS)
     return redis_unique_key
-
-def extract_topic(query: str, redis_key: str, redis_client) -> TopicExtraction:
-    llm_with_structure = fast_model.with_structured_output(TopicExtraction)
-    document = get_redis_data(key=redis_key, redis_client=redis_client)
-    topic_chain = topic_prompt | llm_with_structure
-
-    response = topic_chain.invoke({
-        "document_text": document,
-        "full_query": query
-    })
-    return response
 
 def first_start_call(document: str, redis_client)->str:
     return save_data_in_redis(document=document, redis_client = redis_client)
@@ -125,48 +92,3 @@ def get_analyze_google_search_tool(crawled_data: List[dict], query: str):
     })
 
     return llm_response
-
-def get_url_content_by_soup(link_list, timeout=10)->CrawlingDataList|str:
-    crawling_data_list = []
-    try:
-        for idx in range(len(link_list)):
-            response = requests.get(link_list[idx], timeout = timeout)
-            soup = get_beautiful_soup_object(response.text)
-            title = get_title(soup)
-            paragraphs = get_paragraphs(soup)
-            content = '\n'.join(paragraphs)
-
-            crawling_data = CrawlingData(
-                title = title,
-                paragraphs = paragraphs,
-                content = content
-            )
-
-            crawling_data_list.append(crawling_data)
-
-        return CrawlingDataList(
-            DataList = crawling_data_list
-        )
-    except Exception as e:
-        return str(e)
-
-
-def get_naver_list(query:str) -> Any:
-    naver_id, naver_secret, naver_url = settings.NAVER_ID, settings._NAVER_SECRET, settings.NAVER_URL
-
-    encText = urllib.parse.quote(query)
-    url = naver_url + encText
-
-    request = urllib.request.Request(url)
-    request.add_header("X-Naver-Client-Id", naver_id)
-    request.add_header("X-Naver-Client-Secret", naver_secret)
-    response = urllib.request.urlopen(request)
-    rescode = response.getcode()
-
-    if rescode == 200 :
-        response_body = response.read()
-        data = response_body.decode('utf-8')
-        return data
-    else:
-        return str(rescode)
-

@@ -2,6 +2,10 @@ from typing import List
 
 from langchain_core.prompts import ChatPromptTemplate
 
+generate_main_topic_prompt = ChatPromptTemplate.from_messages([
+
+])
+
 generate_query_prompt = ChatPromptTemplate.from_messages([
     ("system",
      """

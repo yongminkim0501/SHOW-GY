@@ -6,7 +6,7 @@ from chatbot.prompts.prompt import decision_prompt
 from chatbot.states.state import RouteDecision, LangGraph_State
 from chatbot.config.llm import fast_model
 from schemas.schema import Check_Ban_List_Response
-from chatbot.langchain_service.tools.tool import extract_topic, first_start_call, \
+from chatbot.langchain_service.tools.tool import first_start_call, \
     check_ban_list
 # 로직 점검 및 내부 개발 시, 노드에 정의된 로직 기준으로 확인하기
 '''
@@ -45,9 +45,7 @@ def topic_extract_node(state: LangGraph_State, config = RunnableConfig):
     '''
     주제문 검색을 위한 예시 연결 코드
     '''
-    redis_client = config["configurable"].get("redis_client")
-    response = extract_topic(query = state["query"], redis_client = redis_client)
-    return {"response":response}
+    return {"response":str}
 
 def selection_negative_sentence_node(state: LangGraph_State, config = RunnableConfig):
     db = config["configurable"].get("db")
