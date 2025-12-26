@@ -5,9 +5,9 @@ from langchain_core.runnables import RunnableConfig
 
 from chatbot.states.state import MainTopicState, LangGraph_State
 from schemas.schema import CrawlingDataList
-from chatbot.langchain_service.tools.tool import get_crawled_data, generate_main_topic_sentence
 from chatbot.langchain_service.repos.redis_common_repo import hget_redis_data
-from chatbot.langchain_service.tools.main_topic_tool import get_naver_list, get_google_list, generate_search_query, get_url_content_by_soup
+from chatbot.langchain_service.tools.main_topic_tool import (get_naver_list, get_google_list, generate_main_topic_sentence,
+                                                             generate_search_query, get_url_content_by_soup, get_crawled_data)
 
 def generate_query_node(state: MainTopicState, redis_document_id, config: RunnableConfig)->dict:
     redis_client = config["configurable"].get("redis_client")                                        # redis에 저장된 문서 가져오기 / redis 문서 저장은 First llm 으로 판별되어 첫 노드로 움직였을 때 저장됨
@@ -57,7 +57,3 @@ def topic_generation_node(state: MainTopicState, document_id, config = RunnableC
         "main_topic" : generate_response
     }
     return update_data
-
-
-
-
