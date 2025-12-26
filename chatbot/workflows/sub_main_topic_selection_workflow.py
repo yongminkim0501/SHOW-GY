@@ -2,7 +2,7 @@ from langgraph.graph import StateGraph, END
 
 from chatbot.states.state import MainTopicState
 from chatbot.routes.route import conditional_input_document_route
-from chatbot.nodes.develop_node import generate_query_node,topic_generation_node,input_document_node,parallel_search_node
+from chatbot.nodes.sub_topic_selection_node import generate_query_node,topic_generation_node,input_document_node,parallel_search_node
 
 topic_sub_graph = StateGraph(MainTopicState)
 
@@ -17,7 +17,6 @@ topic_sub_graph = StateGraph(MainTopicState)
 # 정확히는 피드백 쿼리에 따라 node 선택하는 add_conditional_edges 추가
 topic_sub_graph.add_node("generate_search_query", generate_query_node)
 topic_sub_graph.add_node("parallel_search_node", parallel_search_node)
-#topic_sub_graph.add_node("internal_document_select_node", internal_document_node)
 topic_sub_graph.add_node("input_document_node", input_document_node)
 topic_sub_graph.add_node("5_topic_sentence_node", topic_generation_node)
 
@@ -32,6 +31,5 @@ topic_sub_graph.add_conditional_edges(
 
 topic_sub_graph.add_edge("generate_search_node", "parallel_search_node")
 topic_sub_graph.add_edge("parallel_search_node", "5_topic_sentence_node")
-#topic_sub_graph.add_edge("internal_document_select_node","5_topic_sentence_node") -> 주제문 선정에서는 필요 없음
 topic_sub_graph.add_edge("input_document_node", "5_topic_sentence_node")
 topic_sub_graph.add_edge("5_topic_sentence_node", END)

@@ -1,16 +1,14 @@
-from typing import List
 from pydantic import Literal
 
 from langchain_core.runnables import RunnableConfig
 
-from core.config import settings
 from chatbot.prompts.prompt import decision_prompt
-from chatbot.states.state import LangGraph_State, RouteDecision
+from chatbot.states.state import RouteDecision, LangGraph_State
 from chatbot.config.llm import fast_model
-from schemas.schema import Check_Ban_List_Response, CrawlingDataList
-from chatbot.langchain_service.tools.tool import extract_topic, first_start_call, get_google_search_site_list, \
-    check_ban_list, get_url_content_by_soup, get_crawled_data, get_analyze_google_search_tool
-
+from schemas.schema import Check_Ban_List_Response
+from chatbot.langchain_service.tools.tool import extract_topic, first_start_call, \
+    check_ban_list
+# 로직 점검 및 내부 개발 시, 노드에 정의된 로직 기준으로 확인하기
 '''
 initial_state = {
         "data": data,
@@ -67,33 +65,3 @@ def heavy_weight_llm_node(state: LangGraph_State, config = RunnableConfig):
 def exception_node(state: LangGraph_State, config = RunnableConfig):
     print("🚫 예외 처리 노드 진입")
     return None
-
-def google_search_node(state: LangGraph_State, config: RunnableConfig):
-    redis_client = config["configurable"].get("redis_client") # 사용에 대해서는 일단 보류
-    '''
-    구글 검색을 위한 노드로 구글 검색 서비스 코드 연결 예시 코드
-    '''
-    response = get_google_search_site_list(query = state["query"],
-                                url = settings.GOOGLE_SEARCH_URL,
-                                key = settings.GOOGLE_SEARCH_API_KEY,
-                                engine_id = settings.GOOGLE_SEARCH_ENGINE_ID
-                                )
-
-    link_list = []
-
-    for item in response.get('items', []):
-        link = item["link"]
-        link_list.append(link)
-
-    crawling_response_by_link : CrawlingDataList = get_url_content_by_soup(
-        link_list = link_list
-    )
-    # crawling_response_by_link에는 title, paragraphs, content 3가지 요소 담김
-
-    # 데이터 스키마 자체에서 paragraphs를 제거하고 사용해도 괜찮지만, 혹시나 사용할 수 있다고 생각해서 일단 보류
-    crawled_data: List[dict] = get_crawled_data(crawled_response=crawling_response_by_link)
-    # -> query = state["query"] 가 아닌, 구글 검색 분석을 위하여 query를 바꿔야 함
-    query = (f"{state['query']}가 초반에 들어온 데이터이고, crawled_data가 query와 관련된 url 데이터 입니다. 그래서 이것을 기준으로 분석을 진행해야합니다.")
-    llm_response = get_analyze_google_search_tool(crawled_data = crawled_data, query=query)
-
-    return llm_response
