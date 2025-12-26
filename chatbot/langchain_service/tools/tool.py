@@ -1,4 +1,5 @@
 import requests
+import urllib.request
 from typing import List
 from chatbot.config.llm import fast_model
 from chatbot.langchain_service.repos.bs4_repo import get_beautiful_soup_object, get_paragraphs, get_title
