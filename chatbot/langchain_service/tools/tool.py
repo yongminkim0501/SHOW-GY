@@ -4,7 +4,7 @@ from typing import List, Any
 
 from chatbot.config.llm import fast_model
 from chatbot.langchain_service.tools.bs4_repo import get_beautiful_soup_object, get_paragraphs, get_title
-from chatbot.prompts.prompt import topic_prompt, google_search_prompt, generate_query_prompt
+from chatbot.prompts.prompt import topic_prompt, google_search_prompt, generate_query_prompt, generate_main_topic_prompt
 from core.config import settings
 from core.security import create_unique_key
 from chatbot.langchain_service.tools.redis_common_repo import get_redis_data
@@ -104,6 +104,16 @@ def get_crawled_data(crawled_response)->List[dict]:
         crawled_data.append(data)
 
     return crawled_data
+
+def generate_main_topic_sentence(main_topic, document_data):
+    prompt = generate_main_topic_prompt
+    chain = prompt | fast_model
+    llm_response = chain.invoke({
+        "main_topic": main_topic,
+        "document_data": document_data
+    })
+    return llm_response["generated_query"]
+
 
 def get_analyze_google_search_tool(crawled_data: List[dict], query: str):
     prompt = google_search_prompt
