@@ -1,9 +1,8 @@
 from typing import List
-from pydantic import Literal
 
 from langchain_core.runnables import RunnableConfig
 
-from chatbot.states.state import MainTopicState, LangGraph_State
+from chatbot.states.state import MainTopicState, LangGraphState
 from schemas.schema import CrawlingDataList
 from chatbot.langchain_service.repos.redis_common_repo import hget_redis_data
 from chatbot.langchain_service.tools.main_topic_tool import (get_naver_list, get_google_list, generate_main_topic_sentence,
@@ -20,7 +19,7 @@ def generate_query_node(state: MainTopicState, redis_document_id, config: Runnab
 
     return update_data
 
-def parallel_search_node(state: MainTopicState, main_state: LangGraph_State):
+def parallel_search_node(state: MainTopicState, main_state: LangGraphState):
     generated_search_query = state["search_query"]
     google_response_data: dict = get_google_list(
         query = main_state["query"]

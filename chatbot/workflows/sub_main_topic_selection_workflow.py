@@ -33,3 +33,5 @@ topic_sub_graph.add_edge("generate_search_node", "parallel_search_node")
 topic_sub_graph.add_edge("parallel_search_node", "5_topic_sentence_node")
 topic_sub_graph.add_edge("input_document_node", "5_topic_sentence_node")
 topic_sub_graph.add_edge("5_topic_sentence_node", END)
+
+sub_selection_topic_graph = topic_sub_graph.compile()

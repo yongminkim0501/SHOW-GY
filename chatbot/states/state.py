@@ -7,7 +7,7 @@ class RouteDecision(BaseModel):
         description="사용자 쿼리가 해당하는 정확한 분류 유형."
     )
 
-class LangGraph_State(BaseModel):
+class LangGraphState(BaseModel):
     data: str | None
     query : str | None
     approve_user : str | None

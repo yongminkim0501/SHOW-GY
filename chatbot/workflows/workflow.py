@@ -1,19 +1,22 @@
 from langgraph.graph import StateGraph, START, END
 
 from chatbot.nodes.node import (
-    dispatcher_node, light_weight_llm_node, heavy_weight_llm_node, exception_node, topic_extract_node, selection_negative_sentence_node
+    dispatcher_node, light_weight_llm_node, heavy_weight_llm_node, exception_node, selection_negative_sentence_node
 )
+from chatbot.nodes.state_exchange_node import transform_to_sub, transform_from_sub
 from chatbot.routes.route import decide_route
-from chatbot.states.state import LangGraph_State
+from chatbot.states.state import LangGraphState
+from chatbot.workflows.sub_main_topic_selection_workflow import sub_selection_topic_graph
 
-graph = StateGraph(LangGraph_State)
+graph = StateGraph(LangGraphState)
 
 graph.add_node("dispatcher", dispatcher_node)
 graph.add_node("light_weight_llm", light_weight_llm_node)
 graph.add_node("heavy_weight_llm", heavy_weight_llm_node)
 graph.add_node("exception", exception_node)
 
-graph.add_node("selection_main_topic", topic_extract_node)
+graph.add_node("selection_main_topic", transform_to_sub | sub_selection_topic_graph | transform_from_sub)
+# -> sub graph 연결 방법 (transform node를 만들어서 request, response 변환 과정을 합쳐서 하나의 노드로 만들어야 함.)
 
 graph.add_node("selection_negative_sentence", selection_negative_sentence_node)
 
