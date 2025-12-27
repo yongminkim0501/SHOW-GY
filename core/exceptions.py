@@ -18,3 +18,7 @@ class SearchEngineAmountError(BaseCustomException):
 class InternalServerError(BaseCustomException):
     def __init__(self, detail: str):
         super().__init__(status_code=500, message=f"에러 발생: {detail}")
+
+class SoupConnectionError(BaseCustomException):
+    def __init__(self, detail: str):
+        super().__init__(status_code=500, message=f"에러 발생: {detail}")

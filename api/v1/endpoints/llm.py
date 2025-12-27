@@ -13,3 +13,13 @@ async def large_language_model_call(
         redis_client: Depends(get_redis_client),
 ):
     return llm_response(query = query, redis_client = redis_client, db = db, data=None)
+
+
+# 실시간 응답 형식으로 보여주기 위해서는 SSE 방식을 사용 해야 함
+# 사용자가 보는 화면까지 실시간 전달되기 위해서는 모든 구간이 스트리밍 통로로 연결되어야 함
+# LLM : 토큰 단위 응답 생성
+# 챗봇 서버 : app.stream() 메서드를 사용하여 중간 단계(node) 정보와 토큰을 스트리밍
+# 메인 서버 : 챗봇 서버가 보내주는 stream 데이터를 받아서 클라이언트(프론트엔드)로 그대로 중계 (Relay)
+# 클라이언트 : 받은 데이터를 실시간 화면에 렌더링
+# Langgraph 스트리밍 2가지 -> Updates 스트리밍(어떤 노드가 실행 중인지, 중간 상태가 무엇인지),
+# -> Tokens 스트리밍 (실시간 타이핑 효과)
