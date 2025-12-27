@@ -6,13 +6,19 @@ from chatbot.langchain_service.repos.naver_repo import get_naver_list_repo
 from chatbot.langchain_service.repos.bs4_repo import get_title, get_paragraphs, get_beautiful_soup_object
 from chatbot.prompts.prompt import generate_query_prompt, generate_main_topic_prompt
 from chatbot.config.llm import fast_model
+from core.exceptions import InternalServerError
 from schemas.schema import CrawlingData, CrawlingDataList
 
 def get_naver_list(query: str)->Any:
     return get_naver_list_repo(query = query)
 
-def get_google_list(query: str)->dict:
-    return get_google_search_site_list_repo(query=query)
+def get_google_list(query: str)->List|Any:
+    response_dict_data = get_google_search_site_list_repo(query=query)
+
+    if "items" in response_dict_data:
+        return [item["link"] for item in response_dict_data["items"]]
+
+    return InternalServerError(detail="예기치 못한 오류 - get_google_list 함수에서 오류가 일어남 / 디버깅을 위함 배포 때는 삭제 예정")
 
 def generate_search_query(document:str, query:str) -> str:
     prompt = generate_query_prompt

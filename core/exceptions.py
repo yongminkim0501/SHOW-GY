@@ -10,3 +10,11 @@ class ChainRunningError(BaseCustomException):
 class RedisRuntimeError(BaseCustomException):
     def __init__(self, detail: str):
         super().__init__(status_code=500, message=f"에러 발생: {detail}")
+
+class SearchEngineAmountError(BaseCustomException):
+    def __init__(self, detail: str):
+        super().__init__(status_code=500, message=f"에러 발생 : {detail}")
+
+class InternalServerError(BaseCustomException):
+    def __init__(self, detail: str):
+        super().__init__(status_code=500, message=f"에러 발생: {detail}")
