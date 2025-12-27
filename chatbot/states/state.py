@@ -24,6 +24,7 @@ class MainTopicState(BaseModel):
     iter: int = Field(default=0, ge=0, le=5, description="반복 횟수 (최대 5회)")
     needs_pass: bool = True
     has_input_docs: bool = False
+    redis_document_id: str = Field(default="", description="Redis에 저장된 문서 관리 용 ID")
 
     class Config:
         arbitrary_types_allowed = True

@@ -10,7 +10,8 @@ def transform_to_sub(state: LangGraphState)->dict:
     return {
         "search_query": state.get("user_query"),
         "main_topic": None,
-        "iter":0
+        "iter":0,
+        "redis_document_id":state.get("redis_original_key")
         # MainTopicState 필드에 맞춰서 구성
     }
 
