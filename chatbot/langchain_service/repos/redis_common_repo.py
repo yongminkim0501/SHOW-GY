@@ -4,11 +4,19 @@ from infra.redis.redis_error_check import handle_redis_connection_error
 def delete_redis_data(key: str, redis_client):
     return redis_client.delete(key)
 
-
 @handle_redis_connection_error
 def get_redis_data(key: str, redis_client):
     return redis_client.get(key)
 
+@handle_redis_connection_error
+def save_document_sentences(doc_id: str, sentences: list[str], exp: int, redis_client):
+    # mapping 구조 생성: {"sentence:0": "첫번째 문장", "sentence:1": "두번째 문장"...}
+    mapping = {f"sentence:{i}": sent for i, sent in enumerate(sentences)}
+
+    # Redis Hash로 저장
+    redis_client.hset(doc_id, mapping=mapping)
+    # 만료 시간 설정
+    redis_client.expire(doc_id, exp)
 
 @handle_redis_connection_error
 def save_redis_data(key, data, exp: int, redis_client):

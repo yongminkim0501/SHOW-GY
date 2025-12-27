@@ -4,7 +4,7 @@ from langgraph.constants import Send
 from chatbot.states.state import LangGraphState, MainTopicState
 
 def decide_route(state: LangGraphState) -> Literal["light_weight_llm", "heavy_weight_llm", "exception"]:
-    decision = state["classification"]
+    decision = state.classification
 
     if "FIRST" in decision:
         return "light_weight_llm"

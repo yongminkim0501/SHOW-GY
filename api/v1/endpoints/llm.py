@@ -1,18 +1,22 @@
+from typing import Any
+
+from sqlalchemy.orm import Session
 from fastapi import APIRouter, Depends, status
 
 from api.v1.depends import get_db, get_redis_client
 from chatbot.service import llm_response
-from schemas.schema import LLM_Response
+from schemas.schema import LLMResponse
 
 router = APIRouter(tags = ["챗봇"])
 
-@router.post("/api/v1/llm", response_model = LLM_Response, status_code = status.HTTP_200_OK)
+@router.post("/api/v1/llm", response_model = LLMResponse, status_code = status.HTTP_200_OK)
 async def large_language_model_call(
         query: str,
-        db: Depends(get_db),
-        redis_client: Depends(get_redis_client),
+        document: str,
+        redis_client:Any = Depends(get_redis_client),
+        db: Session = Depends(get_db)
 ):
-    return llm_response(query = query, redis_client = redis_client, db = db, data=None)
+    return llm_response(query = query, data = document, redis_client = redis_client, db = db)
 
 
 # 실시간 응답 형식으로 보여주기 위해서는 SSE 방식을 사용 해야 함

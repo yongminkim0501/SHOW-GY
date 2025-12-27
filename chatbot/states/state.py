@@ -1,4 +1,4 @@
-from typing import Literal, List
+from typing import Literal, List, Any
 from pydantic import BaseModel, Field
 
 class RouteDecision(BaseModel):
@@ -10,21 +10,23 @@ class RouteDecision(BaseModel):
 class LangGraphState(BaseModel):
     data: str | None
     query : str | None
-    approve_user : str | None
-    redis_original_key : str | None
-    redis_tagged_key : str | None
+    approve_user : str | None = None
+    redis_original_key : str | None = None
+    redis_tagged_key : str | None = None
     iteration_count : int # Iteration과 같은 반복 되어야 할 파트가 사용자 피드백에 의해서 정의될 예정이라 state에 iteration이 필요할 지 모르겠음
-    extract_topic : str | None
+    extract_topic : str | Any | None = None
+    classification : str | None = "first"
     # [추가] Dispatcher가 판단한 경로를 저장할 필드
     # (first, second, exception 중 하나의 값을 가짐)
 
 class MainTopicState(BaseModel):
-    search_query: str = Field(default="", description="검색 쿼리")
-    main_topic: List[str] = Field(default_factory=list, description="주제 후보들")
+    search_query: str | None = None
+    main_topic: List[str] = Field(default_factory=list)
     iter: int = Field(default=0, ge=0, le=5, description="반복 횟수 (최대 5회)")
     needs_pass: bool = True
     has_input_docs: bool = False
-    redis_document_id: str = Field(default="", description="Redis에 저장된 문서 관리 용 ID")
+    redis_document_id: str | None = None
+    final_response: dict | None = None
 
     class Config:
         arbitrary_types_allowed = True
