@@ -34,12 +34,12 @@ graph.add_conditional_edges(
 
 graph.add_edge("light_weight_llm", "selection_main_topic")
 
-graph.add_edge("selection_main_topic", "selection_negative_sentence")
+graph.add_edge("selection_main_topic", END)
 # 이 부분에서 이렇게 연결이 아닌, selection_main_topic 노드는 END state로 마무리가 되므로 사용자 응답으로 값을 보내주는 엔드포인트로 보내야 함
 
 # 아래쪽은 예시 코드이기 때문에 변경 예정
 graph.add_edge("selection_negative_sentence",END)
-graph.add_edge("second_llm", END)
+graph.add_edge("heavy_weight_llm", END)
 graph.add_edge("exception", END)
 
 app = graph.compile()

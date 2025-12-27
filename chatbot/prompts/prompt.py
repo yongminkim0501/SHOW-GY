@@ -3,23 +3,27 @@ from typing import List
 from langchain_core.prompts import ChatPromptTemplate
 
 generate_main_topic_prompt = ChatPromptTemplate.from_messages([
+    ("system", "당신은 문서 원문과 외부 검색 결과를 종합하여 핵심 주제 5가지를 생성하는 요약 전문가입니다."),
+    ("human", """제공된 데이터를 바탕으로 보고서의 핵심 주제문 5가지를 작성해 주세요.
 
+[분석할 문서 원문]
+{document_data}
+
+[외부 검색 결과]
+{main_topic}
+
+주제문은 명확하고 전문적인 용어를 사용하여 작성하세요.""")
 ])
 
 generate_query_prompt = ChatPromptTemplate.from_messages([
-    ("system",
-     """
-     
-     [출력 형식]
-        반드시 아래 JSON 스키마만 출력하십시오:
-        {{
-          "query": "검색 엔진에 URL 응답을 받기 위한 질의문",
-        }}
-     """
-     ),
-    ("human", "사용자 쿼리 : {user_query}, 입력 문서 : {document}")
+    ("system", """당신은 검색어 생성기입니다. 
+    제공된 문서를 참고하여 사용자의 질문에 답하기 위해 구글에 검색할 '단어'만 출력하세요.
+    - 결과는 반드시 2~3개의 명사 단어 조합이어야 합니다.
+    - '요약', '분석', '해줘' 같은 서술어는 절대 포함하지 마세요.
+    - 예시: 현대 AI 기술 장단점
+    - 예시: 생성형 인공지능 전망"""),
+    ("user", "문서: {document}\n질문: {user_query}")
 ])
-
 decision_prompt = ChatPromptTemplate.from_messages([
     ("system",
      """너는 사용자 의도 분류기야. 들어오는 입력을 분석해서 다음 3가지 중 하나로만 정확하게 대답해야 해.
