@@ -1,14 +1,22 @@
-from pydantic import Literal
+from langchain_core.runnables import RunnableConfig
 
 from chatbot.prompts.prompt import decision_prompt
-from chatbot.states.state import LangGraph_State, RouteDecision
+from chatbot.states.state import RouteDecision, LangGraphState
 from chatbot.config.llm import fast_model
-from chatbot.langchain_service.tools.tool import extract_topic, save_data_in_redis
-from core.interface import AbstractCacheClient
-
-
-def dispatcher_node(state: LangGraph_State):
-    query = state["query"]
+from schemas.schema import CheckBanListResponse
+from chatbot.langchain_service.tools.tool import first_start_call, \
+    check_ban_list
+# 로직 점검 및 내부 개발 시, 노드에 정의된 로직 기준으로 확인하기
+'''
+initial_state = {
+        "data": data,
+        "query": query,
+        "iteration_count": 0,
+    }
+-> Initial state 구조 ... data를 뭐를 하려고 했더라... -> 필요한 가?
+'''
+def dispatcher_node(state: LangGraphState):
+    query = state.query
 
     prompt = decision_prompt
 
@@ -16,32 +24,42 @@ def dispatcher_node(state: LangGraph_State):
     response:RouteDecision = chain.invoke({"input": query})
 
     decision = response.content.strip()
-
+    update_data = {
+        "classification" : decision
+    }
     print(f"🤖 Dispatcher 판단 결과: {decision}")
-    return {"classification": decision}
+    return update_data
 
-def first_llm_node(state: LangGraph_State, redis_client:AbstractCacheClient):
-    redis_approach_key = save_data_in_redis(document=state["query"], redis_client=redis_client)
+def light_weight_llm_node(state: LangGraphState, config = RunnableConfig):
+    redis_client = config["configurable"].get("redis_client")
+
+    redis_approach_key = first_start_call(document=state.data, redis_client = redis_client)
     update_data = {
-        "iteration_count": state.get("iteration_count", 0) + 1,  # 기존 필드 값 변경
+        "data": None,
+        "iteration_count": state.iteration_count + 1,  # 기존 필드 값 변경
         "redis_original_key": redis_approach_key,  # 새 필드 값 추가
-        "query": None  # 이미 redis에 저장을 완료했기 때문에 데이터 값을 갖고 다닐 필요 없음, Redis 키 값으로 대체 가능
     }
-    print("1차 LLM 노드 진입 (평가 로직) -> 디버깅 용")
     return update_data
 
-def topic_extract_node(state: LangGraph_State, redis_client: AbstractCacheClient):
-    extract_topic_data = extract_topic(redis_key = state["redis_original_key"], redis_client = redis_client)
-    update_data = {
-        "extract_topic" : extract_topic_data
-    }
-    print("메인 토픽 선정 노드 진입 -> 디버깅 용")
-    return update_data
+def topic_extract_node(state: LangGraphState, config = RunnableConfig):
+    '''
+    주제문 검색을 위한 예시 연결 코드
+    '''
+    return {"response":str}
 
-def second_llm_node(state: LangGraph_State):
+def selection_negative_sentence_node(state: LangGraphState, config = RunnableConfig):
+    db = config["configurable"].get("db")
+    ban_list_response: CheckBanListResponse = check_ban_list(user_name = state.approve_user, db = db)
+
+    ban_word_data = ban_list_response.ban_word if ban_list_response.ban_word is not None else None
+    ban_context_data = ban_list_response.ban_context if ban_list_response.ban_context is not None else None
+
+    # ban과 주제문을 기반으로 부정문 선정 코드 추가 필요 -> LLM 응답을 Structure 형태로 반환하게 설정하여 하기
+
+def heavy_weight_llm_node(state: LangGraphState, config = RunnableConfig):
     print("✏️ 2차 LLM 노드 진입 (수정 로직)")
     return {"iteration_count": state.get("iteration_count", 0) + 1}
 
-def exception_node(state: LangGraph_State):
+def exception_node(state: LangGraphState, config = RunnableConfig):
     print("🚫 예외 처리 노드 진입")
     return None

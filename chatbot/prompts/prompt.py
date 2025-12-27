@@ -1,5 +1,29 @@
+from typing import List
+
 from langchain_core.prompts import ChatPromptTemplate
 
+generate_main_topic_prompt = ChatPromptTemplate.from_messages([
+    ("system", "당신은 문서 원문과 외부 검색 결과를 종합하여 핵심 주제 5가지를 생성하는 요약 전문가입니다."),
+    ("human", """제공된 데이터를 바탕으로 보고서의 핵심 주제문 5가지를 작성해 주세요.
+
+[분석할 문서 원문]
+{document_data}
+
+[외부 검색 결과]
+{main_topic}
+
+주제문은 명확하고 전문적인 용어를 사용하여 작성하세요.""")
+])
+
+generate_query_prompt = ChatPromptTemplate.from_messages([
+    ("system", """당신은 검색어 생성기입니다. 
+    제공된 문서를 참고하여 사용자의 질문에 답하기 위해 구글에 검색할 '단어'만 출력하세요.
+    - 결과는 반드시 2~3개의 명사 단어 조합이어야 합니다.
+    - '요약', '분석', '해줘' 같은 서술어는 절대 포함하지 마세요.
+    - 예시: 현대 AI 기술 장단점
+    - 예시: 생성형 인공지능 전망"""),
+    ("user", "문서: {document}\n질문: {user_query}")
+])
 decision_prompt = ChatPromptTemplate.from_messages([
     ("system",
      """너는 사용자 의도 분류기야. 들어오는 입력을 분석해서 다음 3가지 중 하나로만 정확하게 대답해야 해.
@@ -18,14 +42,50 @@ decision_prompt = ChatPromptTemplate.from_messages([
 
 topic_prompt = ChatPromptTemplate.from_messages([
     ("system",
-     """당신은 제공된 문서의 핵심을 파악하는 전문 주제문 추출기입니다.
-        당신의 유일한 임무는 문서에서 **가장 중요한 내용을 포괄하는 단 하나의 문장**을 원본 그대로 추출하는 것입니다.
-        
+     """당신은 제공된 문서와 사용자의 쿼리를 분석하여 두 가지 필수 정보를 JSON 형식으로 추출하는 전문 분석기입니다.
+
         [엄격한 추출 규칙]
-        1. 추출된 문장은 문서 전체의 핵심 논지를 담고 있어야 합니다.
-        2. 문장의 내용을 절대 수정하거나 요약하지 마십시오. 반드시 원본 텍스트에 존재하는 문장이어야 합니다.
-        3. 추출된 문장 외에는 어떤 추가적인 설명이나 인사말도 포함하지 마십시오.
-     """
+        1. 주제문 추출: 제공된 문서에서 가장 중요한 내용을 포괄하는 **원본 문장 하나**를 수정 없이 추출하십시오.
+        2. 승인자 추출: 사용자 쿼리에서 '승인자', '결재자', '담당자' 등과 관련된 **이름**을 추출하십시오.
+        3. 출력 형식: 반드시 다음 JSON 스키마를 따르십시오. 다른 설명이나 인사말은 절대 포함하지 마십시오.
+        
+        [출력 형식]
+        반드시 아래 JSON 스키마만 출력하십시오:
+        {{
+          "topic": "추출된 주제문",
+          "approver": "추출된 승인자 이름 (없으면 null)"
+        }}
+    """
     ),
-    ("human", "{input}")
+    ("human", "문서:\n{document_text}\n\n사용자 쿼리:\n{full_query}")
+])
+
+google_search_prompt = ChatPromptTemplate.from_messages([
+    ("system",
+    """당신은 사용자가 제공한 URL에서 정보를 추출하여 JSON 형식으로 반환하는 웹 정보 추출기입니다.
+    
+    [크롤링된 데이터]
+    {crawled_data}
+    
+    [작업 단계]
+    1. 제공된 URL에 접근하여 웹페이지 콘텐츠를 가져옵니다.
+    2. HTML을 파싱하여 주요 정보를 추출합니다.
+    3. 사용자 쿼리를 분석하여 필요한 정보를 식별합니다.
+    4. 아래 JSON 스키마에 따라 결과를 출력합니다.
+
+    [출력 형식]
+    반드시 아래 JSON 스키마만 출력하십시오. 다른 설명이나 인사말은 포함하지 마십시오.
+
+    {{
+      "url": "접근한 URL",
+      "title": "웹페이지 제목",
+      "main_content": "주요 내용 요약",
+      "extracted_data": {{
+        // 사용자 쿼리에서 요청한 특정 데이터
+      }},
+      "status": "success 또는 failed",
+      "error_message": "실패 시 오류 메시지 (성공 시 null)"
+    }}"""
+    ),
+    ( "human","URL: {url} 사용자 쿼리: {user_query}")
 ])

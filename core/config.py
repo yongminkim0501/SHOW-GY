@@ -58,7 +58,17 @@ class Settings(BaseSettings):
     HEAVY_MODEL: str = "llama-3.3-70b-versatile"
     LIGHT_MODEL: str = "llama-3.1-8b-instant"
 
-    EXPIRY_TIME_SECONDS = 86400
+    EXPIRY_TIME_SECONDS: int = 86400
+
+    # Google Search Engine
+    GOOGLE_SEARCH_API_KEY: str
+    GOOGLE_SEARCH_ENGINE_ID: str
+    GOOGLE_SEARCH_URL: str
+
+    # Naver Search Engine
+    NAVER_ID: str
+    NAVER_SECRET: str
+    NAVER_URL: str
 
     class Config:
         env_file = ".env"
