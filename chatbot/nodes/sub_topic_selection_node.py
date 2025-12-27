@@ -14,7 +14,7 @@ def generate_query_node(state: MainTopicState, redis_document_id, config: Runnab
     query_response: str = generate_search_query(document=document_data, query=state["search_query"]) # 해당 redis에서 뽑은 데이터와 state에 저장된 query문을 함수로 넘김
                                                                                                      # 함수를 통하여 fast_model에 접근시켜 네이버 및 구글에 검색 시킬 query문을 생성함 (프롬프트 작업 필요)
     update_data = {
-        "search_query": query_response
+        "search_query": query_response # 네이버, 구글 검색 엔진에 들어갈 검색어
     }
 
     return update_data
@@ -23,9 +23,10 @@ def parallel_search_node(state: MainTopicState, main_state: LangGraphState):
     generated_search_query = state["search_query"]
     google_response_data: dict = get_google_list(
         query = main_state["query"]
-    )
+    ) # 사이트 URL 리스트 (한 5개?)
     # 지금 노드에 로직 상으로 묶어 놓기는 하였지만, 일부로 묶어 뒀기 때문에 로직 분리하며 데이터 직렬화와 로직 수정 필요
     naver_response_data: List[str] = get_naver_list(query = generated_search_query)
+    # -> 여기는 리스트인데 위에는 Dict네, 이거 통일 하는 게 맞는 거 같은데
 
     google_crawled_data : CrawlingDataList = get_url_content_by_soup(link_list = google_response_data)
     naver_crawled_data : CrawlingDataList = get_url_content_by_soup(link_list = naver_response_data)
@@ -33,7 +34,7 @@ def parallel_search_node(state: MainTopicState, main_state: LangGraphState):
     response_list = get_crawled_data(crawled_response=google_crawled_data) + get_crawled_data(crawled_response=naver_crawled_data)
 
     update_data = {
-        "main_topic" : response_list
+        "main_topic" : response_list # 구글과 네이버 사이트 모음을 기반으로 한 soup를 통한 크롤링 데이터
     }
 
     return update_data
@@ -41,6 +42,7 @@ def parallel_search_node(state: MainTopicState, main_state: LangGraphState):
 def input_document_node(state: MainTopicState): # Node 하나 추가하여 입력 데이터 중에 입력 문서가 있을 경우 호출 하도록 수정 해야 함
     print("입력 문서 RAG를 통하여 LLM 입력 데이터로 처리")
     '''
+    여기는 RAG를 사용하거나, 입력 문서를 분석해서 해야 함
     여기에 입력 문서 분리 코드 필요 (함수 필요)
     '''
     return None
