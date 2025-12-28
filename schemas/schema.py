@@ -18,11 +18,3 @@ class BanListResponse(BaseModel):
 class CheckBanListResponse(BaseModel):
     ban_word: Optional[List[str]] = Field(default=None)
     ban_context: Optional[List[str]] = Field(default=None)
-
-class CrawlingData(BaseModel):
-    title: str
-    paragraphs: List[str]
-    content: str
-
-class CrawlingDataList(BaseModel):
-    DataList: List[CrawlingData]
