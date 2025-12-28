@@ -6,8 +6,6 @@ from chatbot.langchain_service.repos.jina_reader_repo import get_jina_data
 from chatbot.langchain_service.repos.naver_repo import get_naver_list_repo
 from chatbot.prompts.prompt import generate_query_prompt, generate_main_topic_prompt
 from chatbot.config.llm import fast_model
-from core.exceptions import SoupConnectionError
-from schemas.schema import CrawlingData, JinaDataList
 
 def get_naver_list(query: str)->Any:
     return get_naver_list_repo(query = query)
