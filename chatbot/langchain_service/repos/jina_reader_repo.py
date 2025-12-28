@@ -3,6 +3,8 @@ import urllib.parse
 from typing import List, Any
 
 from core.config import settings
+from core.exceptions import JinaAPIError, InternalServerErrorByJinaPart
+
 
 def get_jina_data(urls: List[str])->List[dict] | Any:
     jina_urls = []
@@ -26,10 +28,10 @@ def get_jina_data(urls: List[str])->List[dict] | Any:
             if response.status_code == 200:
                 response_list.append(response.json())
             else:
-                return f"Error: {response.status_code}"
+                return JinaAPIError(status_code = response.status_code, detail=response.text)
         return response_list
     except Exception as e:
-        return str(e)
+        return InternalServerErrorByJinaPart(detail=str(e))
 
 def get_jina_title(jina_object):
     return jina_object.get("title")
