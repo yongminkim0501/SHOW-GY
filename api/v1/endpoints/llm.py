@@ -17,8 +17,6 @@ async def large_language_model_call(
         db: Session = Depends(get_db)
 ):
     return llm_response(query = query, data = document, redis_client = redis_client, db = db)
-
-
 # 실시간 응답 형식으로 보여주기 위해서는 SSE 방식을 사용 해야 함
 # 사용자가 보는 화면까지 실시간 전달되기 위해서는 모든 구간이 스트리밍 통로로 연결되어야 함
 # LLM : 토큰 단위 응답 생성
