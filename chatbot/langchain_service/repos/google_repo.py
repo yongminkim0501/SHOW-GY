@@ -18,8 +18,9 @@ def get_google_search_site_list_repo(query:str)->dict:
         if response.status_code != 200:
             print(f"🚨 Google API Error ({response.status_code}): {response.text}")
             return {}
-
-        return response.json()
+        response_data = response.json()
+        print(f"Response: {response.text}")
+        return response_data.get("data")
 
     except Exception as e:
         return print(f"google error: {str(e)}")

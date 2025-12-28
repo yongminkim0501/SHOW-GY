@@ -70,6 +70,9 @@ class Settings(BaseSettings):
     NAVER_SECRET: str
     NAVER_URL: str
 
+    # JINA API
+    JINA_API_KEY: str
+
     class Config:
         env_file = ".env"
         case_sensitive = True

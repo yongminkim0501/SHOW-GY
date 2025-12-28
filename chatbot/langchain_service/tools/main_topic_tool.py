@@ -50,9 +50,10 @@ def get_data_in_jina_list(jina_response_list: List[dict]) -> List[dict]:
     response_list = []
 
     for jina_response in jina_response_list:
+        content = jina_response.get("content") or ""
         data_struct = {
             "title" : jina_response.get("title"),
-            "content": jina_response.get("content")[:700],
+            "content": content[:700],
             "url": jina_response.get("url")
         }
         response_list.append(data_struct)

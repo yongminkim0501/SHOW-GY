@@ -1,21 +1,30 @@
 import requests
+import urllib.parse
 from typing import List, Any
+
+from core.config import settings
 
 def get_jina_data(urls: List[str])->List[dict] | Any:
     jina_urls = []
+    target_url = "https://r.jina.ai/"
+
     for url in urls:
-        jina_url = f"https://r.jina.ai/{url}"
+        safe_url = urllib.parse.quote(url)
+        jina_url = f"https://r.jina.ai/{safe_url}"
         jina_urls.append(jina_url)
 
-    headers = {
-        # "Authorization": "jina API 키 환경 변수 값 들어가야 함"
-    }
     response_list = []
+
     try:
         for jina_url in jina_urls:
-            response = requests.get(jina_url, headers=headers)
+            headers = {
+                "Accept": "application/json",
+                "X-Target-Url": jina_url,
+                "Authorization": f"Bearer {settings.JINA_API_KEY}"
+            }
+            response = requests.get(target_url, headers=headers)
             if response.status_code == 200:
-                response_list.append(response)
+                response_list.append(response.json())
             else:
                 return f"Error: {response.status_code}"
         return response_list

@@ -8,6 +8,7 @@ from chatbot.langchain_service.tools.main_topic_tool import (get_naver_list, get
                                                              generate_search_query, get_url_content_by_jina, get_data_in_jina_list)
 
 def generate_query_node(state: MainTopicState, config: RunnableConfig)->dict:
+    print("검색어 생성 노드 시작")
     redis_client = config["configurable"].get("redis_client")                                        # redis에 저장된 문서 가져오기 / redis 문서 저장은 First llm 으로 판별되어 첫 노드로 움직였을 때 저장됨
     #document_data = hget_redis_data(key = state.redis_document_id, redis_client = redis_client)            # 그렇기 때문에 redis에 저장된 문서를 가져옴 (조금 더 고도화 필요)
     document_data = get_redis_data(key=state.redis_document_id, redis_client=redis_client)
@@ -20,19 +21,22 @@ def generate_query_node(state: MainTopicState, config: RunnableConfig)->dict:
     return update_data
 
 def parallel_search_node(state: MainTopicState):
+    print("각 검색 엔진으로 검색 진행")
     generated_search_query = state.search_query
 
     google_response_data: List = get_google_list(
         query = generated_search_query
     )
+    print(f"google_response_data : {google_response_data}")
     naver_response_data: List[str] = get_naver_list(query = generated_search_query)
+    print(f"naver_response_data : {naver_response_data}")
 
-
-    google_jina_data : List[dict] = get_url_content_by_jina(link_list = google_response_data)
-    naver_jina_data : List[dict] = get_url_content_by_jina(link_list = naver_response_data)
+    google_jina_data : List[dict] = get_url_content_by_jina(link_list = google_response_data[:1])
+    naver_jina_data : List[dict] = get_url_content_by_jina(link_list = naver_response_data[:1])
+    print(f"google_jina_data: {google_jina_data}")
+    print(f"naver_jina_data: {naver_jina_data}")
 
     response_list : List[dict] = get_data_in_jina_list(jina_response_list=google_jina_data) + get_data_in_jina_list(jina_response_list=naver_jina_data)
-
     response_content_list = [] # 메모리 낭비, 코드 낭비인 거 알지만 url 등을 추가적으로 사용할 수 있을 거 같아서
                                # 바로 연결하지 않고 분리하여 코드 작성
     for item in response_list:
