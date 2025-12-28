@@ -22,7 +22,7 @@ def get_jina_data(urls: List[str])->List[dict] | Any:
                 "X-Target-Url": jina_url,
                 "Authorization": f"Bearer {settings.JINA_API_KEY}"
             }
-            response = requests.get(target_url, headers=headers)
+            response = requests.get(target_url, headers=headers, timeout=10)
             if response.status_code == 200:
                 response_list.append(response.json())
             else:

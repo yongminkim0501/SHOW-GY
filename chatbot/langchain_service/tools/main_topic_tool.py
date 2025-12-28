@@ -13,12 +13,8 @@ def get_naver_list(query: str)->Any:
 def get_google_list(query: str)->List|Any:
     response_dict_data = get_google_search_site_list_repo(query=query)
 
-    if isinstance(response_dict_data, dict) and "items" in response_dict_data:
-        return [item["link"] for item in response_dict_data["items"]]
-
-        # 2. 결과가 없거나 에러인 경우 빈 리스트 반환 (워크플로우 유지)
-    print(f"⚠️ 구글 검색 결과 없음: {query}")
-    return []
+    links = [item.get("link") for item in response_dict_data]
+    return links
 
 def generate_search_query(document:str, query:str) -> str:
     prompt = generate_query_prompt

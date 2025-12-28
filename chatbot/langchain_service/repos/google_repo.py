@@ -8,10 +8,11 @@ GOOGLE_SEARCH_URL = settings.GOOGLE_SEARCH_URL
 
 def get_google_search_site_list_repo(query:str)->dict:
     try:
+        clean_query = query.replace("\n", " ").replace("**", "").strip()
         params = {
             "key": GOOGLE_API_KEY,
             "cx": GOOGLE_ENGINE_ID,
-            "q": query
+            "q": clean_query
         }
         response = requests.get(GOOGLE_SEARCH_URL, params=params)
 
@@ -19,8 +20,7 @@ def get_google_search_site_list_repo(query:str)->dict:
             print(f"🚨 Google API Error ({response.status_code}): {response.text}")
             return {}
         response_data = response.json()
-        print(f"Response: {response.text}")
-        return response_data.get("data")
+        return response_data.get("items")
 
     except Exception as e:
         return print(f"google error: {str(e)}")
