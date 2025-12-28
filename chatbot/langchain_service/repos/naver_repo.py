@@ -3,6 +3,7 @@ import json
 from typing import Any
 
 from core.config import settings
+from core.exceptions import NaverAPIError, NaverAPINotItemError, InternalServerErrorByNaverPart
 
 NAVER_ID = settings.NAVER_ID
 NAVER_SECRET = settings.NAVER_SECRET
@@ -24,10 +25,8 @@ def get_naver_list_repo(query:str) -> Any:
             data = json.loads(response_body.decode('utf-8'))
             if "items" in data:
                 return [item["link"] for item in data["items"]]
-            return []
+            return NaverAPINotItemError()
         else:
-            print(f"🚨 네이버 API 에러 코드: {response.getcode()}")
-            return []
+            return NaverAPIError(status_code=rescode)
     except Exception as e:
-        print(f"naver_error: {str(e)}")
-        return []
+        return InternalServerErrorByNaverPart(detail=str(e))

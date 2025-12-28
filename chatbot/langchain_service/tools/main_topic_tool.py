@@ -1,4 +1,3 @@
-import requests
 from typing import Any, List
 
 from chatbot.langchain_service.repos.google_repo import get_google_search_site_list_repo
@@ -7,10 +6,10 @@ from chatbot.langchain_service.repos.naver_repo import get_naver_list_repo
 from chatbot.prompts.prompt import generate_query_prompt, generate_main_topic_prompt
 from chatbot.config.llm import fast_model
 
-def get_naver_list(query: str)->Any:
+def get_naver_list(query: str)->List[str]:
     return get_naver_list_repo(query = query)
 
-def get_google_list(query: str)->List|Any:
+def get_google_list(query: str)->List[str]:
     response_dict_data = get_google_search_site_list_repo(query=query)
 
     links = [item.get("link") for item in response_dict_data]
@@ -25,11 +24,8 @@ def generate_search_query(document:str, query:str) -> str:
     })
     return llm_response.content
 
-def get_url_content_by_jina(link_list)-> List[dict] | str:
-    try:
-        return get_jina_data(urls=link_list)
-    except Exception as e:
-        return str(e)
+def get_url_content_by_jina(link_list)-> List[dict]:
+    return get_jina_data(urls=link_list)
 
 def generate_main_topic_sentence(main_topic, document_data):
     prompt = generate_main_topic_prompt
