@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from fastapi import APIRouter, Depends, status
 
 from api.v1.depends import get_db, get_redis_client
-from chatbot.service import llm_response
+from chatbot.service import llm_response, next_step_to_topic_selection, retry_main_topic_service
 from schemas.schema import LLMResponse, ChatbotStepResponse, ChatbotRetryResponse
 
 router = APIRouter(tags = ["챗봇"])
@@ -28,14 +28,18 @@ async def large_language_model_call(
 
 @router.post("/api/v1/chatbot/selection_five_topic", response_model = ChatbotStepResponse, status_code = status.HTTP_202_ACCEPTED)
 async def main_topic_selection(
-        topic_id: int | None
+        topic_id: int | None,
+        redis_client:Any = Depends(get_redis_client),
+        db: Session = Depends(get_db)
 ):
     # 만약 5가지 주제문 중 하나를 골랐다면,
-    return None
+    return next_step_to_topic_selection(topic_id = topic_id, redis_client = redis_client, db = db)
 
 @router.post("/api/v1/chatbot/selection_retry_not_topic", response_model = ChatbotRetryResponse, status_code = status.HTTP_202_ACCEPTED)
 async def retry_main_topic_selection(
-        query: str | None
+        query: str | None,
+        redis_client:Any = Depends(get_redis_client),
+        db: Session = Depends(get_db)
 ):
     # 5가지 주제문 중 하나를 고르지 않았다면,
-    return None
+    return retry_main_topic_service(query = query, redis_client = redis_client, db = db)

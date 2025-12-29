@@ -58,3 +58,14 @@ def get_all_document_by_sentence_list(key, redis_client):
 @handle_redis_connection_error
 def save_set_redis_data(sent_id, doc_id, text, redis_client):
     return redis_client.hset(sent_id, mapping={"text": text, "doc_id": doc_id})
+
+@handle_redis_connection_error
+def delete_chat_session(thread_id: str, checkpoint_client):
+    pattern = f"checkpoint: {thread_id}:*"
+    keys_to_delete = list(checkpoint_client.scan_iter(pattern))
+
+    if keys_to_delete:
+        checkpoint_client.delete(*keys_to_delete)
+        print(f"성공 : {keys_to_delete}")
+    else:
+        print(f"실패 : {thread_id}")
