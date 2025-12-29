@@ -7,6 +7,10 @@ class LLMResponse(BaseModel):
     status : str
     data : dict # 나중에 구체적인 형태로 변환 필요 dict? # str?
 
+class LLMFiveMainTopicResponse(BaseModel):
+    status: str
+    data: List[dict]
+
 class Ban_type(Enum):
     WORD = "word"
     CONTEXT = "context"
@@ -19,6 +23,10 @@ class CheckBanListResponse(BaseModel):
     ban_word: Optional[List[str]] = Field(default=None)
     ban_context: Optional[List[str]] = Field(default=None)
 
-class MainTopicCallRequest(BaseModel):
-    query: str
-    document: str
+class ChatbotStepResponse(BaseModel):
+    next_step: str = "SEARCHING"
+    message: str = "선택하신 주제로 심층 분석을 시작합니다."
+
+class ChatbotRetryResponse(BaseModel):
+    next_step: str = "재시도"
+    message: str = "query문을 기반으로 새로운 분석 시작합니다."

@@ -4,12 +4,12 @@ from sqlalchemy.orm import Session
 from fastapi import APIRouter, Depends, status
 
 from api.v1.depends import get_db, get_redis_client
-from chatbot.service import llm_response, five_main_topic_llm_response
-from schemas.schema import LLMResponse, MainTopicCallRequest
+from chatbot.service import llm_response
+from schemas.schema import LLMResponse, ChatbotStepResponse, ChatbotRetryResponse
 
 router = APIRouter(tags = ["챗봇"])
 
-@router.post("/api/v1/llm", response_model = LLMResponse, status_code = status.HTTP_200_OK)
+@router.post("/api/v1/chatbot/request", response_model = LLMResponse, status_code = status.HTTP_200_OK)
 async def large_language_model_call(
         query: str,
         document: str,
@@ -26,10 +26,16 @@ async def large_language_model_call(
 # Langgraph 스트리밍 2가지 -> Updates 스트리밍(어떤 노드가 실행 중인지, 중간 상태가 무엇인지),
 # -> Tokens 스트리밍 (실시간 타이핑 효과)
 
-@router.post("/api/v1/llm", response_model = LLMResponse, status_code = status.HTTP_200_OK) # response 분리 #1
-async def main_topic_call(
-        request: MainTopicCallRequest,
-        redis_client: Any = Depends(get_redis_client),
-        db: Session = Depends(get_db)
-): # 5가지 주제문 List[dict]를 반환
-    return five_main_topic_llm_response(query=request.query, data = request.document, redis_client = redis_client, db = db)
+@router.post("/api/v1/chatbot/selection_five_topic", response_model = ChatbotStepResponse, status_code = status.HTTP_202_ACCEPTED)
+async def main_topic_selection(
+        topic_id: int | None
+):
+    # 만약 5가지 주제문 중 하나를 골랐다면,
+    return None
+
+@router.post("/api/v1/chatbot/selection_retry_not_topic", response_model = ChatbotRetryResponse, status_code = status.HTTP_202_ACCEPTED)
+async def retry_main_topic_selection(
+        query: str | None
+):
+    # 5가지 주제문 중 하나를 고르지 않았다면,
+    return None

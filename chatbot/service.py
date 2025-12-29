@@ -31,7 +31,7 @@ def five_main_topic_llm_response(query: str, data:str | None, redis_client, db):
     final_state = langgraph_app.invoke(
         initial_state,
         config={
-            "recursion_limit": 50,
+            "recursion_limit": 10,
             "configurable": {
                 "redis_client": redis_client,
                 "db": db,
