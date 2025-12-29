@@ -61,7 +61,7 @@ def save_set_redis_data(sent_id, doc_id, text, redis_client):
 
 @handle_redis_connection_error
 def delete_chat_session(thread_id: str, checkpoint_client):
-    pattern = f"checkpoint: {thread_id}:*"
+    pattern = f"checkpoint:{thread_id}:*"
     keys_to_delete = list(checkpoint_client.scan_iter(pattern))
 
     if keys_to_delete:

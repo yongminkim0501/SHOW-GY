@@ -23,10 +23,11 @@ def llm_response(query: str, data: str | None, redis_client, db):
     )
 
 async def next_step_to_topic_selection(topic_id: str, data:str | None, redis_client, db):
-    await langgraph_app.invoke(
+    await langgraph_app.ainvoke(
         config={
             "recursion_limit": 10,
             "configurable": {
+                "topic_id": topic_id,
                 "redis_client": redis_client,
                 "db": db,
             }
@@ -34,7 +35,7 @@ async def next_step_to_topic_selection(topic_id: str, data:str | None, redis_cli
     )
     return LLMResponse(
         status = "success",
-        data = final_state
+        data = f"message: 다음 스텝으로 진행됩니다."
     )
 
 def retry_main_topic_service(query: str, redis_client, db):
