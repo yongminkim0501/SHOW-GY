@@ -4,8 +4,8 @@ from sqlalchemy.orm import Session
 from fastapi import APIRouter, Depends, status
 
 from api.v1.depends import get_db, get_redis_client
-from chatbot.service import llm_response
-from schemas.schema import LLMResponse
+from chatbot.service import llm_response, five_main_topic_llm_response
+from schemas.schema import LLMResponse, MainTopicCallRequest
 
 router = APIRouter(tags = ["챗봇"])
 
@@ -25,3 +25,11 @@ async def large_language_model_call(
 # 클라이언트 : 받은 데이터를 실시간 화면에 렌더링
 # Langgraph 스트리밍 2가지 -> Updates 스트리밍(어떤 노드가 실행 중인지, 중간 상태가 무엇인지),
 # -> Tokens 스트리밍 (실시간 타이핑 효과)
+
+@router.post("/api/v1/llm", response_model = LLMResponse, status_code = status.HTTP_200_OK) # response 분리 #1
+async def main_topic_call(
+        request: MainTopicCallRequest,
+        redis_client: Any = Depends(get_redis_client),
+        db: Session = Depends(get_db)
+): # 5가지 주제문 List[dict]를 반환
+    return five_main_topic_llm_response(query=request.query, data = request.document, redis_client = redis_client, db = db)

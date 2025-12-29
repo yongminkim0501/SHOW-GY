@@ -18,3 +18,7 @@ class BanListResponse(BaseModel):
 class CheckBanListResponse(BaseModel):
     ban_word: Optional[List[str]] = Field(default=None)
     ban_context: Optional[List[str]] = Field(default=None)
+
+class MainTopicCallRequest(BaseModel):
+    query: str
+    document: str
