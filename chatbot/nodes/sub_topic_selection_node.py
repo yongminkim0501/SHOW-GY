@@ -5,7 +5,7 @@ from langchain_core.runnables import RunnableConfig
 from chatbot.states.state import MainTopicState
 from chatbot.langchain_service.repos.redis_common_repo import get_redis_data
 from chatbot.langchain_service.tools.main_topic_tool import (get_naver_list, get_google_list, generate_main_topic_sentence,
-                                                             generate_search_query, get_url_content_by_jina, get_data_in_jina_list)
+                                                             extract_final_response_sentence_candidate,generate_search_query, get_url_content_by_jina, get_data_in_jina_list)
 
 def generate_query_node(state: MainTopicState, config: RunnableConfig)->dict:
     print("검색어 생성 노드 시작")
@@ -64,8 +64,9 @@ def topic_generation_node(state: MainTopicState, config = RunnableConfig):
     main_topic = state.main_topic
     document_data = get_redis_data(key=state.redis_document_id, redis_client=redis_client)
     generate_response = generate_main_topic_sentence(main_topic=main_topic, document_data=document_data)
+    final_response_list_dict = extract_final_response_sentence_candidate(generate_response)
     update_data = {
-        "final_response" : generate_response
+        "final_response" : final_response_list_dict
     }
     return update_data
 

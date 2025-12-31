@@ -29,6 +29,7 @@ class MainTopicState(BaseModel):
     has_input_docs: bool = False
     redis_document_id: str | None = None
     final_response: dict | None = None
+    selection_main_topic : List[dict] | None = None
 
     class Config:
         arbitrary_types_allowed = True

@@ -38,17 +38,12 @@ async def next_step_to_topic_selection(topic_id: str, data:str | None, redis_cli
         data = f"message: 다음 스텝으로 진행됩니다."
     )
 
-def retry_main_topic_service(query: str, redis_client, db):
-    initial_state = {
-        '''"data": data,
-        "query": query,
-        "iteration_count": 0,'''
-    }
-    final_state = langgraph_app.invoke(
-        initial_state,
+async def retry_main_topic_service(query: str, redis_client, db):
+    await langgraph_app.ainvoke(
         config={
             "recursion_limit": 10,
             "configurable": {
+                "query": query,
                 "redis_client": redis_client,
                 "db": db,
             }
@@ -56,5 +51,5 @@ def retry_main_topic_service(query: str, redis_client, db):
     )
     return LLMResponse(
         status = "success",
-        data = final_state
+        data = f"message: 주제문 선정을 재시도 합니다."
     )
