@@ -46,3 +46,7 @@ class InternalServerErrorByNaverPart(BaseCustomException):
 class InternalServerErrorByJinaPart(BaseCustomException):
     def __init__(self, detail: str):
         super().__init__(status_code=500, message=f"Jina 파트 내부 서버 에러: {detail}")
+
+class JsonDecoderErrorCall(BaseCustomException):
+    def __init__(self, detail: str):
+        super().__init__(status_code=400, message=f"Json 디코딩 과정에서 에러가 발생하였습니다. 에러:{detail} 에러 발생 위치는 main_topic_tool.py")

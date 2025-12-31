@@ -5,6 +5,15 @@ from langchain_core.prompts import ChatPromptTemplate
 generate_main_topic_prompt = ChatPromptTemplate.from_messages([
     ("system", "당신은 문서 원문과 외부 검색 결과를 종합하여 핵심 주제 5가지를 생성하는 요약 전문가입니다."),
     ("human", """제공된 데이터를 바탕으로 보고서의 핵심 주제문 5가지를 작성해 주세요.
+    [출력 형식]
+        반드시 아래 JSON 스키마만 출력하십시오:
+        [
+        {{
+          "topic": "추출된 주제문",
+        }},
+        ...
+        ] 
+        
 
 [분석할 문서 원문]
 {document_data}

@@ -1,10 +1,14 @@
 from langgraph.graph import StateGraph, START, END
+#from langgraph.checkpoint.memory import MemorySaver -> 로컬 개발
+#from langgraph.checkpoint.redis import RedisSaver # 실제 배포
 
+from chatbot.workflows.redis_saver_config import checkpointer
 from chatbot.nodes.node import (
     dispatcher_node, light_weight_llm_node, heavy_weight_llm_node, exception_node, selection_negative_sentence_node
+    ,process_selection_node
 )
 from chatbot.nodes.state_exchange_node import transform_to_sub, transform_from_sub
-from chatbot.routes.route import decide_route
+from chatbot.routes.route import decide_route, topic_selection_route
 from chatbot.states.state import LangGraphState
 from chatbot.workflows.sub_main_topic_selection_workflow import sub_selection_topic_graph
 
@@ -16,18 +20,29 @@ graph.add_node("heavy_weight_llm", heavy_weight_llm_node)
 graph.add_node("exception", exception_node)
 
 graph.add_node("selection_main_topic", transform_to_sub | sub_selection_topic_graph | transform_from_sub)
+graph.add_node("process_selection_node", process_selection_node)
+
 # -> sub graph 연결 방법 (transform node를 만들어서 request, response 변환 과정을 합쳐서 하나의 노드로 만들어야 함.)
 
 graph.add_node("selection_negative_sentence", selection_negative_sentence_node)
 
 graph.add_edge(START, "dispatcher")
 
+graph.add_edge("process_selection_node", "topic_selection_dispatcher")
 graph.add_conditional_edges(
     "dispatcher",
     decide_route,
     {
         "light_weight_llm": "light_weight_llm",
         "heavy_weight_llm": "heavy_weight_llm",
+        "exception": "exception"
+    }
+)
+graph.add_conditional_edges(
+    "topic_selection_dispatcher",
+    topic_selection_route,
+    {
+        "selection_negative_node": "selection_negative_node",
         "exception": "exception"
     }
 )
@@ -42,4 +57,9 @@ graph.add_edge("selection_negative_sentence",END)
 graph.add_edge("heavy_weight_llm", END)
 graph.add_edge("exception", END)
 
-app = graph.compile()
+app = graph.compile(
+    checkpointer=checkpointer,
+    interrupt_before=[
+        "process_selection_node"
+    ]
+)

@@ -1,10 +1,13 @@
-from typing import Any, List
+import json, uuid
+from typing import List, Any
 
 from chatbot.langchain_service.repos.google_repo import get_google_search_site_list_repo
 from chatbot.langchain_service.repos.jina_reader_repo import get_jina_data
 from chatbot.langchain_service.repos.naver_repo import get_naver_list_repo
 from chatbot.prompts.prompt import generate_query_prompt, generate_main_topic_prompt
 from chatbot.config.llm import fast_model
+from core.exceptions import JsonDecoderErrorCall
+
 
 def get_naver_list(query: str)->List[str]:
     return get_naver_list_repo(query = query)
@@ -51,3 +54,26 @@ def get_data_in_jina_list(jina_response_list: List[dict]) -> List[dict]:
         response_list.append(data_struct)
 
     return response_list
+
+def extract_final_response_sentence_candidate(final_response: dict)->List[dict]|Any:
+    data_response_list = []
+    try:
+        clean_response = final_response.strip()
+        if clean_response.startswith("```"):
+            clean_response = clean_response.split("```")[1]
+            if clean_response.startswith("json"):
+                clean_response = clean_response[4:]
+
+        raw_topics = json.loads(clean_response)
+
+        for item in raw_topics:
+            topic_text = item.get("topic")
+            if topic_text:
+                data_struct = {
+                    "key_id": str(uuid.uuid4())[:8],
+                    "main_topic_sentence": topic_text
+                }
+                data_response_list.append(data_struct)
+    except json.JSONDecodeError as e:
+        return JsonDecoderErrorCall(detail=str(e))
+    return data_response_list

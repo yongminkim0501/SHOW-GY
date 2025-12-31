@@ -1,4 +1,4 @@
-from langgraph.graph import StateGraph, END, START
+from langgraph.graph import StateGraph, START, END
 
 from chatbot.states.state import MainTopicState
 from chatbot.routes.route import conditional_input_document_route
@@ -6,9 +6,7 @@ from chatbot.nodes.sub_topic_selection_node import (
     generate_query_node, topic_generation_node, input_document_node,parallel_search_node,
     input_document_dispatcher_node
 )
-
 topic_sub_graph = StateGraph(MainTopicState)
-
 # Node_1 -> 검색 쿼리문 생성
 # Node_2 -> 검색 병렬 처리 및 (응답 : 네이버 검색 응답 5가지 / 구글 검색 응답 5가지)
 # Node_3 -> 질의문 확인 후 내부 문서 호출 필요 시 호출 하여 내부 DB 확인 / 내부 문서 호출과 입력 문서 같이 처리 -> 필요 x
