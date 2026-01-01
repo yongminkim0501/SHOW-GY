@@ -1,4 +1,4 @@
-from chatbot.states.state import LangGraphState, MainTopicState
+from chatbot.states.state import LangGraphState
 
 '''
 실제 사용 시 전부 수정해야 함
@@ -28,7 +28,10 @@ def transform_from_sub(state: dict):
     }
 
 def transform_main_to_negative(state: LangGraphState)->dict:
-    return {}
+    redis_original_key = state.get("redis_original_key")
+    return {
+        "redis_original_key": redis_original_key
+    }
 
 def transform_main_from_negative(state: dict):
     # 부정문을 선정한 후 사용자 피드백 진행

@@ -36,5 +36,9 @@ class MainTopicState(BaseModel):
         arbitrary_types_allowed = True
 
 class NegativeState(BaseModel):
-    main_topic_sentence: str
-    negative_sentence_id: List[str]
+    redis_original_key: str | None = None
+    main_topic_sentence: str | None = None
+    negative_sentence_id: List[str] | None = None
+
+    class Config:
+        arbitrary_types_allowed = True
