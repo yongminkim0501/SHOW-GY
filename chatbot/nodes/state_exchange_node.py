@@ -1,4 +1,4 @@
-from chatbot.states.state import LangGraphState, MainTopicState
+from chatbot.states.state import LangGraphState
 
 '''
 실제 사용 시 전부 수정해야 함
@@ -25,4 +25,19 @@ def transform_from_sub(state: dict):
 
     return {
         "extract_topic": final_data,
+    }
+
+def transform_main_to_negative(state: LangGraphState)->dict:
+    redis_original_key = state.get("redis_original_key")
+    return {
+        "redis_original_key": redis_original_key
+    }
+
+def transform_main_from_negative(state: dict):
+    # 부정문을 선정한 후 사용자 피드백 진행
+    # 만약 사용자가 부정문을 제외시키고 싶은 파트가 있다면, 부정문 태그 제거 및 해당 파트는 따로 예외 노드에서 구현
+    # 일단 여기서 할 부분은 negative에서 결정된 부정문 태그 노드를 반환해주는 것
+    final_data = state.get("final_response")
+    return {
+        "negative_sentence": final_data
     }

@@ -98,3 +98,34 @@ google_search_prompt = ChatPromptTemplate.from_messages([
     ),
     ( "human","URL: {url} 사용자 쿼리: {user_query}")
 ])
+
+negative_selelction_prompt = ChatPromptTemplate.from_messages([
+    (
+        ("system",
+         """당신은 사용자가 제공한 주제문과 맞지 않는 문장을 선정하는 부정문 선정 도구 입니다.
+            
+         [전체 문서]
+         {original_document}
+        
+         [주제문]
+         {main_topic}
+     
+         [작업 단계]
+         1. 주제문을 읽고 전체 문서를 기준으로 주제문에 맞지 않는 문장을 선정합니다.
+         2. 해당 문장을 우리는 부정문이라고 지칭합니다.
+         3. 부정문 출력을 출력 형식에 맞게 출력합니다.
+     
+         [출력 형식]
+         반드시 아래 JSON 스키마만 출력하십시오. 다른 설명이나 인사말은 포함하지 마십시오.
+     
+         {
+           "negative_id": ["부정문의 인덱스 번호",]
+           "negative_sentence": ["부정문의 실제 문장",]
+           "negative_reason": ["부정문의 선택 이유",]
+         }
+         """
+         ),
+        ("human","올바른 출력을 생성해주세요"
+         )
+    )
+])
