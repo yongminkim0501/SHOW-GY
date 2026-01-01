@@ -22,6 +22,7 @@ def check_main_topic_node(state: NegativeState, config = RunnableConfig):
            "negative_reason": ["부정문의 선택 이유",]
     }
     '''
+    # negative_reason의 경우 지금 당장은 사용하지 않지만, 부정문을 수정하는 로직에서는 사용할 것으로 추정
     negative_id_list, negative_sentence_list = negative_sentence_by_main_topic["negative_id"], negative_sentence_by_main_topic["negative_sentence"]
 
     update_data = {
