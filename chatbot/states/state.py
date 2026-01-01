@@ -39,6 +39,7 @@ class NegativeState(BaseModel):
     redis_original_key: str | None = None
     main_topic_sentence: str | None = None
     negative_sentence_id: List[str] | None = None
+    final_response: Any
 
     class Config:
         arbitrary_types_allowed = True
