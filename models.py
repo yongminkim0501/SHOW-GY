@@ -1,22 +1,14 @@
-from sqlalchemy import (
-    Column, BOOLEAN, UniqueConstraint, and_,
-    ForeignKey, JSON
+# show-gy-backend/models.py
 
-)
-from sqlalchemy.dialects.mysql import (
-    INTEGER, VARCHAR,TIMESTAMP
-)
-
+from sqlalchemy import Column, BOOLEAN, JSON, TIMESTAMP, ForeignKey
+from sqlalchemy.dialects.mysql import INTEGER, VARCHAR
 from datetime import datetime
-#from database.mariadb_session import Base
-from database.local_develop_session import Base
-
-from sqlalchemy.orm import relationship
+from database.local_develop_session import Base # 또는 mariadb_session
 
 class User(Base):
     __tablename__ = "user"
     id = Column(INTEGER(unsigned=True), primary_key=True, autoincrement=True)
-    user_id = Column(VARCHAR(20), nullable=False)
+    user_id = Column(VARCHAR(20), nullable=False, unique=True) # 중복 방지를 위한 unique 추가 권장
     hashed_pw = Column(VARCHAR(72), nullable=False)
     nickname = Column(VARCHAR(20), nullable=True)
     last_name = Column(VARCHAR(8), nullable=False)
@@ -32,38 +24,35 @@ class Team(Base):
 
 class UserTeam(Base):
     __tablename__ = "userteam"
-    team_id = Column(VARCHAR(20), primary_key = True, nullable=False, index=True)
-    user_id = Column(VARCHAR(20), primary_key = True, nullable=False, index=True)
-    leader = Column(BOOLEAN, nullable= False, comment = "팀장 여부 저장")
+    team_id = Column(VARCHAR(20), primary_key=True, nullable=False, index=True)
+    user_id = Column(VARCHAR(20), primary_key=True, nullable=False, index=True)
+    leader = Column(BOOLEAN, nullable=False)
 
-'''
-PDF 정보가 이미 json 파일로 저장되었다는 가정하에
-기본 식별 정보와 팀/유저 관계, 그리고 문서 전문, 요약, 여백, 폰트 등의 구조적 정보를
-포함한 테이블 정의
-
-'''
 class Document(Base):
     __tablename__ = "document"
-
-    # 기본 식별 및 파일 정보
     id = Column(INTEGER(unsigned=True), primary_key=True, autoincrement=True)
     title = Column(VARCHAR(255), nullable=False)
     file_path = Column(VARCHAR(500), nullable=False)
     extension = Column(VARCHAR(10), nullable=False)
-    status = Column(VARCHAR(20), default="pending")  #
-    
-    # 팀 및 유저 관계 (작성자/승인자)
-    team_id = Column(VARCHAR(20), ForeignKey("team.team_id"), nullable=False)
-    creator_id = Column(VARCHAR(20), ForeignKey("user.user_id"), nullable=False)
-    approver_id = Column(VARCHAR(20), ForeignKey("user.user_id"), nullable=True)
-
-    # 모든 추출 데이터 통합 관리 (JSON)
-    # 여기에 전문(text), 요약(summary), 여백(margins) 등 모든 정보가 포함됨
+    # status: pending -> extracted -> approved
+    status = Column(VARCHAR(20), default="pending")  
     extracted_data = Column(JSON, nullable=True) 
-
     register_date = Column(TIMESTAMP, nullable=False, default=datetime.utcnow)
 
-    # 관계 설정
-    team = relationship("Team")
-    creator = relationship("User", foreign_keys=[creator_id])
-    approver = relationship("User", foreign_keys=[approver_id])
+# 관계 정의 테이블 
+class DocumentRelation(Base):
+    __tablename__ = "document_relation"
+    id = Column(INTEGER(unsigned=True), primary_key=True, autoincrement=True)
+    document_id = Column(INTEGER, nullable=False, index=True)
+    team_id = Column(VARCHAR(20), nullable=False, index=True)
+    creator_id = Column(VARCHAR(20), nullable=False, index=True)
+    approver_id = Column(VARCHAR(20), nullable=True, index=True)
+
+# 승인자 선호도 누적 테이블
+class ApproverPreference(Base):
+    __tablename__ = "approver_preference"
+    id = Column(INTEGER(unsigned=True), primary_key=True, autoincrement=True)
+    approver_id = Column(VARCHAR(20), nullable=False, unique=True, index=True)
+    accumulated_data = Column(JSON, nullable=True) 
+    total_approved_count = Column(INTEGER, default=0)
+    last_updated = Column(TIMESTAMP, nullable=False, default=datetime.utcnow)

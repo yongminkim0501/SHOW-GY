@@ -1,5 +1,6 @@
 import pdfplumber
 from sqlalchemy.orm import Session
+from core.exceptions import InternalServerError
 from models import Document
 
 def run_extraction_pipeline(db: Session, doc_id: int):
@@ -61,11 +62,9 @@ def run_extraction_pipeline(db: Session, doc_id: int):
             doc.extracted_data = extraction_result
             doc.status = "completed" if full_text.strip() else "ocr_process"
             db.commit()
-            print(f"Successfully extracted data for doc_id: {doc_id}")
 
     except Exception as e:
         db.rollback()
         doc.status = "failed"
         db.commit()
-        # 터미널에 에러 내용을 출력하여 디버깅을 돕습니다.
-        print(f"!!! Extraction Error for doc_id {doc_id}: {str(e)}")
+        raise InternalServerError(detail=f"Extraction Error for doc_id {doc_id}: {str(e)}")
