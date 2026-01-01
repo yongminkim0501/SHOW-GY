@@ -16,6 +16,9 @@ class LangGraphState(BaseModel):
     iteration_count : int # Iteration과 같은 반복 되어야 할 파트가 사용자 피드백에 의해서 정의될 예정이라 state에 iteration이 필요할 지 모르겠음
     extract_topic : str | Any | None = None
     classification : str | None = "first"
+    selection_bool : bool = False
+    selection : str | None = ""
+    negative_sentence_id : List[str] | None = None
     # [추가] Dispatcher가 판단한 경로를 저장할 필드
     # (first, second, exception 중 하나의 값을 가짐)
 
@@ -27,6 +30,16 @@ class MainTopicState(BaseModel):
     has_input_docs: bool = False
     redis_document_id: str | None = None
     final_response: dict | None = None
+    selection_main_topic : List[dict] | None = None
+
+    class Config:
+        arbitrary_types_allowed = True
+
+class NegativeState(BaseModel):
+    redis_original_key: str | None = None
+    main_topic_sentence: str | None = None
+    negative_sentence_id: List[str] | None = None
+    final_response: Any
 
     class Config:
         arbitrary_types_allowed = True

@@ -2,14 +2,13 @@ from typing import List
 
 from langchain_core.runnables import RunnableConfig
 
-from chatbot.states.state import MainTopicState, LangGraphState
-from core.exceptions import SearchEngineAmountError
-from schemas.schema import CrawlingDataList
-from chatbot.langchain_service.repos.redis_common_repo import hget_redis_data, get_redis_data
+from chatbot.states.state import MainTopicState
+from chatbot.langchain_service.repos.redis_common_repo import get_redis_data
 from chatbot.langchain_service.tools.main_topic_tool import (get_naver_list, get_google_list, generate_main_topic_sentence,
-                                                             generate_search_query, get_url_content_by_soup, get_crawled_data)
+                                                             extract_final_response_sentence_candidate,generate_search_query, get_url_content_by_jina, get_data_in_jina_list)
 
 def generate_query_node(state: MainTopicState, config: RunnableConfig)->dict:
+    print("검색어 생성 노드 시작")
     redis_client = config["configurable"].get("redis_client")                                        # redis에 저장된 문서 가져오기 / redis 문서 저장은 First llm 으로 판별되어 첫 노드로 움직였을 때 저장됨
     #document_data = hget_redis_data(key = state.redis_document_id, redis_client = redis_client)            # 그렇기 때문에 redis에 저장된 문서를 가져옴 (조금 더 고도화 필요)
     document_data = get_redis_data(key=state.redis_document_id, redis_client=redis_client)
@@ -22,39 +21,26 @@ def generate_query_node(state: MainTopicState, config: RunnableConfig)->dict:
     return update_data
 
 def parallel_search_node(state: MainTopicState):
+    print("각 검색 엔진으로 검색 진행")
     generated_search_query = state.search_query
 
     google_response_data: List = get_google_list(
         query = generated_search_query
     )
-    if isinstance(google_response_data, Exception) or not isinstance(google_response_data, list):
-        print(f"구글 검색어 : {generated_search_query}")
-
-        print(f"❌ 구글 검색 엔진 오류 발생: {google_response_data}")
-        # 에러 시 빈 리스트로 초기화하거나 예외를 발생시킴
-        google_response_data = []
-
-    if len(google_response_data) != 5 :
-        SearchEngineAmountError(detail=f"호출 개수가 맞지 않습니다. 구글 검색 엔진 URL response 개수 {len(google_response_data)}")
-
     naver_response_data: List[str] = get_naver_list(query = generated_search_query)
 
-    if isinstance(naver_response_data, Exception) or not isinstance(naver_response_data, list):
-        print(f"네이버 검색어: {generated_search_query}")
-        print(f"❌ 네이버 검색 엔진 오류 발생: {naver_response_data}")
-        # 에러 시 빈 리스트로 초기화하거나 예외를 발생시킴
-        naver_response_data = []
+    google_jina_data : List[dict] = get_url_content_by_jina(link_list = google_response_data[:1])
+    naver_jina_data : List[dict] = get_url_content_by_jina(link_list = naver_response_data[:1])
 
-    if len(naver_response_data) != 5 :
-        SearchEngineAmountError(detail=f"호출 개수가 맞지 않습니다. 네이버 검색 엔진 URL 호출 개수 {len(naver_response_data)}")
-
-    google_crawled_data : CrawlingDataList = get_url_content_by_soup(link_list = google_response_data)
-    naver_crawled_data : CrawlingDataList = get_url_content_by_soup(link_list = naver_response_data)
-
-    response_list = get_crawled_data(crawled_response=google_crawled_data) + get_crawled_data(crawled_response=naver_crawled_data)
+    response_list : List[dict] = get_data_in_jina_list(jina_response_list=google_jina_data) + get_data_in_jina_list(jina_response_list=naver_jina_data)
+    response_content_list = [] # 메모리 낭비, 코드 낭비인 거 알지만 url 등을 추가적으로 사용할 수 있을 거 같아서
+                               # 바로 연결하지 않고 분리하여 코드 작성
+    for item in response_list:
+        content = item.get("content")
+        response_content_list.append(content)
 
     update_data = {
-        "main_topic" : response_list # 구글과 네이버 사이트 모음을 기반으로 한 soup를 통한 크롤링 데이터
+        "main_topic" : response_content_list
     }
 
     return update_data
@@ -74,8 +60,9 @@ def topic_generation_node(state: MainTopicState, config = RunnableConfig):
     main_topic = state.main_topic
     document_data = get_redis_data(key=state.redis_document_id, redis_client=redis_client)
     generate_response = generate_main_topic_sentence(main_topic=main_topic, document_data=document_data)
+    final_response_list_dict = extract_final_response_sentence_candidate(generate_response)
     update_data = {
-        "final_response" : generate_response
+        "final_response" : final_response_list_dict
     }
     return update_data
 

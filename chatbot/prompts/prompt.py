@@ -5,6 +5,15 @@ from langchain_core.prompts import ChatPromptTemplate
 generate_main_topic_prompt = ChatPromptTemplate.from_messages([
     ("system", "당신은 문서 원문과 외부 검색 결과를 종합하여 핵심 주제 5가지를 생성하는 요약 전문가입니다."),
     ("human", """제공된 데이터를 바탕으로 보고서의 핵심 주제문 5가지를 작성해 주세요.
+    [출력 형식]
+        반드시 아래 JSON 스키마만 출력하십시오:
+        [
+        {{
+          "topic": "추출된 주제문",
+        }},
+        ...
+        ] 
+        
 
 [분석할 문서 원문]
 {document_data}
@@ -88,4 +97,35 @@ google_search_prompt = ChatPromptTemplate.from_messages([
     }}"""
     ),
     ( "human","URL: {url} 사용자 쿼리: {user_query}")
+])
+
+negative_selelction_prompt = ChatPromptTemplate.from_messages([
+    (
+        ("system",
+         """당신은 사용자가 제공한 주제문과 맞지 않는 문장을 선정하는 부정문 선정 도구 입니다.
+            
+         [전체 문서]
+         {original_document}
+        
+         [주제문]
+         {main_topic}
+     
+         [작업 단계]
+         1. 주제문을 읽고 전체 문서를 기준으로 주제문에 맞지 않는 문장을 선정합니다.
+         2. 해당 문장을 우리는 부정문이라고 지칭합니다.
+         3. 부정문 출력을 출력 형식에 맞게 출력합니다.
+     
+         [출력 형식]
+         반드시 아래 JSON 스키마만 출력하십시오. 다른 설명이나 인사말은 포함하지 마십시오.
+     
+         {
+           "negative_id": ["부정문의 인덱스 번호",]
+           "negative_sentence": ["부정문의 실제 문장",]
+           "negative_reason": ["부정문의 선택 이유",]
+         }
+         """
+         ),
+        ("human","올바른 출력을 생성해주세요"
+         )
+    )
 ])
