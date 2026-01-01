@@ -33,3 +33,7 @@ class MainTopicState(BaseModel):
 
     class Config:
         arbitrary_types_allowed = True
+
+class NegativeState(BaseModel):
+    main_topic_sentence: str
+    negative_sentence_id: List[str]

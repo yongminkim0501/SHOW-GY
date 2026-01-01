@@ -39,11 +39,11 @@ graph.add_conditional_edges(
     }
 )
 graph.add_conditional_edges(
-    "topic_selection_dispatcher",
-    topic_selection_route,
+    "topic_selection_dispatcher", # interrupt 이후 여기로 이동
+    topic_selection_route, # interrupt에서 결정된 사항을 확인하고
     {
-        "selection_negative_node": "selection_negative_node",
-        "exception": "exception"
+        "selection_negative_node": "selection_negative_node", # 부정문 선정 로직으로 가거나
+        "exception": "exception" # 일단 예외 노드로 이동
     }
 )
 

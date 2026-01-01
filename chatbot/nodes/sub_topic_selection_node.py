@@ -27,14 +27,10 @@ def parallel_search_node(state: MainTopicState):
     google_response_data: List = get_google_list(
         query = generated_search_query
     )
-    print(f"google_response_data : {google_response_data}")
     naver_response_data: List[str] = get_naver_list(query = generated_search_query)
-    print(f"naver_response_data : {naver_response_data}")
 
     google_jina_data : List[dict] = get_url_content_by_jina(link_list = google_response_data[:1])
     naver_jina_data : List[dict] = get_url_content_by_jina(link_list = naver_response_data[:1])
-    print(f"google_jina_data: {google_jina_data}")
-    print(f"naver_jina_data: {naver_jina_data}")
 
     response_list : List[dict] = get_data_in_jina_list(jina_response_list=google_jina_data) + get_data_in_jina_list(jina_response_list=naver_jina_data)
     response_content_list = [] # 메모리 낭비, 코드 낭비인 거 알지만 url 등을 추가적으로 사용할 수 있을 거 같아서
