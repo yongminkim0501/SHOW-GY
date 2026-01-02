@@ -66,6 +66,5 @@ def exception_node(state: LangGraphState, config = RunnableConfig):
 
 def process_selection_node(state: LangGraphState):
     update_data = {
-
     }
     return update_data

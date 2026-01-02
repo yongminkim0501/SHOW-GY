@@ -39,5 +39,19 @@ def transform_main_from_negative(state: dict):
     # 일단 여기서 할 부분은 negative에서 결정된 부정문 태그 노드를 반환해주는 것
     final_data = state.get("final_response")
     return {
-        "negative_sentence": final_data
+        "final_response": final_data
     }
+
+def transform_negative_to_edit(state: LangGraphState)->dict:
+    negative_initial_state = state.get("final_response")
+    update_data = {
+        "redis_original_key" : state.get("redis_original_key"),
+        "negative_dict_list" : negative_initial_state
+    }
+    return update_data
+
+def transform_main_from_edit(state: dict)->dict:
+    update_data = {
+        "final_response": state.get("redis_original_key")
+    }
+    return update_data
