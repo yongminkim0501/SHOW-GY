@@ -40,7 +40,7 @@ class NegativeState(BaseModel):
     redis_original_key: str | None = None
     main_topic_sentence: str | None = None
     negative_sentence_id: List[str] | None = None
-    final_response: Any
+    final_response: Any | None = None
     negative_selection_bool: bool = True
 
     class Config:
@@ -49,3 +49,7 @@ class NegativeState(BaseModel):
 class EditState(BaseModel):
     redis_original_key: str | None = None
     negative_dict_list : List[dict] | None = None
+    final_response : Any | None = None
+    final_edit_response: List[dict] | None = None
+    class Config:
+        arbitrary_types_allowed = True

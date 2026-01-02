@@ -52,6 +52,6 @@ def transform_negative_to_edit(state: LangGraphState)->dict:
 
 def transform_main_from_edit(state: dict)->dict:
     update_data = {
-        "final_response": state.get("redis_original_key")
+        "final_response": state.get("final_edit_response")
     }
     return update_data
