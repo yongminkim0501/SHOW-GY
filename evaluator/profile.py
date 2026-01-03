@@ -1,10 +1,10 @@
-from .normalize import normalize_text
-from .structure import extract_structure
-from .tone import extract_tone
-from .lexical import extract_connectives
-from .punctuation import extract_punctuation
-from .format import extract_formats
-from .version import PROFILE_VERSION
+from .extractor.normalize import normalize_text
+from .extractor.structure import extract_structure
+from .extractor.tone import extract_tone
+from .extractor.lexical import extract_connectives
+from .extractor.punctuation import extract_punctuation
+from .extractor.format import extract_formats
+from .extractor.version import PROFILE_VERSION
 
 def build_profile(raw_text: str) -> dict:
     """
