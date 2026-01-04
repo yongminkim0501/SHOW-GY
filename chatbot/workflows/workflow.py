@@ -13,6 +13,7 @@ from chatbot.states.state import LangGraphState
 from chatbot.workflows.sub_edit_workflow import edit_sub_graph # -> workflow은 같은 디렉토리 내부여서 따로 init 설정 x
 from chatbot.workflows.sub_main_topic_selection_workflow import sub_selection_topic_graph
 from chatbot.workflows.sub_negative_selection_workflow import negative_sub_graph
+from chatbot.workflows.sub_exception_workflow import exception_sub_graph
 
 graph = StateGraph(LangGraphState)
 
