@@ -54,3 +54,9 @@ class EditState(BaseModel):
 
     class Config:
         arbitrary_types_allowed = True
+
+class ExceptionState(BaseModel):
+    exception_query: str | None = None
+
+    class Config:
+        arbitrary_types_allowed = True
