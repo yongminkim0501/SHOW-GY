@@ -4,13 +4,14 @@ from langgraph.graph import StateGraph, START, END
 
 from chatbot.workflows.redis_saver_config import checkpointer
 from chatbot.nodes.node import (
-    dispatcher_node, light_weight_llm_node, heavy_weight_llm_node, exception_node, selection_negative_sentence_node
-    ,process_selection_node
+    dispatcher_node, light_weight_llm_node, heavy_weight_llm_node, exception_node,
+    process_selection_node
 )
 from chatbot.nodes.state_exchange_node import transform_to_sub, transform_from_sub, transform_main_from_negative, \
     transform_main_to_negative, transform_negative_to_edit, transform_main_from_edit
 from chatbot.routes.route import decide_route, topic_selection_route, negative_selection_route
 from chatbot.states.state import LangGraphState
+from chatbot.workflows.sub_edit_workflow import edit_sub_graph
 from chatbot.workflows.sub_main_topic_selection_workflow import sub_selection_topic_graph
 from chatbot.workflows.sub_negative_selection_workflow import negative_sub_graph
 
@@ -72,6 +73,6 @@ app = graph.compile(
     checkpointer=checkpointer,
     interrupt_before=[
         "process_selection_node",
-        ""
+        "negative_selection_dispatcher"
     ]
 )
