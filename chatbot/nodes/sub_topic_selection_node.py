@@ -3,7 +3,7 @@ from typing import List
 from langchain_core.runnables import RunnableConfig
 
 from chatbot.states.state import MainTopicState
-from chatbot.langchain_service.repos.redis_common_repo import get_redis_data
+from chatbot.langchain_service.repos import get_redis_data
 from chatbot.langchain_service.tools.main_topic_tool import (get_naver_list, get_google_list, generate_main_topic_sentence,
                                                              extract_final_response_sentence_candidate,generate_search_query, get_url_content_by_jina, get_data_in_jina_list)
 

@@ -4,7 +4,7 @@ from typing import List
 from core.config import settings
 from core.security import create_unique_key
 from schemas.schema import CheckBanListResponse, BanListResponse, Ban_type
-from chatbot.langchain_service.repos.redis_common_repo import save_redis_data,save_document_sentences, hset_struct_redis_data
+from chatbot.langchain_service.repos import save_redis_data,save_document_sentences, hset_struct_redis_data
 
 def save_data_in_redis(document: str, redis_client) -> str:
     # redis에 데이터 저장 위한 함수 (툴)

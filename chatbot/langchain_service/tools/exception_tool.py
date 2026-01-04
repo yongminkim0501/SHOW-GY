@@ -1,7 +1,6 @@
 from langchain_core.tools import tool
 
-from chatbot.langchain_service.repos.google_repo import get_google_search_site_list_repo
-from chatbot.langchain_service.repos.naver_repo import get_naver_list_repo
+from chatbot.langchain_service.repos import get_google_search_site_list_repo, get_naver_list_repo
 
 @tool
 def search_url(query: str):

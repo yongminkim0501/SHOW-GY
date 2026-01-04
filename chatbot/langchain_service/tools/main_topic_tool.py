@@ -1,12 +1,10 @@
 import json, uuid
 from typing import List, Any
 
-from chatbot.langchain_service.repos.google_repo import get_google_search_site_list_repo
-from chatbot.langchain_service.repos.jina_reader_repo import get_jina_data
-from chatbot.langchain_service.repos.naver_repo import get_naver_list_repo
 from chatbot.prompts.prompt import generate_query_prompt, generate_main_topic_prompt
 from chatbot.config.llm import fast_model
 from core.exceptions import JsonDecoderErrorCall
+from chatbot.langchain_service.repos import get_google_search_site_list_repo, get_jina_data, get_naver_list_repo
 
 
 def get_naver_list(query: str)->List[str]:
