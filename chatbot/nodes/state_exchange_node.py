@@ -55,3 +55,15 @@ def transform_main_from_edit(state: dict)->dict:
         "final_response": state.get("final_edit_response")
     }
     return update_data
+
+def transform_main_to_exception(state: LangGraphState)->dict:
+    update_data = {
+
+    }
+    return update_data
+
+def transform_main_from_exception(state: dict)-> dict:
+    update_data = {
+
+    }
+    return update_data
