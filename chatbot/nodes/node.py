@@ -4,8 +4,7 @@ from chatbot.prompts.prompt import decision_prompt
 from chatbot.states.state import RouteDecision, LangGraphState
 from chatbot.config.llm import fast_model
 from schemas.schema import CheckBanListResponse
-from chatbot.langchain_service.tools.tool import first_start_call, \
-    check_ban_list
+from chatbot.langchain_service.tools import first_start_call,check_ban_list
 # 로직 점검 및 내부 개발 시, 노드에 정의된 로직 기준으로 확인하기
 '''
 initial_state = {

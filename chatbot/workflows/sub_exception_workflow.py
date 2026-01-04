@@ -1,7 +1,7 @@
 from langgraph.graph import StateGraph, START, END
 
 from chatbot.states.state import ExceptionState
-from chatbot.nodes.sub_exception_node import exception_first_node
+from chatbot.nodes import exception_first_node
 
 edit_sub_graph_instance = StateGraph(ExceptionState)
 

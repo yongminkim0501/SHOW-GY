@@ -1,7 +1,7 @@
 from langgraph.graph import StateGraph, START, END
 
 from chatbot.states.state import MainTopicState
-from chatbot.nodes.sub_edit_node import edit_node_by_negative_main_topic
+from chatbot.nodes import edit_node_by_negative_main_topic
 
 edit_sub_graph_instance = StateGraph(MainTopicState)
 

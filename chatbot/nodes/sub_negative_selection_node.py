@@ -1,7 +1,7 @@
 from typing import List
 from langchain_core.runnables import RunnableConfig
 
-from chatbot.langchain_service.tools.negative_selection_tool import (
+from chatbot.langchain_service.tools import (
     get_original_data, check_document_by_main_topic
 )
 from chatbot.states.state import NegativeState

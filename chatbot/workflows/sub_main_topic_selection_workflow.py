@@ -2,7 +2,7 @@ from langgraph.graph import StateGraph, START, END
 
 from chatbot.states.state import MainTopicState
 from chatbot.routes.route import conditional_input_document_route
-from chatbot.nodes.sub_topic_selection_node import (
+from chatbot.nodes import (
     generate_query_node, topic_generation_node, input_document_node,parallel_search_node,
     input_document_dispatcher_node
 )

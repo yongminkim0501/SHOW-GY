@@ -1,8 +1,7 @@
 from typing import List
 from langchain_core.runnables import RunnableConfig
 
-from chatbot.langchain_service.tools.edit_tool import edit_tool_by_negative_sentence_not_reason
-from chatbot.langchain_service.tools.negative_selection_tool import get_original_data
+from chatbot.langchain_service.tools import edit_tool_by_negative_sentence_not_reason, get_original_data
 from chatbot.states.state import EditState
 
 def edit_node_by_negative_main_topic(state: EditState, config = RunnableConfig):
