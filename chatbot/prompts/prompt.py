@@ -129,3 +129,26 @@ negative_selelction_prompt = ChatPromptTemplate.from_messages([
          )
     )
 ])
+
+edit_prompt = ChatPromptTemplate.from_messages([
+    ("system", "당신은 선택된 부정문을 보고 문장 단위로 수정해야 합니다."),
+    ("human", """ 문서 전체가 문장의 합 형태로 제공 됩니다. 그 중 이미 선택된 부정문과 부정문 인덱스 값이 함께 입력으로 주어집니다.
+    이때 당신은 부정문을 올바른 문장으로 바꾸고, 부정문이 아닌 문장은 수정하지 않고 전체 문서의 퀄리티를 높여야 합니다.
+    
+    [전체 문서]
+    {original_document}
+    
+    [부정 문장]
+    {negative_data}
+    
+    전체 문서에서 특정 문장 등을 올바르게 수정한 후, 정해진 List[dict] 형태에 맞게 출력해야합니다.
+    
+    [출력 형태]
+    [
+    {
+        sentence_idx: "바꾼 문장 번호",
+        editted_sentence: "바꾼 문장"
+    },...
+    ]
+    """)
+])

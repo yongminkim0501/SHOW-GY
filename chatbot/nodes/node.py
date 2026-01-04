@@ -49,6 +49,7 @@ def topic_extract_node(state: LangGraphState, config = RunnableConfig):
 
 def selection_negative_sentence_node(state: LangGraphState, config = RunnableConfig):
     db = config["configurable"].get("db")
+    # 여기는 사실상 개발 안됨
     ban_list_response: CheckBanListResponse = check_ban_list(user_name = state.approve_user, db = db)
 
     ban_word_data = ban_list_response.ban_word if ban_list_response.ban_word is not None else None
@@ -58,6 +59,7 @@ def selection_negative_sentence_node(state: LangGraphState, config = RunnableCon
 
 def heavy_weight_llm_node(state: LangGraphState, config = RunnableConfig):
     print("✏️ 2차 LLM 노드 진입 (수정 로직)")
+    # 2차 llm 진입 노드이지만, 무조건 헤비 모델만을 다룬 다는 의미는 아님, 그냥 챗봇 서비스 상 두번째 문장 수정하는 로직으로 바로 넘어감 혹은 1차 수정 로직을 우회
     return {"iteration_count": state.get("iteration_count", 0) + 1}
 
 def exception_node(state: LangGraphState, config = RunnableConfig):
@@ -66,6 +68,5 @@ def exception_node(state: LangGraphState, config = RunnableConfig):
 
 def process_selection_node(state: LangGraphState):
     update_data = {
-
     }
     return update_data
