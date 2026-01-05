@@ -13,7 +13,7 @@ async def check_main_topic_node(state: NegativeState, config: RunnableConfig):
 
     # 2. Redis 데이터 조회 도구를 비동기(await)로 호출
     original_document_list: List[str] = await get_original_data(
-        redis_original_key=state.redis_original_key, redis_client=redis_client
+        redis_original_key=f"hash:{state.redis_original_key}", redis_client=redis_client
     )
 
     # 3. LLM 또는 분석 도구를 비동기(await)로 호출

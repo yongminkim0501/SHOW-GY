@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import List, Optional, Dict, Any
 from enum import Enum
 
 from pydantic import BaseModel, Field
@@ -26,6 +26,7 @@ class CheckBanListResponse(BaseModel):
 class ChatbotStepResponse(BaseModel):
     next_step: str = "SEARCHING"
     message: str = "선택하신 주제로 심층 분석을 시작합니다."
+    data: Any = Field(default=None, description="부정문 리스트 및 관련 데이터")
 
 class ChatbotRetryResponse(BaseModel):
     next_step: str = "재시도"

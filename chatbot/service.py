@@ -62,15 +62,19 @@ async def next_step_to_topic_selection(topic_id: str, redis_client, db, data:str
 
         # 4. Resume (input=None)
         # 멈췄던 지점부터 이어서 실행합니다.
-        await langgraph_app.ainvoke(None, config=config)
-
+        final_state = await langgraph_app.ainvoke(None, config=config)
+        return {
+            "next_step": "NEGATIVE_SELECTION_DONE",
+            "message": "선택하신 주제를 바탕으로 분석이 완료되었습니다.",
+            "data": final_state  # 여기에 AI가 찾은 '학교', '등산' 문장 등이 들어감
+        }
     except Exception as e:
         print(f"--- [ERROR] 재개 시도 중 오류: {e} ---")
 
-    return LLMResponse(
+    '''return LLMResponse(
         status="success",
         data={"message": "분석 단계로 진입합니다.", "topic_id": topic_id}
-    )
+    )'''
 
 async def retry_main_topic_service(query: str, redis_client, db):
     await langgraph_app.ainvoke(
