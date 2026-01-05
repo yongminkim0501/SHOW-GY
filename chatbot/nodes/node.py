@@ -64,8 +64,3 @@ def heavy_weight_llm_node(state: LangGraphState, config = RunnableConfig):
 def exception_node(state: LangGraphState, config = RunnableConfig):
     print("🚫 예외 처리 노드 진입")
     return None
-
-def process_selection_node(state: LangGraphState):
-    update_data = {
-    }
-    return update_data

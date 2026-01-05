@@ -1,8 +1,8 @@
-from edit_tool import *
-from exception_tool import *
-from tool import *
-from main_topic_tool import *
-from negative_selection_tool import *
+from .edit_tool import *
+from .exception_tool import *
+from .tool import *
+from .main_topic_tool import *
+from .negative_selection_tool import *
 
 __all__ = [
     "edit_tool_by_negative_sentence_not_reason",

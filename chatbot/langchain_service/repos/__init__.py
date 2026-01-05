@@ -1,8 +1,8 @@
-from db_common_repo import *
-from redis_common_repo import *
-from naver_repo import *
-from google_repo import *
-from jina_reader_repo import *
+from .db_common_repo import *
+from .redis_common_repo import *
+from .naver_repo import *
+from .google_repo import *
+from .jina_reader_repo import *
 
 __all__ = [
     "get_google_search_site_list_repo",

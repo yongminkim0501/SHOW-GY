@@ -99,9 +99,8 @@ google_search_prompt = ChatPromptTemplate.from_messages([
     ( "human","URL: {url} 사용자 쿼리: {user_query}")
 ])
 
-negative_selelction_prompt = ChatPromptTemplate.from_messages([
-    (
-        ("system",
+negative_selection_prompt = ChatPromptTemplate.from_messages([
+    ("system",
          """당신은 사용자가 제공한 주제문과 맞지 않는 문장을 선정하는 부정문 선정 도구 입니다.
             
          [전체 문서]
@@ -126,8 +125,7 @@ negative_selelction_prompt = ChatPromptTemplate.from_messages([
          """
          ),
         ("human","올바른 출력을 생성해주세요"
-         )
-    )
+        )
 ])
 
 edit_prompt = ChatPromptTemplate.from_messages([
