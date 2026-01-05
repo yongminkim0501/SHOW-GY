@@ -1,8 +1,7 @@
 from langgraph.graph import StateGraph, START, END
-#from langgraph.checkpoint.memory import MemorySaver -> 로컬 개발
-#from langgraph.checkpoint.redis import RedisSaver # 실제 배포
 
-from chatbot.workflows.redis_saver_config import checkpointer
+#from chatbot.workflows.redis_saver_config import checkpointer
+from chatbot.workflows.local_memory_saver_config import checkpointer
 from chatbot.nodes import (
     dispatcher_node, light_weight_llm_node, heavy_weight_llm_node, exception_node,
     transform_to_sub, transform_from_sub, transform_main_from_negative,
@@ -68,7 +67,7 @@ graph.add_edge("exception", END)
 app = graph.compile(
     checkpointer=checkpointer,
     interrupt_before=[
-        "negative_selection_dispatcher",
+        "selection_negative_node",
         "edit_document_node"
     ]
 )

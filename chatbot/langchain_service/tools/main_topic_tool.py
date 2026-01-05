@@ -73,5 +73,11 @@ def extract_final_response_sentence_candidate(final_response: dict)->List[dict]|
                 }
                 data_response_list.append(data_struct)
     except json.JSONDecodeError as e:
-        return JsonDecoderErrorCall(detail=str(e))
+        #return JsonDecoderErrorCall(detail=str(e))
+        print(f"--- [DEBUG] LLM Raw Response: {final_response} ---")  # 이 로그를 확인해야 합니다.
+
+        return [{
+            "error": "파싱 에러",
+            "detail": str(e)
+        }]
     return data_response_list

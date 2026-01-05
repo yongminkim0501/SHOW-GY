@@ -12,6 +12,7 @@ def llm_response(query: str, data: str | None, redis_client, db):
         config={
             "recursion_limit": 50,
             "configurable": {
+                "thread_id": "test_session_001",
                 "redis_client": redis_client,
                 "db": db,
             }
@@ -27,6 +28,7 @@ async def next_step_to_topic_selection(topic_id: str, data:str | None, redis_cli
         config={
             "recursion_limit": 10,
             "configurable": {
+                "thread_id": "test_session_001",
                 "topic_id": topic_id,
                 "redis_client": redis_client,
                 "db": db,
@@ -43,6 +45,7 @@ async def retry_main_topic_service(query: str, redis_client, db):
         config={
             "recursion_limit": 10,
             "configurable": {
+                "thread_id": "test_session_001",
                 "query": query,
                 "redis_client": redis_client,
                 "db": db,
@@ -59,6 +62,7 @@ async def fianl_edit(redis_client, db):
         config={
             "recursion_limit": 10,
             "configurable": {
+                "thread_id": "test_session_001",
                 "redis_client": redis_client,
                 "db": db,
             }
