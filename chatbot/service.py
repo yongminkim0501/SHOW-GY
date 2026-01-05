@@ -23,7 +23,7 @@ def llm_response(query: str, data: str | None, redis_client, db):
         data = final_state
     )
 
-async def next_step_to_topic_selection(topic_id: str, data:str | None, redis_client, db):
+async def next_step_to_topic_selection(topic_id: str, redis_client, db, data:str | None=None):
     await langgraph_app.ainvoke(
         config={
             "recursion_limit": 10,

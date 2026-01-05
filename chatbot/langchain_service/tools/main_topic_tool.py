@@ -1,5 +1,7 @@
-import json, uuid
+import json, uuid, re
 from typing import List, Any
+
+from langchain_core.output_parsers import JsonOutputParser
 
 from chatbot.prompts.prompt import generate_query_prompt, generate_main_topic_prompt
 from chatbot.config.llm import fast_model
@@ -23,21 +25,22 @@ def generate_search_query(document:str, query:str) -> str:
         "document": document,
         "user_query": query
     })
+
     return llm_response.content
 
 def get_url_content_by_jina(link_list)-> List[dict]:
     return get_jina_data(urls=link_list)
 
-def generate_main_topic_sentence(main_topic, document_data):
+def generate_main_topic_sentence(main_topic, document_data)->List[dict]:
     prompt = generate_main_topic_prompt
-    chain = prompt | fast_model
+    parser = JsonOutputParser()
+    chain = prompt | fast_model | parser
     search_context = str(main_topic) if main_topic else "검색 결과가 없습니다."
     llm_response = chain.invoke({
         "main_topic": search_context,
         "document_data": document_data
     })
-    return llm_response.content
-
+    return llm_response
 
 def get_data_in_jina_list(jina_response_list: List[dict]) -> List[dict]:
     response_list = []
@@ -53,31 +56,28 @@ def get_data_in_jina_list(jina_response_list: List[dict]) -> List[dict]:
 
     return response_list
 
-def extract_final_response_sentence_candidate(final_response: dict)->List[dict]|Any:
+
+def extract_final_response_sentence_candidate(final_response: Any) -> List[dict]:
     data_response_list = []
+
+    if not isinstance(final_response, list):
+        print(f"--- [DEBUG] 리스트가 아닌 데이터 유입: {type(final_response)} ---")
+        return []
+
     try:
-        clean_response = final_response.strip()
-        if clean_response.startswith("```"):
-            clean_response = clean_response.split("```")[1]
-            if clean_response.startswith("json"):
-                clean_response = clean_response[4:]
+        for item in final_response:
+            if isinstance(item, dict):
+                topic_text = item.get("topic")
 
-        raw_topics = json.loads(clean_response)
+                if topic_text:
+                    data_struct = {
+                        "key_id": str(uuid.uuid4())[:8],
+                        "main_topic_sentence": topic_text
+                    }
+                    data_response_list.append(data_struct)
 
-        for item in raw_topics:
-            topic_text = item.get("topic")
-            if topic_text:
-                data_struct = {
-                    "key_id": str(uuid.uuid4())[:8],
-                    "main_topic_sentence": topic_text
-                }
-                data_response_list.append(data_struct)
-    except json.JSONDecodeError as e:
-        #return JsonDecoderErrorCall(detail=str(e))
-        print(f"--- [DEBUG] LLM Raw Response: {final_response} ---")  # 이 로그를 확인해야 합니다.
+    except Exception as e:
+        print(f"--- [DEBUG] 데이터 가공 중 오류 발생: {e} ---")
+        return []
 
-        return [{
-            "error": "파싱 에러",
-            "detail": str(e)
-        }]
     return data_response_list

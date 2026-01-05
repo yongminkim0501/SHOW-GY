@@ -1,5 +1,3 @@
-from typing import List
-
 from langchain_core.prompts import ChatPromptTemplate
 
 generate_main_topic_prompt = ChatPromptTemplate.from_messages([
@@ -8,12 +6,12 @@ generate_main_topic_prompt = ChatPromptTemplate.from_messages([
     반드시 다음 규칙을 엄격히 준수하십시오.
     1. 오직 순수한 JSON 형식 데이터만 출력하십시오.
     2. 결과는 반드시 '['로 시작해서 ']'로 끝나야 합니다."
+    3. List[dict(key:str)] 형식이 응답으로 받아들여야 하기 때문에 [] 밖에 ""를 붙이면 안됩니다.
     [출력 형식]
         [
         {{
-          "topic": "추출된 주제문",
+          "topic": "추출된 주제문"
         }},
-        ...
         ] 
                 
         

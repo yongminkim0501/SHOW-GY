@@ -28,12 +28,12 @@ async def large_language_model_call(
 
 @router.post("/api/v1/chatbot/selection_five_topic", response_model = ChatbotStepResponse, status_code = status.HTTP_202_ACCEPTED)
 async def main_topic_selection(
-        topic_id: int | None,
+        topic_id: str | None,
         redis_client:Any = Depends(get_redis_client),
         db: Session = Depends(get_db)
 ):
     # 만약 5가지 주제문 중 하나를 골랐다면,
-    return next_step_to_topic_selection(topic_id = topic_id, redis_client = redis_client, db = db)
+    return await next_step_to_topic_selection(topic_id = topic_id, redis_client = redis_client, db = db)
 
 @router.post("/api/v1/chatbot/selection_retry_not_topic", response_model = ChatbotRetryResponse, status_code = status.HTTP_202_ACCEPTED)
 async def retry_main_topic_selection(
