@@ -32,7 +32,7 @@ async def main_topic_selection(
         redis_client:Any = Depends(get_redis_client),
         db: Session = Depends(get_db)
 ):
-    # 만약 5가지 주제문 중 하나를 골랐다면,
+    # 만약 5가지 주제문 중 하나를 골랐다면, -> negative 문장 출력까지 확인 완료
     return await next_step_to_topic_selection(topic_id = topic_id, redis_client = redis_client, db = db)
 
 @router.post("/api/v1/chatbot/selection_retry_not_topic", response_model = ChatbotRetryResponse, status_code = status.HTTP_202_ACCEPTED)
