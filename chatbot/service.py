@@ -1,13 +1,13 @@
 from chatbot.workflows.workflow import app as langgraph_app
 from schemas.schema import LLMResponse
 
-def llm_response(query: str, data: str | None, redis_client, db):
+async def llm_response(query: str, data: str | None, redis_client, db):
     initial_state = {
         "data": data,
         "query": query,
         "iteration_count": 0,
     }
-    final_state = langgraph_app.invoke(
+    final_state = await langgraph_app.ainvoke(
         initial_state,
         config={
             "recursion_limit": 50,

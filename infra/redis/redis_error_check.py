@@ -5,9 +5,10 @@ from core.exceptions import RedisRuntimeError
 
 def handle_redis_connection_error(func):
     @wraps(func)
-    def wrapper(*args, **kwargs):
+    async def wrapper(*args, **kwargs): # 1. async 선언
         try:
-            return func(*args, **kwargs)
+            # 2. 비동기 함수인 func를 await로 실행
+            return await func(*args, **kwargs)
         except ConnectionError as e:
             print(f"❌ Redis 연결 오류 발생 - {func.__name__} 실패: {e}")
             raise ConnectionError(f"Redis 연결 실패로 {func.__name__} 실행 불가")
