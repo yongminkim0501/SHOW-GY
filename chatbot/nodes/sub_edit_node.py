@@ -15,9 +15,7 @@ async def edit_node_by_negative_main_topic(state: EditState, config: RunnableCon
         redis_client=redis_client
     )
 
-    # 3. 문서 수정 도구를 비동기(await)로 호출
-    # Pydantic 모델이므로 state.get("negative_data") 대신 속성 직접 접근 권장 (또는 getattr)
-    negative_data = getattr(state, "negative_data", None)
+    negative_data = state.negative_sentence_list
     edit_document_list: List[dict] = await edit_tool_by_negative_sentence_not_reason(
         original_document_list=original_document_list,
         negative_data=negative_data
@@ -26,4 +24,5 @@ async def edit_node_by_negative_main_topic(state: EditState, config: RunnableCon
     update_data = {
         "final_edit_response": edit_document_list
     }
+
     return update_data

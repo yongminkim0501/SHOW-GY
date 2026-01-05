@@ -44,7 +44,7 @@ async def transform_negative_to_edit(state: LangGraphState) -> dict:
     negative_initial_state = state.final_response
     update_data = {
         "redis_original_key" : state.redis_original_key,
-        "negative_dict_list" : negative_initial_state
+        "negative_sentence_list" : negative_initial_state.get("negative_sentence_list")
     }
     return update_data
 

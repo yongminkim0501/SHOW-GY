@@ -61,9 +61,9 @@ class NegativeState(BaseModel):
 
 class EditState(BaseModel):
     redis_original_key: str = Field(default="")
-    negative_dict_list: List[dict] = Field(default_factory=list)
+    negative_sentence_list: List[dict] = Field(default_factory=list)
     final_response: Any = Field(default_factory=dict)
-    final_edit_response: List[dict] = Field(default_factory=list)
+    final_edit_response: Any = Field(default_factory=list)
 
     class Config:
         arbitrary_types_allowed = True

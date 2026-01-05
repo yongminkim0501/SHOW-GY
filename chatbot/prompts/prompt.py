@@ -104,11 +104,13 @@ google_search_prompt = ChatPromptTemplate.from_messages([
 negative_selection_prompt = ChatPromptTemplate.from_messages([
     ("system",
      """당신은 사용자가 제공한 주제문과 맞지 않는 문장을 선정하는 전문가입니다.
+     [중요 선정 기준]
+     - 주제({main_topic})와 상관없는 뜬금없는 소리
+     - 주제문의 토픽과는 상관 없는 토픽을 다루는 문장, 긍정-부정 관계는 잡지 않습니다.
 
      [규칙]
      1. 출력은 오직 JSON 형식이어야 합니다.
-     2. 어떠한 인사말, 서론, 프롬프트 가이드 복사도 금지합니다.
-     3. 반드시 아래의 [출력 형식] 스키마에 맞춰 결과값만 출력하세요.
+     2. 반드시 아래의 [출력 형식] 스키마에 맞춰 결과값만 출력하세요.
 
      [전체 문서]
      {original_document}
@@ -128,24 +130,29 @@ negative_selection_prompt = ChatPromptTemplate.from_messages([
 ])
 
 edit_prompt = ChatPromptTemplate.from_messages([
-    ("system", "당신은 선택된 부정문을 보고 문장 단위로 수정해야 합니다."),
-    ("human", """ 문서 전체가 문장의 합 형태로 제공 됩니다. 그 중 이미 선택된 부정문과 부정문 인덱스 값이 함께 입력으로 주어집니다.
-    이때 당신은 부정문을 올바른 문장으로 바꾸고, 부정문이 아닌 문장은 수정하지 않고 전체 문서의 퀄리티를 높여야 합니다.
-    
+    ("system", """당신은 문장 수정 전문가입니다.
+    사용자가 제공한 [부정 문장] 리스트를 참고하여, [전체 문서] 내의 해당 문장들을 비즈니스 문맥에 맞게 수정하십시오.
+
+    ### 규칙 ###
+    1. 오직 JSON 형식의 리스트만 출력하십시오.
+    2. 서론, 설명, 파이썬 코드 등을 절대로 포함하지 마십시오.
+    3. 수정이 필요 없는 문장은 결과에 포함하지 마십시오.
+
+    ### 출력 형식 ###
+    [
+      {{
+        "sentence_idx": 0,
+        "editted_sentence": "수정된 문장 내용"
+      }}
+    ]
+    """),
+    ("human", """
     [전체 문서]
     {original_document}
-    
-    [부정 문장]
+
+    [부정 문장 데이터]
     {negative_data}
-    
-    전체 문서에서 특정 문장 등을 올바르게 수정한 후, 정해진 List[dict] 형태에 맞게 출력해야합니다.
-    
-    [출력 형태]
-    [
-    {
-        sentence_idx: "바꾼 문장 번호",
-        editted_sentence: "바꾼 문장"
-    },...
-    ]
+
+    위 데이터를 바탕으로 수정된 문장 리스트만 JSON으로 출력하세요.
     """)
 ])

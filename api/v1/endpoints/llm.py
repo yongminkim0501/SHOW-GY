@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from fastapi import APIRouter, Depends, status
 
 from api.v1.depends import get_db, get_redis_client
-from chatbot.service import llm_response, next_step_to_topic_selection, retry_main_topic_service
+from chatbot.service import llm_response, next_step_to_topic_selection, retry_main_topic_service, final_edit
 from schemas.schema import LLMResponse, ChatbotStepResponse, ChatbotRetryResponse
 
 router = APIRouter(tags = ["챗봇"])
@@ -43,3 +43,11 @@ async def retry_main_topic_selection(
 ):
     # 5가지 주제문 중 하나를 고르지 않았다면,
     return await retry_main_topic_service(query = query, redis_client = redis_client, db = db)
+
+@router.post("/api/v1/chatbot/edit_document", response_model = LLMResponse, status_code = status.HTTP_202_ACCEPTED)
+async def edit_document(
+        redis_client:Any = Depends(get_redis_client),
+        db: Session = Depends(get_db)
+):
+    # 5가지 주제문 중 하나를 고르지 않았다면,
+    return await final_edit(redis_client = redis_client, db = db)

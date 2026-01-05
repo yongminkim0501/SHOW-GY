@@ -34,7 +34,7 @@ graph.add_conditional_edges(
     decide_route,
     {
         "light_weight_llm": "light_weight_llm",
-        "heavy_weight_llm": "heavy_weight_llm",
+        "heavy_weight_llm": "light_weight_llm",
         "exception": "exception"
     }
 )
@@ -66,7 +66,7 @@ graph.add_edge("exception", END)
 
 app = graph.compile(
     checkpointer=checkpointer,
-    interrupt_before=[
+    interrupt_before = [
         "selection_negative_node",
         "edit_document_node"
     ]

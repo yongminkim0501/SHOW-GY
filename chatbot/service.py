@@ -36,7 +36,7 @@ async def next_step_to_topic_selection(topic_id: str, redis_client, db, data:str
         {
             "selected_topic_id": topic_id.strip('"'),
             "selection_bool": True,
-            "data": "",          # 필수 필드 추가
+            "data": "",           # 필수 필드 추가
             "query": "주제 선정",   # 필수 필드 추가
             "iteration_count": 1
         }
@@ -92,19 +92,66 @@ async def retry_main_topic_service(query: str, redis_client, db):
         status = "success",
         data = f"message: 주제문 선정을 재시도 합니다."
     )
-
-async def fianl_edit(redis_client, db):
-    final_state = await langgraph_app.ainvoke(
-        config={
-            "recursion_limit": 10,
-            "configurable": {
-                "thread_id": "test_session_001",
-                "redis_client": redis_client,
-                "db": db,
-            }
+'''
+async def final_edit(redis_client, db):
+    config = {
+        "configurable": {
+            "thread_id": "test_session_001",  # 동일한 스레드
+            "redis_client": redis_client,
+            "db": db,
+        }
+    }
+    await langgraph_app.aupdate_state(
+        config,
+        {
+            "selected_topic_id": "",
+            "selection_bool": True,
+            "data": "",  # 필수 필드 추가
+            "query": "주제 선정",  # 필수 필드 추가
+            "iteration_count": 1
         }
     )
-    return LLMResponse(
-        status = "success",
-        data = final_state.get("final_edit_response")
+    final_state = await langgraph_app.ainvoke(None, config=config)
+    result_data = {}
+    if final_state:
+        print(f"final_state : {final_state}")
+        # LangGraph의 state에서 값을 꺼낼 때 .values를 참조해야 할 수도 있습니다.
+        state_values = final_state if isinstance(final_state, dict) else getattr(final_state, "values", {})
+        print(f"state_values : {state_values}")
+        # State에 저장된 값 중 화면에 보여줄 '최종 결과물'을 가져옵니다.
+        # EditState에 정의된 필드명을 사용하거나, 없으면 빈 딕셔너리를 할당합니다.
+        result_data = state_values.get("final_edit_response") or state_values.get("final_response") or {}
+        print(f"result_data : {result_data}")
+    # 4. LLMResponse로 반환 (Pydantic 에러 방지)
+    response = LLMResponse(
+        status="success" if result_data else "fail",
+        data=result_data if isinstance(result_data, dict) else {"result": result_data}
     )
+    return response.model_dump()'''
+
+async def final_edit(redis_client, db):
+    config = {"configurable": {"thread_id": "test_session_001", "redis_client": redis_client, "db": db}}
+
+    # 1. 멈춰있는 지점(edit_document_node 직전)에서 실행 재개
+    final_state = await langgraph_app.ainvoke(None, config=config)
+    print(f"--- [DEBUG] ainvoke 결과: {final_state}")
+
+    # 2. 데이터 추출 (에러 방지용 안전 장치)
+    # final_state가 dict인 경우와 LangGraph 객체인 경우를 분리해서 처리합니다.
+    if isinstance(final_state, dict):
+        state_dict = final_state
+    elif hasattr(final_state, "values") and not callable(final_state.values):
+        state_dict = final_state.values
+    else:
+        # 이도 저도 아니면 aget_state로 현재 상태를 다시 가져옵니다.
+        snapshot = await langgraph_app.aget_state(config)
+        print(f"--- [DEBUG] snapshot 전체 데이터: {snapshot.values}")
+        state_dict = snapshot.values
+
+    # 3. 이제 안전하게 get을 호출합니다. (state_dict는 확실히 dict입니다.)
+    res_data = state_dict.get("final_edit_response") or []
+
+    return {
+        "status": "success" if res_data else "fail",
+        "data": {"result": res_data}
+    }
