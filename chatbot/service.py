@@ -132,24 +132,32 @@ async def final_edit(redis_client, db):
 async def final_edit(redis_client, db):
     config = {"configurable": {"thread_id": "test_session_001", "redis_client": redis_client, "db": db}}
 
+    await langgraph_app.aupdate_state(
+        config = config,
+        values = {
+            "selected_topic_id":"",
+            "selection_bool": True,
+            "data": "",  # 필수 필드 추가
+            "query": "",  # 필수 필드 추가
+            "iteration_count": 1
+        },
+        as_node="selection_negative_node"
+    )
+
     # 1. 멈춰있는 지점(edit_document_node 직전)에서 실행 재개
     final_state = await langgraph_app.ainvoke(None, config=config)
     print(f"--- [DEBUG] ainvoke 결과: {final_state}")
 
-    # 2. 데이터 추출 (에러 방지용 안전 장치)
-    # final_state가 dict인 경우와 LangGraph 객체인 경우를 분리해서 처리합니다.
-    if isinstance(final_state, dict):
+    if isinstance(final_state, dict): # -> 여기부터
         state_dict = final_state
     elif hasattr(final_state, "values") and not callable(final_state.values):
         state_dict = final_state.values
     else:
-        # 이도 저도 아니면 aget_state로 현재 상태를 다시 가져옵니다.
         snapshot = await langgraph_app.aget_state(config)
         print(f"--- [DEBUG] snapshot 전체 데이터: {snapshot.values}")
-        state_dict = snapshot.values
+        state_dict = snapshot.values # 여기까지 AI 생성 코드 -> 구조 확인하고 간단하게 새로 작성
 
-    # 3. 이제 안전하게 get을 호출합니다. (state_dict는 확실히 dict입니다.)
-    res_data = state_dict.get("final_edit_response") or []
+    res_data = state_dict.get("final_edit_response")
 
     return {
         "status": "success" if res_data else "fail",

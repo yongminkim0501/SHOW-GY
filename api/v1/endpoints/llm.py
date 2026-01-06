@@ -49,5 +49,5 @@ async def edit_document(
         redis_client:Any = Depends(get_redis_client),
         db: Session = Depends(get_db)
 ):
-    # 5가지 주제문 중 하나를 고르지 않았다면,
+    # 부정문 중 추가 선택 없이, 그대로 진행한다면 -> 추후 부정문 중 맘에 들지 않는 문장을 선택했을 때도 함께 처리할 예정
     return await final_edit(redis_client = redis_client, db = db)
