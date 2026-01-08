@@ -28,7 +28,7 @@ class LangGraphState(BaseModel):
     # List는 반드시 default_factory=list로 설정 (Redis 에러 방지 핵심)
     negative_sentence_id: List[str] = Field(default_factory=list)
     final_response: Any = Field(default_factory=dict)
-
+    final_edit_response: Any = Field(default_factory = list)
     class Config:
         arbitrary_types_allowed = True
 
@@ -61,7 +61,7 @@ class NegativeState(BaseModel):
 
 class EditState(BaseModel):
     redis_original_key: str = Field(default="")
-    negative_sentence_list: List[dict] = Field(default_factory=list)
+    negative_sentence_list: List[str] = Field(default_factory=list)
     final_response: Any = Field(default_factory=dict)
     final_edit_response: Any = Field(default_factory=list)
 

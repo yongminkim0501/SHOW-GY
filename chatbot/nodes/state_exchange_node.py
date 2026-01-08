@@ -40,13 +40,21 @@ async def transform_main_from_negative(state: dict) -> dict:
         "final_response": final_data
     }
 
+
 async def transform_negative_to_edit(state: LangGraphState) -> dict:
-    negative_initial_state = state.final_response
-    update_data = {
-        "redis_original_key" : state.redis_original_key,
-        "negative_sentence_list" : negative_initial_state.get("negative_sentence_list")
+    # 1. 원본 데이터 확보 (메인 State)
+    original_key = state.redis_original_key
+    # final_response 주머니 안에 들어있는 실제 문장 리스트 추출
+    negative_sentences = state.final_response.get("negative_sentence_list", [])
+
+    # 2. 서브 그래프 규격(EditState)에 맞춰 매핑
+    # 여기서의 Key값들이 서브 그래프의 필드명과 1:1로 매칭되어야 함
+    mapping_result = {
+        "redis_original_key": original_key,  # 필드명 일치 필수
+        "negative_sentence_list": negative_sentences  # 필드명 일치 필수
     }
-    return update_data
+
+    return mapping_result
 
 async def transform_main_from_edit(state: dict) -> dict:
     # 서브 그래프 결과(state)에서 편집된 응답 추출

@@ -1,3 +1,5 @@
+import json
+
 from infra.redis.redis_error_check import handle_redis_connection_error
 
 
@@ -60,11 +62,30 @@ async def hset_struct_redis_data(key: str, data, redis_client):
     return await redis_client.hset(key, mapping=data)
 
 
-@handle_redis_connection_error
-async def get_all_document_by_sentence_list(key, redis_client):
-    # document 전체 문장 가져오기 by Sentence List
-    return await redis_client.hgetall(key)
+async def get_all_document_by_sentence_list(key: str, redis_client):
+    try:
+        # 1. 먼저 해당 키의 타입을 확인합니다.
+        key_type = await redis_client.type(key)
 
+        if key_type == b'hash' or key_type == 'hash':
+            # Hash 구조라면 기존처럼 hgetall 사용
+            return await redis_client.hgetall(key)
+
+        else:
+            # String 구조라면 get 사용
+            data = await redis_client.get(key)
+            if data:
+                # 데이터가 JSON 문자열 형태라면 파싱하여 리턴
+                try:
+                    return json.loads(data)
+                except json.JSONDecodeError:
+                    return data  # 일반 문자열이면 그대로 리턴
+            return {}
+
+    except Exception as e:
+        print(f"🔥 Redis 조회 중 오류 발생: {str(e)}")
+        # 에러 발생 시 None이 아닌 빈 딕셔너리를 리턴하여 FastAPI 검증 에러를 방지합니다.
+        return {}
 
 @handle_redis_connection_error
 async def save_set_redis_data(sent_id, doc_id, text, redis_client):
