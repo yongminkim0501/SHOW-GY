@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from fastapi import APIRouter, Depends, status
 
 from api.v1.depends import get_db, get_redis_client
-from chatbot.service import llm_response, next_step_to_topic_selection, retry_main_topic_service
+from chatbot.service import llm_response, next_step_to_topic_selection, retry_main_topic_service, final_edit
 from schemas.schema import LLMResponse, ChatbotStepResponse, ChatbotRetryResponse
 
 router = APIRouter(tags = ["챗봇"])
@@ -16,7 +16,7 @@ async def large_language_model_call(
         redis_client:Any = Depends(get_redis_client),
         db: Session = Depends(get_db)
 ):
-    return llm_response(query = query, data = document, redis_client = redis_client, db = db)
+    return await llm_response(query = query, data = document, redis_client = redis_client, db = db)
 # 실시간 응답 형식으로 보여주기 위해서는 SSE 방식을 사용 해야 함
 # 사용자가 보는 화면까지 실시간 전달되기 위해서는 모든 구간이 스트리밍 통로로 연결되어야 함
 # LLM : 토큰 단위 응답 생성
@@ -28,12 +28,12 @@ async def large_language_model_call(
 
 @router.post("/api/v1/chatbot/selection_five_topic", response_model = ChatbotStepResponse, status_code = status.HTTP_202_ACCEPTED)
 async def main_topic_selection(
-        topic_id: int | None,
+        topic_id: str | None,
         redis_client:Any = Depends(get_redis_client),
         db: Session = Depends(get_db)
 ):
-    # 만약 5가지 주제문 중 하나를 골랐다면,
-    return next_step_to_topic_selection(topic_id = topic_id, redis_client = redis_client, db = db)
+    # 만약 5가지 주제문 중 하나를 골랐다면, -> negative 문장 출력까지 확인 완료
+    return await next_step_to_topic_selection(topic_id = topic_id, redis_client = redis_client, db = db)
 
 @router.post("/api/v1/chatbot/selection_retry_not_topic", response_model = ChatbotRetryResponse, status_code = status.HTTP_202_ACCEPTED)
 async def retry_main_topic_selection(
@@ -42,4 +42,12 @@ async def retry_main_topic_selection(
         db: Session = Depends(get_db)
 ):
     # 5가지 주제문 중 하나를 고르지 않았다면,
-    return retry_main_topic_service(query = query, redis_client = redis_client, db = db)
+    return await retry_main_topic_service(query = query, redis_client = redis_client, db = db)
+
+@router.post("/api/v1/chatbot/edit_document", response_model = LLMResponse, status_code = status.HTTP_202_ACCEPTED)
+async def edit_document(
+        redis_client:Any = Depends(get_redis_client),
+        db: Session = Depends(get_db)
+):
+    # 부정문 중 추가 선택 없이, 그대로 진행한다면 -> 추후 부정문 중 맘에 들지 않는 문장을 선택했을 때도 함께 처리할 예정
+    return await final_edit(redis_client = redis_client, db = db)

@@ -1,7 +1,7 @@
 from langgraph.graph import StateGraph, START, END
 
 from chatbot.states.state import NegativeState
-from chatbot.nodes.sub_negative_selection_node import check_main_topic_node
+from chatbot.nodes import check_main_topic_node
 
 negative_sub_graph = StateGraph(NegativeState)
 
