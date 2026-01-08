@@ -59,6 +59,9 @@ class Settings(BaseSettings):
     MANAGER_PASSWORD : str
     SMTP_PORT: int
 
+    # 챗봇 통신 서버 메인 URL
+    SERVER_URL: str
+
     class Config:
         env_file = ".env"
         case_sensitive = True
