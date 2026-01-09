@@ -11,8 +11,8 @@ from schemas import *
 
 router = APIRouter(tags=["인증"])
 @router.post("/auth/checking_user_id", response_model=UserIDCheckResponse, status_code=status.HTTP_200_OK)
-async def check_user_id()
-
+async def check_user_id():
+    return 0
 
 @router.post("/auth/refresh",response_model=RefreshAccessTokenResponse,status_code=status.HTTP_200_OK)
 async def refresh_access_token(token: str = Depends(oauth2_scheme), jwt_service: JwtAuthService = Depends(get_JwtAuthService)):
@@ -41,3 +41,6 @@ async def generate_team(team: TeamGenerate,  team_service: TeamService = Depends
 @router.post("/auth/team/participation", response_model = TeamParticipateResponse, status_code = status.HTTP_200_OK)
 async def participate_team(team: TeamParticipate, team_service: TeamService = Depends(get_team_service),current_user: User = Depends(get_current_user)):
     return team_service.participate_team_by_team_code(team_code = team.team_code, user_id = current_user.user_id)
+
+@router.post("/auth/first_email", response_model = OnlyEmailMatchResponse, status_code = status.HTTP_200_OK)
+async def verify_first_email(email_data: EmailRequest, )

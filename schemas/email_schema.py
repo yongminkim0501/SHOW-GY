@@ -7,6 +7,10 @@ class EmailRequest(BaseModel):
     user_id: Optional[str] = Field(..., max_length=20, description="비밀 번호 확인을 위한 유저 ID")
     email: str = Field(..., max_length=50, description="인증 이메일")
 
+class OnlyEmailRequest(BaseModel):
+    email: str = Field(..., max_length=50, description="인증 이메일")
+    code: int
+
 class EmailResponseData(BaseModel):
     user_id : str = Field(..., max_length=20, description="찾은 ID")
 
@@ -22,3 +26,7 @@ class EmailVerificationResponse(BaseModel):
     status : str
     message : str = "Email 인증에 성공하였습니다."
     data : EmailResponseData | None = None
+
+class OnlyEmailMatchResponse(BaseModel):
+    status : str 
+    message : str = "Email 인증에 성공하였습니다."

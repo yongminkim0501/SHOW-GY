@@ -32,5 +32,7 @@ __all__ = [
     "EmailResponseData",
     "EmailGenerateResponse",
     "EmailVerificationResponse",
-    "UserIDCheckResponse"
+    "UserIDCheckResponse",
+    "OnlyEmailMatchResponse",
+    "OnlyEmailRequest"
 ]
