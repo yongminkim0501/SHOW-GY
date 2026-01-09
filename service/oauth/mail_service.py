@@ -2,12 +2,12 @@ from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 
 from core.exceptions import InvalidEmailCheck, UserNotFoundByEmail, NotMatchUserIdAndEmail, EmailSendError
-from schemas import EmailVerificationResponse, EmailGenerateResponse, EmailResponseData, ResponseStatus
+from schemas import *
 from core.config import settings
 from service.oauth.email_html_body import get_html_data
 
 class MailService:
-    def __init__(self, mail_crud, user_crud, sender):
+    def __init__(self, mail_crud, sender, user_crud=None):
         self.mail_repository = mail_crud
         self.user_crud = user_crud
         self.sender = sender
@@ -71,3 +71,9 @@ class MailService:
         if check is True:
             return check
         raise EmailSendError()
+
+    def not_login_match_email(self, email:str, code:int):
+        check = self.mail_repository.match_email(email=email, code=code)
+        if check is False:
+            raise InvalidEmailCheck()
+        return OnlyEmailMatchResponse()

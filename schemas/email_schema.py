@@ -28,5 +28,4 @@ class EmailVerificationResponse(BaseModel):
     data : EmailResponseData | None = None
 
 class OnlyEmailMatchResponse(BaseModel):
-    status : str 
     message : str = "Email 인증에 성공하였습니다."

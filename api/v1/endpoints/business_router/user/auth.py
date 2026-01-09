@@ -1,7 +1,8 @@
 from fastapi import APIRouter, status, Depends
 from fastapi.security import OAuth2PasswordRequestForm
 
-from api.v1.depends import get_user_service, get_team_service, get_mail_service, get_current_user, get_JwtAuthService, oauth2_scheme
+from api.v1.depends import get_user_service, get_team_service, get_mail_service, get_current_user, get_JwtAuthService, \
+    oauth2_scheme, get_not_login_mail_service
 from models import User
 from service.jwt.token_service import JwtAuthService
 from service.oauth.mail_service import MailService
@@ -43,4 +44,5 @@ async def participate_team(team: TeamParticipate, team_service: TeamService = De
     return team_service.participate_team_by_team_code(team_code = team.team_code, user_id = current_user.user_id)
 
 @router.post("/auth/first_email", response_model = OnlyEmailMatchResponse, status_code = status.HTTP_200_OK)
-async def verify_first_email(email_data: EmailRequest, )
+async def verify_first_email(email_data: OnlyEmailRequest,  email_service: MailService = Depends(get_not_login_mail_service)):
+    return email_service.not_login_match_email(email = email_data.email, code = email_data.code)
