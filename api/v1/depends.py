@@ -77,3 +77,6 @@ def get_team_service(
         team_crud: TeamCRUD = Depends(get_team_crud)
 ) -> TeamService:
     return TeamService(crud=team_crud)
+
+def get_not_login_user_service(user_crud: UserCRUD = Depends(get_user_crud)) -> UserService:
+    return UserService(crud=user_crud)
