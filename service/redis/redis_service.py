@@ -37,3 +37,9 @@ class RedisClient:
 
     def check_redis_data(self,token:str) -> bool:
         return bool(self.redis_client.exists(token))
+
+    def delete_redis_data(self, key: str):
+        try:
+            return self.redis_client.delete(key)
+        except Exception as e:
+            raise RedisTokenDeleteFail(detail=str(e))

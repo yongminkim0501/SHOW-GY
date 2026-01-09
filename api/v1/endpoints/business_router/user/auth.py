@@ -1,17 +1,21 @@
 from fastapi import APIRouter, status, Depends
 from fastapi.security import OAuth2PasswordRequestForm
 
-from api.v1.depends import get_user_service, get_team_service, get_mail_service, get_current_user, get_JwtAuthService, oauth2_scheme
+from api.v1.depends import get_user_service, get_team_service, get_mail_service, get_current_user, get_JwtAuthService, \
+    oauth2_scheme, get_not_login_mail_service
 from models import User
+from schemas import FirstVerificationEmailRequest
 from service.jwt.token_service import JwtAuthService
 from service.oauth.mail_service import MailService
 from service.user.user_service import UserService
 from service.team.team_service import TeamService
-from schemas import RefreshAccessTokenResponse, UserLoginResponse, UserLogoutResponse, EmailRequest, EmailVerification, \
-    TeamParticipate, TeamGenerate, EmailVerificationResponse, TeamGenerateResponse, TeamParticipateResponse, \
-    EmailGenerateResponse
+from schemas import *
 
 router = APIRouter(tags=["인증"])
+@router.post("/auth/checking_user_id", response_model=UserIDCheckResponse, status_code=status.HTTP_200_OK)
+async def check_user_id():
+    return 0
+
 @router.post("/auth/refresh",response_model=RefreshAccessTokenResponse,status_code=status.HTTP_200_OK)
 async def refresh_access_token(token: str = Depends(oauth2_scheme), jwt_service: JwtAuthService = Depends(get_JwtAuthService)):
     return jwt_service.refresh_access_token(token = token)
@@ -39,3 +43,11 @@ async def generate_team(team: TeamGenerate,  team_service: TeamService = Depends
 @router.post("/auth/team/participation", response_model = TeamParticipateResponse, status_code = status.HTTP_200_OK)
 async def participate_team(team: TeamParticipate, team_service: TeamService = Depends(get_team_service),current_user: User = Depends(get_current_user)):
     return team_service.participate_team_by_team_code(team_code = team.team_code, user_id = current_user.user_id)
+
+@router.post("/auth/first_email", response_model = OnlyEmailMatchResponse, status_code = status.HTTP_200_OK)
+async def verify_first_email(email_data: FirstVerificationEmailRequest,  email_service: MailService = Depends(get_not_login_mail_service)):
+    return email_service.not_login_match_email(email = email_data.email, code = email_data.code)
+
+@router.post("/auth/generate_first_email", response_model=EmailGenerateResponse, status_code = status.HTTP_200_OK)
+async def generate_first_email(email_data: OnlyEmailRequest, email_service: MailService = Depends(get_not_login_mail_service)):
+    return email_service.not_login_generation_email(email = email_data.email)

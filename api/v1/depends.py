@@ -49,6 +49,12 @@ def get_mail_crud(redis:RedisClient = Depends(get_redis_client))->MailCRUD:
 def get_mail_sender()-> MailSender:
     return MailSender()
 
+def get_not_login_mail_service(
+        mail_crud: MailCRUD = Depends(get_mail_crud),
+        mail_sender: MailSender = Depends(get_mail_sender),
+) -> MailService:
+    return MailService(mail_crud=mail_crud, sender=mail_sender)
+
 def get_mail_service(
         user_crud: UserCRUD = Depends(get_user_crud),
         mail_crud: MailCRUD = Depends(get_mail_crud),
