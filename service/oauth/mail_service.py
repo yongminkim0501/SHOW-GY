@@ -77,3 +77,7 @@ class MailService:
         if check is False:
             raise InvalidEmailCheck()
         return OnlyEmailMatchResponse()
+
+    def not_login_generation_email(self, email:str):
+        self.send_verfification(email=email)
+        return EmailGenerateResponse()

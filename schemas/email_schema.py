@@ -9,13 +9,15 @@ class EmailRequest(BaseModel):
 
 class OnlyEmailRequest(BaseModel):
     email: str = Field(..., max_length=50, description="인증 이메일")
+
+class FirstVerificationEmailRequest(BaseModel):
+    email: str = Field(..., max_length=50, description="인증 이메일")
     code: int
 
 class EmailResponseData(BaseModel):
     user_id : str = Field(..., max_length=20, description="찾은 ID")
 
 class EmailGenerateResponse(BaseModel):
-    status : str
     message : str = "인증번호 전송되었습니다."
 
 class EmailVerification(BaseModel):
