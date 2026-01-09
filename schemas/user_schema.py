@@ -86,5 +86,7 @@ class UserRePassword(BaseModel):
     message: str = "비밀번호 재설정에 성공하였습니다."
 
 class UserIDCheckResponse(BaseModel):
-    status: bool
-    message: str
+    message: str = "새로운 ID 입니다."
+
+class IdVerificationRequest(BaseModel):
+    user_id : str
