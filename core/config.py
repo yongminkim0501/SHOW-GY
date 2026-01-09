@@ -73,6 +73,9 @@ class Settings(BaseSettings):
     # JINA API
     JINA_API_KEY: str
 
+    # OPENAI API
+    OPEN_AI_API_KEY : str
+
     class Config:
         env_file = ".env"
         case_sensitive = True
