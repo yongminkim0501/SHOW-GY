@@ -7,11 +7,13 @@ from service.jwt.token_service import JwtAuthService
 from service.oauth.mail_service import MailService
 from service.user.user_service import UserService
 from service.team.team_service import TeamService
-from schemas import RefreshAccessTokenResponse, UserLoginResponse, UserLogoutResponse, EmailRequest, EmailVerification, \
-    TeamParticipate, TeamGenerate, EmailVerificationResponse, TeamGenerateResponse, TeamParticipateResponse, \
-    EmailGenerateResponse
+from schemas import *
 
 router = APIRouter(tags=["인증"])
+@router.post("/auth/checking_user_id", response_model=UserIDCheckResponse, status_code=status.HTTP_200_OK)
+async def check_user_id()
+
+
 @router.post("/auth/refresh",response_model=RefreshAccessTokenResponse,status_code=status.HTTP_200_OK)
 async def refresh_access_token(token: str = Depends(oauth2_scheme), jwt_service: JwtAuthService = Depends(get_JwtAuthService)):
     return jwt_service.refresh_access_token(token = token)
