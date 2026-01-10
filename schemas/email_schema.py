@@ -18,6 +18,7 @@ class EmailResponseData(BaseModel):
     user_id : str = Field(..., max_length=20, description="찾은 ID")
 
 class EmailGenerateResponse(BaseModel):
+    status: str # status 필드 추가
     message : str = "인증번호 전송되었습니다."
 
 class EmailVerification(BaseModel):

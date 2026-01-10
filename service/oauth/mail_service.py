@@ -21,6 +21,7 @@ class MailService:
         check_user = self.user_crud.get_by_email(email = email)
 
         return EmailVerificationResponse(
+            status=ResponseStatus.SUCCESS, # status 필드 추가
             data = EmailResponseData(
                 user_id = check_user.user_id
             )
@@ -80,4 +81,5 @@ class MailService:
 
     def not_login_generation_email(self, email:str):
         self.send_verfification(email=email)
-        return EmailGenerateResponse()
+        # status 필드 추가
+        return EmailGenerateResponse(status=ResponseStatus.SUCCESS)

@@ -28,13 +28,14 @@ class UserResponseData(BaseModel):
     class Config:
         from_attributes = True
 
+# [수정됨] 기본값(= None) 추가하여 에러 해결
 class UserUpdateResponseData(BaseModel):
     user_id : str
-    user_pw: str | None
-    last_name: str | None
-    first_name: str | None
-    nickname: str | None
-    email: str | None
+    user_pw: str | None = None
+    last_name: str | None = None
+    first_name: str | None = None
+    nickname: str | None = None
+    email: str | None = None
 
     class Config:
         from_attributes = True
