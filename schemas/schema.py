@@ -31,3 +31,12 @@ class ChatbotStepResponse(BaseModel):
 class ChatbotRetryResponse(BaseModel):
     next_step: str = "재시도"
     message: str = "query문을 기반으로 새로운 분석 시작합니다."
+
+
+class ChatRequest(BaseModel):
+    thread_id: str # user_id
+    action: str
+
+    query: Optional[str] = None
+    document: Optional[str] = None
+    topic_id: Optional[str] = None
