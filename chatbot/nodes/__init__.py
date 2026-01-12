@@ -4,6 +4,7 @@ from .sub_edit_node import *
 from .sub_exception_node import *
 from .sub_negative_selection_node import *
 from .sub_topic_selection_node import *
+from .rule_node import *
 
 __all__ = [
     "dispatcher_node",
@@ -28,4 +29,5 @@ __all__ = [
     "transform_main_from_edit",
     "transform_main_from_exception",
     "transform_main_to_exception",
+    "f_word_filter_node"
 ]

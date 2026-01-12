@@ -6,7 +6,7 @@ from chatbot.states.state import LangGraphState
 
 open_ai_client = OpenAI(api_key=settings.OPEN_AI_API_KEY)
 
-async def edit_node_by_negative_main_topic(state: LangGraphState):
+async def f_word_filter_node(state: LangGraphState):
     query = state.query
     filter_check = f_word_filtering(query = query)
 

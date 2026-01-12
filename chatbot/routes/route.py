@@ -4,6 +4,8 @@ from langgraph.constants import Send
 from chatbot.states.state import LangGraphState, MainTopicState, NegativeState
 
 def decide_route(state: LangGraphState) -> Literal["light_weight_llm", "heavy_weight_llm", "exception"]:
+    if state.f_word_check : return "exception"
+
     decision = state.classification
 
     if "FIRST" in decision:

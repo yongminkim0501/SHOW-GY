@@ -2,11 +2,7 @@ from langgraph.graph import StateGraph, START, END
 
 #from chatbot.workflows.redis_saver_config import checkpointer
 from chatbot.workflows.local_memory_saver_config import checkpointer
-from chatbot.nodes import (
-    dispatcher_node, light_weight_llm_node, heavy_weight_llm_node, exception_node,
-    transform_to_sub, transform_from_sub, transform_main_from_negative,
-    transform_main_to_negative, transform_negative_to_edit, transform_main_from_edit,
-)
+from chatbot.nodes import *
 from chatbot.routes.route import decide_route, topic_selection_route, negative_selection_route
 from chatbot.states.state import LangGraphState
 from chatbot.states.state_exchange import call_edit_sub_graph_node
@@ -16,6 +12,8 @@ from chatbot.workflows.sub_negative_selection_workflow import negative_sub_graph
 from chatbot.workflows.sub_exception_workflow import exception_sub_graph
 
 graph = StateGraph(LangGraphState)
+
+graph.add_node("filtering", f_word_filter_node)
 
 graph.add_node("dispatcher", dispatcher_node)
 graph.add_node("light_weight_llm", light_weight_llm_node)
@@ -33,7 +31,8 @@ graph.add_node("edit_sub_graph", call_edit_sub_graph_node)
 graph.add_node("transform_from_edit", transform_main_from_edit)
 
 
-graph.add_edge(START, "dispatcher")
+graph.add_edge(START, "filtering")
+graph.add_edge("filtering","dispatcher")
 
 graph.add_conditional_edges(
     "dispatcher",
