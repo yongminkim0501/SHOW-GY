@@ -18,9 +18,13 @@ uvicorn[standard]
 pymysql
 cryptography
 redis
-jwt
+PYJWT
 passlib
 python-multipart
 pdfplumber
 prometheus_client
 psutil
+pytest
+pytest-mock
+pytest-asyncio
+bcrypt==4.0.1

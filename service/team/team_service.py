@@ -38,7 +38,9 @@ class TeamService:
         self.crud.register_team(team_code = team_code, team_name = team_name)
         self.crud.register_team_user(team_code = team_code, user_id = user_id, leader=True)
 
+        #  status 필드 추가
         return TeamGenerateResponse(
+            status=ResponseStatus.SUCCESS, 
             data = TeamGenerateResponseData(
                 team_name = team_name,
                 user_id = user_id,

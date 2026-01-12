@@ -62,8 +62,16 @@ class UserCRUD:
 
     def delete_user(self, user_id: str):
         try:
-            self.db.delete(user_id)
+            # [수정 1] ID로 객체를 먼저 조회해야 삭제 가능
+            user = self.get_by_user_id(user_id)
+            if not user:
+                # 삭제할 유저가 없으면 에러 발생
+                raise UserFailDelete(detail="User not found")
+
+            # [수정 2] 조회된 객체를 삭제
+            self.db.delete(user)
             self.db.commit()
+            
             return UserDeleteResponse(
                 status = ResponseStatus.SUCCESS,
                 data = UserDeleteResponseData(
@@ -71,7 +79,9 @@ class UserCRUD:
                 )
             )
         except Exception as e:
-            return UserFailDelete(detail = str(e))
+            self.db.rollback()
+            # [수정 3] Exception 객체를 리턴하지 말고 raise 해야 함
+            raise UserFailDelete(detail = str(e))
 
     def re_password_edit(self, user: User, user_pw: str):
         user.hashed_pw = hash_password(user_pw)
