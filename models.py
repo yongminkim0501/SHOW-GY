@@ -1,6 +1,6 @@
 # show-gy-backend/models.py
-
-from sqlalchemy import Column, BOOLEAN, JSON, TIMESTAMP, ForeignKey
+from sqlalchemy.sql import func
+from sqlalchemy import Column, BOOLEAN, JSON, TIMESTAMP, DateTime
 from sqlalchemy.dialects.mysql import INTEGER, VARCHAR
 from datetime import datetime
 from database.local_develop_session import Base # 또는 mariadb_session
@@ -56,3 +56,10 @@ class ApproverPreference(Base):
     accumulated_data = Column(JSON, nullable=True) 
     total_approved_count = Column(INTEGER, default=0)
     last_updated = Column(TIMESTAMP, nullable=False, default=datetime.utcnow)
+
+class PDFDocumentMetaData(Base):
+    __tablename__ = "document_metadata"
+    document_id = Column(INTEGER(unsigned=True), primary_key=True) # document 등록 시, 해당 테이블도 같이 저장한다고 가정
+    meta_data = Column(JSON, nullable=True) # 이 부분에 PDF Plumber를 통하여 추출한 데이터를 통으로 저장
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
