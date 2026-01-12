@@ -1,7 +1,6 @@
 from schemas.schema import ChatRequest
 from chatbot.workflows.workflow import app as langgraph_app
 
-# 임시 스레드 ID (나중에 유저 ID로 교체될 부분)
 DUMMY_THREAD_ID = "permanent_test_user_001"
 
 
@@ -9,7 +8,8 @@ async def chatbot_request(db, redis_client, request: ChatRequest):
     # 공통 설정: 모든 요청은 동일한 thread_id를 공유하여 상태를 이어갑니다.
     config = {
         "configurable": {
-            "thread_id": DUMMY_THREAD_ID,
+            "thread_id": request.thread_id, # 여기서 user_id가 들어가야 함
+            #"thread_id": DUMMY_THREAD_ID,
             "redis_client": redis_client,
             "db": db,
         }

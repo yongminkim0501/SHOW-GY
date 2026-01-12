@@ -1,8 +1,6 @@
 from langchain_core.runnables import RunnableConfig
 from chatbot.states.state import ExceptionState
 
-
-# 1. 노드 함수를 async def로 변경
 async def exception_first_node(state: ExceptionState, config: RunnableConfig):
     user_exception_query = state.exception_query
 
