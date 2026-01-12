@@ -19,6 +19,8 @@ class LangGraphState(BaseModel):
     redis_tagged_key: str = Field(default="")
     iteration_count: int = Field(default=0)
 
+    f_word_check : bool = Field(default = False)
+
     # Any/None 대신 기본 딕셔너리나 빈 리스트 사용
     extract_topic: Any = Field(default_factory=dict)
     classification: str = Field(default="first")

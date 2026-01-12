@@ -1,17 +1,21 @@
 from openai import OpenAI
 
+from chatbot.langchain_service.tools.common_filter_tool import f_word_filtering
 from core.config import settings
 from chatbot.states.state import LangGraphState
 
 open_ai_client = OpenAI(api_key=settings.OPEN_AI_API_KEY)
 
-async def edit_node_by_negative_main_topic(state: LangGraphState) -> bool:
+async def edit_node_by_negative_main_topic(state: LangGraphState):
     query = state.query
+    filter_check = f_word_filtering(query = query)
 
-    response = open_ai_client.moderations.create(input = query)
-    results_data = response.results
-    result = results_data[0]
-    flag = result.flagged
-
-    if flag : return True
-    return False # -> flag가 True 인 경우 옳지 못한 콘텐츠가 들어왔다고 판단
+    if filter_check :
+        update_data = {
+            "f_word_check" : True
+        }
+    else :
+        update_data = {
+            "f_word_check" : False
+        }
+    return update_data
