@@ -3,7 +3,11 @@ from chatbot.states.state import ExceptionState
 
 async def exception_first_node(state: ExceptionState, config: RunnableConfig):
     user_exception_query = state.exception_query
-
+    if state.f_word_check :
+        update_data = {
+            "err_msg": "올바르지 못한 입력이 식별되었습니다."
+        }
+        return update_data
     '''
     여기 예외 처리 노드로 처리되는 경우
 

@@ -73,6 +73,8 @@ class EditState(BaseModel):
 
 class ExceptionState(BaseModel):
     exception_query: str = Field(default="")
+    f_word_check : bool = Field(default = False)
+    err_msg : str = Field(default = "")
 
     class Config:
         arbitrary_types_allowed = True

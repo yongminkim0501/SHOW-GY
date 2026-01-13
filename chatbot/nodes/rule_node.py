@@ -1,10 +1,5 @@
-from openai import OpenAI
-
 from chatbot.langchain_service.tools.common_filter_tool import f_word_filtering
-from core.config import settings
 from chatbot.states.state import LangGraphState
-
-open_ai_client = OpenAI(api_key=settings.OPEN_AI_API_KEY)
 
 async def f_word_filter_node(state: LangGraphState):
     query = state.query
