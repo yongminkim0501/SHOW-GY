@@ -11,7 +11,6 @@ __all__ = [
     "light_weight_llm_node",
     "topic_extract_node",
     "selection_negative_sentence_node",
-    "heavy_weight_llm_node",
     "exception_node",
     "edit_node_by_negative_main_topic",
     "exception_first_node",
@@ -29,5 +28,6 @@ __all__ = [
     "transform_main_from_edit",
     "transform_main_from_exception",
     "transform_main_to_exception",
-    "f_word_filter_node"
+    "f_word_filter_node",
+    "first_query_direction_check_node"
 ]

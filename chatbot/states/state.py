@@ -19,6 +19,7 @@ class LangGraphState(BaseModel):
     redis_tagged_key: str = Field(default="")
     iteration_count: int = Field(default=0)
 
+    input_check : bool = Field(default = True)
     f_word_check : bool = Field(default = False)
 
     # Any/None 대신 기본 딕셔너리나 빈 리스트 사용
@@ -73,6 +74,7 @@ class EditState(BaseModel):
 
 class ExceptionState(BaseModel):
     exception_query: str = Field(default="")
+    input_check : bool = Field(default = True)
     f_word_check : bool = Field(default = False)
     err_msg : str = Field(default = "")
 

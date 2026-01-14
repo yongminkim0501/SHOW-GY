@@ -5,13 +5,11 @@ from chatbot.states.state import LangGraphState, MainTopicState, NegativeState
 
 def decide_route(state: LangGraphState) -> Literal["light_weight_llm", "heavy_weight_llm", "exception"]:
     if state.f_word_check : return "exception"
-
+    if not state.input_check: return "exception"
     decision = state.classification
 
-    if "FIRST" in decision:
+    if "FIRST" or "SECOND" in decision:
         return "light_weight_llm"
-    elif "SECOND" in decision:
-        return "heavy_weight_llm"
     else:
         return "exception"
 

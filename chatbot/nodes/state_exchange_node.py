@@ -66,7 +66,8 @@ async def transform_main_from_edit(state: dict) -> dict:
 
 async def transform_main_to_exception(state: LangGraphState) -> dict:
     update_data = {
-        "f_word_check": state.f_word_check
+        "f_word_check": state.f_word_check,
+        "input_check": state.input_check
     }
     return update_data
 
