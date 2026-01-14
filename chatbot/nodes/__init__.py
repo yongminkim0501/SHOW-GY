@@ -11,7 +11,6 @@ __all__ = [
     "light_weight_llm_node",
     "topic_extract_node",
     "selection_negative_sentence_node",
-    "exception_node",
     "edit_node_by_negative_main_topic",
     "exception_first_node",
     "check_main_topic_node",

@@ -62,8 +62,3 @@ async def selection_negative_sentence_node(state: LangGraphState, config: Runnab
 
     # ban과 주제문을 기반으로 부정문 선정 코드 추가 필요 -> LLM 응답을 Structure 형태로 반환하게 설정하여 하기
     return {"final_response": "진행 예정"}
-
-
-async def exception_node(state: LangGraphState, config: RunnableConfig):
-    print("🚫 예외 처리 노드 진입")
-    return {} # None 대신 빈 딕셔너리 반환
