@@ -1,7 +1,6 @@
 from core.exceptions import TeamNotFound
 from core.security import generate_code_user_id, random_generate_code_user_id
-from schemas import TeamGenerateResponse, ResponseStatus, TeamParticipateResponseData, TeamGenerateResponseData, TeamParticipateResponse
-
+from schemas import TeamGenerateResponse, TeamParticipateResponseData, TeamGenerateResponseData, TeamParticipateResponse, ResponseStatus
 
 class TeamService:
     def __init__(self, crud):
@@ -39,8 +38,9 @@ class TeamService:
         self.crud.register_team(team_code = team_code, team_name = team_name)
         self.crud.register_team_user(team_code = team_code, user_id = user_id, leader=True)
 
+        #  status 필드 추가
         return TeamGenerateResponse(
-            status=ResponseStatus.SUCCESS,
+            status=ResponseStatus.SUCCESS, 
             data = TeamGenerateResponseData(
                 team_name = team_name,
                 user_id = user_id,

@@ -2,11 +2,12 @@ from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 
 from core.exceptions import InvalidEmailCheck, UserNotFoundByEmail, NotMatchUserIdAndEmail, EmailSendError
-from schemas import EmailVerificationResponse, ResponseStatus, EmailGenerateResponse, EmailResponseData
+from schemas import *
 from core.config import settings
+from service.oauth.email_html_body import get_html_data
 
 class MailService:
-    def __init__(self, mail_crud, user_crud, sender):
+    def __init__(self, mail_crud, sender, user_crud=None):
         self.mail_repository = mail_crud
         self.user_crud = user_crud
         self.sender = sender
@@ -20,7 +21,7 @@ class MailService:
         check_user = self.user_crud.get_by_email(email = email)
 
         return EmailVerificationResponse(
-            status = ResponseStatus.SUCCESS,
+            status=ResponseStatus.SUCCESS, # status 필드 추가
             data = EmailResponseData(
                 user_id = check_user.user_id
             )
@@ -53,25 +54,32 @@ class MailService:
             raise NotMatchUserIdAndEmail()
         return True
 
-    def __generate_msg(verify_num: int, email: str):
+    def __generate_msg(self, verify_num: int, email: str):
         msg = MIMEMultipart()
-        msg['subject'] = '[SHOW-GY] 이메일 인증번호'
+        msg['subject'] = '[SHOW-GY] 이메일 인증번호 안내'
         msg['From'] = settings.MANAGER_EMAIL
         msg["To"] = email
-        body = f"""
-    안녕하세요, SHOW-GY입니다.
 
-    인증번호: {verify_num}
-
-    이 코드는 5분 동안 유효합니다.
-        """
-        msg.attach(MIMEText(body, 'plain', 'utf-8'))
+        # 깔끔한 디자인의 HTML 템플릿 (CSS 인라인 적용)
+        html_body = get_html_data(verify_num=verify_num)
+        msg.attach(MIMEText(html_body, 'html', 'utf-8'))
         return msg
 
     def send_verfification(self, email: str):
         verify_nm = self.mail_repository.send_verification_nm(email = email)
-        msg = self.mail_repository.generate_msg(verify_num=verify_nm, email=email)
+        msg = self.__generate_msg(verify_num=verify_nm, email=email)
         check = self.sender.send_email(msg, email=email)
         if check is True:
             return check
         raise EmailSendError()
+
+    def not_login_match_email(self, email:str, code:int):
+        check = self.mail_repository.match_email(email=email, code=code)
+        if check is False:
+            raise InvalidEmailCheck()
+        return OnlyEmailMatchResponse()
+
+    def not_login_generation_email(self, email:str):
+        self.send_verfification(email=email)
+        # status 필드 추가
+        return EmailGenerateResponse(status=ResponseStatus.SUCCESS)

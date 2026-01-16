@@ -1,15 +1,21 @@
-from fastapi import HTTPException, status
-
 from core.exceptions import UserAlradyExistsByUserID, UserNotFound, InvalidPassword
 from models import User
-from schemas import UserLoginResponse, ResponseStatus, UserLoginResponseData, UserCreate, UserCreateResponse, UserUpdateResponse, UserUpdate
+from schemas import *
 from core.security import hash_password, verify_password, create_jwt_token
 
 
 class UserService:
-    def __init__(self, crud, token_repository):
+    def __init__(self, crud, token_repository = None):
         self.crud = crud
         self.token_repository = token_repository
+
+    def check_id(self, user_id: str)->UserIDCheckResponse:
+        check = self.crud.get_by_user_id(user_id)
+
+        if not check:
+            return UserIDCheckResponse()
+
+        return UserIDCheckResponse(message="이미 가입되어 있는 ID 입니다.")
 
     def login_user(self, user_id: str, user_pw: str)->UserLoginResponse:
         current_user = self.crud.get_by_user_id(user_id)
@@ -28,6 +34,9 @@ class UserService:
             data = UserLoginResponseData(
                 user_id = current_user.user_id,
                 nickname = current_user.nickname,
+                last_name = current_user.last_name,
+                first_name = current_user.first_name,
+                email = current_user.email,
                 register_date = current_user.register_date,
                 access_token = access_token,
                 refresh_token = refresh_token,

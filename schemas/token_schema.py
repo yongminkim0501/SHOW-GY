@@ -1,8 +1,5 @@
 from pydantic import BaseModel
 
-from schemas.schema_base import BaseResponse
-
-
 class TokenPayload(BaseModel):
     sub: str | None = None
     type: str | None = None
@@ -11,6 +8,7 @@ class TokenPayload(BaseModel):
 class RefreshAccessTokenResponseData(BaseModel):
     access_token : str
 
-class RefreshAccessTokenResponse(BaseResponse):
+class RefreshAccessTokenResponse(BaseModel):
+    status : str
     message : str = "access 토큰을 재생성했습니다."
     data : RefreshAccessTokenResponseData

@@ -24,7 +24,7 @@ class MailCRUD:
 
     def send_verification_nm(self,email: str):
         verify_nm = random.randint(1000, 9999)
-        self.redis.save_redis_data(email, verify_nm, exp=300)
+        self.redis.save_redis_data(f"verify:{email}", verify_nm, exp=300)
         return verify_nm
 
 

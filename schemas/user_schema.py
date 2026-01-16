@@ -2,8 +2,6 @@ from pydantic import BaseModel, Field
 from typing import Optional
 from datetime import datetime
 
-from schema_base import BaseResponse
-
 class UserBase(BaseModel):
     user_id: str = Field(..., max_length=20, description="이용자 가입 ID")
     user_pw: str = Field(..., max_length=72, description="이용자 가입 PW")
@@ -30,13 +28,14 @@ class UserResponseData(BaseModel):
     class Config:
         from_attributes = True
 
+# [수정됨] 기본값(= None) 추가하여 에러 해결
 class UserUpdateResponseData(BaseModel):
     user_id : str
-    user_pw: str | None
-    last_name: str | None
-    first_name: str | None
-    nickname: str | None
-    email: str | None
+    user_pw: str | None = None
+    last_name: str | None = None
+    first_name: str | None = None
+    nickname: str | None = None
+    email: str | None = None
 
     class Config:
         from_attributes = True
@@ -44,15 +43,18 @@ class UserUpdateResponseData(BaseModel):
 class UserDeleteResponseData(BaseModel):
     user_id : str = Field(..., max_length=20, description="유저 ID")
 
-class UserCreateResponse(BaseResponse):
+class UserCreateResponse(BaseModel):
+    status : str
     message : str = "유저 회원 가입 성공"
     data: UserResponseData | None = None
 
-class UserUpdateResponse(BaseResponse):
+class UserUpdateResponse(BaseModel):
+    status : str
     message : str = "유저 데이터 업데이트 성공"
     data: UserUpdateResponseData | None = None
 
-class UserDeleteResponse(BaseResponse):
+class UserDeleteResponse(BaseModel):
+    status : str
     message : str = "유저 삭제 성공"
     data: UserDeleteResponseData | None = None
 
@@ -61,22 +63,34 @@ class UserLogin(BaseModel):
     user_pw : str = Field(..., max_length=72, description="로그인 pw")
 
 class UserLoginResponseData(BaseModel):
-    user_id: str = Field(..., max_length=20, description="유저 ID")
-    nickname: str = Field(None, max_length=20, description="유저 닉네임")
+    user_id : str = Field(..., max_length=20, description="유저 ID")
+    nickname : str = Field(None, max_length=20, description="유저 닉네임")
+    last_name : str = Field(..., max_length = 8, description="이용자 실제 이름(성)")
+    first_name : str = Field(..., max_length = 20, description="이용자 실제 이름")
+    email : str = Field(..., max_length = 50, description="사용자 Email")
     register_date : datetime
     access_token : str
-    refresh_token: str
+    refresh_token : str
     token_type : str
 
-class UserLoginResponse(BaseResponse):
-    data: UserLoginResponseData | None = None
+class UserLoginResponse(BaseModel):
+    status : str
+    data : UserLoginResponseData | None = None
 
-class UserLogoutResponse(BaseResponse):
+class UserLogoutResponse(BaseModel):
+    status : str
     message : str = "유저 로그아웃 되었습니다."
 
 class UserRePasswordRequest(BaseModel):
     user_id : str = Field(..., max_length=20, description = "재설정 할 유저 접근하기 위한 유저 id")
     user_pw : str = Field(..., max_length=72, description = "재설정 할 pw")
 
-class UserRePassword(BaseResponse):
+class UserRePassword(BaseModel):
+    status : str
     message: str = "비밀번호 재설정에 성공하였습니다."
+
+class UserIDCheckResponse(BaseModel):
+    message: str = "새로운 ID 입니다."
+
+class IdVerificationRequest(BaseModel):
+    user_id : str

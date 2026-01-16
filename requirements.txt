@@ -17,3 +17,14 @@ typing_extensions==4.15.0
 uvicorn[standard]
 pymysql
 cryptography
+redis
+PYJWT
+passlib
+python-multipart
+pdfplumber
+prometheus_client
+psutil
+pytest
+pytest-mock
+pytest-asyncio
+bcrypt==4.0.1

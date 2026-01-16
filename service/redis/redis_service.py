@@ -1,5 +1,3 @@
-from importlib.resources._legacy import deprecated
-
 from core.exceptions import RedisStoreFail, RedisFailGetData, RedisTokenDeleteFail
 
 
@@ -7,7 +5,6 @@ class RedisClient:
     def __init__(self, redis_client):
         self.redis_client = redis_client
 
-    @deprecated
     def save_refresh_redis(self,token: str, user_id: str, expires: int = 6048000):
         try:
             self.redis_client.setex(token, expires, user_id)
@@ -40,3 +37,9 @@ class RedisClient:
 
     def check_redis_data(self,token:str) -> bool:
         return bool(self.redis_client.exists(token))
+
+    def delete_redis_data(self, key: str):
+        try:
+            return self.redis_client.delete(key)
+        except Exception as e:
+            raise RedisTokenDeleteFail(detail=str(e))
