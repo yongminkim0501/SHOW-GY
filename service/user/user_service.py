@@ -34,6 +34,9 @@ class UserService:
             data = UserLoginResponseData(
                 user_id = current_user.user_id,
                 nickname = current_user.nickname,
+                last_name = current_user.last_name,
+                first_name = current_user.first_name,
+                email = current_user.email,
                 register_date = current_user.register_date,
                 access_token = access_token,
                 refresh_token = refresh_token,
