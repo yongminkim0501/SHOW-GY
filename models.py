@@ -63,3 +63,13 @@ class PDFDocumentMetaData(Base):
     meta_data = Column(JSON, nullable=True) # 이 부분에 PDF Plumber를 통하여 추출한 데이터를 통으로 저장
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+class BanWord(Base):
+    __tablename__ = "ban_word"
+    approver_id = Column(VARCHAR(20), primary_key= True,nullable=True, index=True)  # 구별을 위해
+    ban_word_list = Column(JSON, nullable=False, default=list)
+
+class BanContext(Base):
+    __tablename__ = "ban_context"
+    approver_id = Column(VARCHAR(20), primary_key = True, nullable=True, index=True) #
+    ban_context = Column(JSON, nullable=False)
