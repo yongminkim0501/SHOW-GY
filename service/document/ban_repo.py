@@ -12,13 +12,13 @@ class BanRepository:
     def __init__(self, db: Session):
         self.db = db
 
-    def check_team_leader(self, user_id):
+    async def check_team_leader(self, user_id):
         return self.db.query(UserTeam).filter(
             UserTeam.user_id == user_id,
             UserTeam.leader == True
         ).first()
 
-    def create_banlist_word(self, ban_word_list, user_id):
+    async def create_banlist_word(self, ban_word_list, user_id):
         try:
             db_ban_word_list = BanWord(
                 approver_id = user_id,
@@ -32,7 +32,7 @@ class BanRepository:
             self.db.rollback()
             return False
 
-    def create_banlist_context(self, ban_context, user_id):
+    async def create_banlist_context(self, ban_context, user_id):
         try:
             db_ban_list_context = BanContext(
                 approver_id = user_id,
@@ -46,7 +46,7 @@ class BanRepository:
             self.db.rollback()
             return False
 
-    def insert_ban_word(self, approver_id: str, new_words: list):
+    async def insert_ban_word(self, approver_id: str, new_words: list):
         record = self.db.query(BanWord).filter(BanWord.approver_id == approver_id).first()
         if record :
             current_list = record.ban_word_list if record.ban_word_list else []
@@ -59,7 +59,7 @@ class BanRepository:
         self.db.commit()
         return record
 
-    def update_ban_context(self, approver_id:str, ban_context:str):
+    async def update_ban_context(self, approver_id:str, ban_context:str):
         try:
             update_db_ban_context = BanContext(
                 approver_id = approver_id,
