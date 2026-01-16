@@ -4,6 +4,8 @@ from fastapi import Depends
 from fastapi.security import OAuth2PasswordBearer
 
 from models import User
+from service.document.ban_repo import BanRepository
+from service.document.ban_service import BanService
 from service.jwt.token_redis_repository import JwtRepository
 from service.oauth.email_sender_service import MailSender
 from service.redis.redis_dependency import redis_client
@@ -80,3 +82,9 @@ def get_team_service(
 
 def get_not_login_user_service(user_crud: UserCRUD = Depends(get_user_crud)) -> UserService:
     return UserService(crud=user_crud)
+
+def get_ban_repo(db: Session = Depends(get_db))-> BanRepository:
+    return BanRepository(db)
+
+def get_ban_service(user_crud : UserCRUD = Depends(get_user_crud), ban_repo: BanRepository = Depends(get_ban_repo)) -> BanService:
+    return BanService(user_crud = user_crud, ban_repo = ban_repo)
