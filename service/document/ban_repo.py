@@ -1,5 +1,74 @@
 from sqlalchemy.orm import Session
 
+from models import UserTeam, BanWord, BanContext
+'''
+class UserTeam(Base):
+    __tablename__ = "userteam"
+    team_id = Column(VARCHAR(20), primary_key=True, nullable=False, index=True)
+    user_id = Column(VARCHAR(20), primary_key=True, nullable=False, index=True)
+    leader = Column(BOOLEAN, nullable=False)
+'''
 class BanRepository:
     def __init__(self, db: Session):
         self.db = db
+
+    def check_team_leader(self, user_id):
+        return self.db.query(UserTeam).filter(
+            UserTeam.user_id == user_id,
+            UserTeam.leader == True
+        ).first()
+
+    def create_banlist_word(self, ban_word_list, user_id):
+        try:
+            db_ban_word_list = BanWord(
+                approver_id = user_id,
+                ban_word_list = ban_word_list
+            )
+            self.db.add(db_ban_word_list)
+            self.db.commit()
+            self.db.refresh(db_ban_word_list)
+            return True
+        except Exception as e:
+            self.db.rollback()
+            return False
+
+    def create_banlist_context(self, ban_context, user_id):
+        try:
+            db_ban_list_context = BanContext(
+                approver_id = user_id,
+                ban_context_list = ban_context
+            )
+            self.db.add(db_ban_list_context)
+            self.db.commit()
+            self.db.refresh(db_ban_list_context)
+            return True
+        except Exception as e:
+            self.db.rollback()
+            return False
+
+    def insert_ban_word(self, approver_id: str, new_words: list):
+        record = self.db.query(BanWord).filter(BanWord.approver_id == approver_id).first()
+        if record :
+            current_list = record.ban_word_list if record.ban_word_list else []
+            updated_list = list(set(current_list + new_words))
+            record.ban_word_list = updated_list
+        else:
+            record = BanWord(approver_id = approver_id, ban_word_list = new_words)
+            self.db.add(record)
+
+        self.db.commit()
+        return record
+
+    def update_ban_context(self, approver_id:str, ban_context:str):
+        try:
+            update_db_ban_context = BanContext(
+                approver_id = approver_id,
+                ban_context = ban_context
+            )
+            self.db.add(update_db_ban_context)
+            self.db.commit()
+            self.db.refresh(update_db_ban_context)
+            return update_db_ban_context
+        except Exception as e:
+            self.db.rollback()
+            raise

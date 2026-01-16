@@ -86,5 +86,5 @@ def get_not_login_user_service(user_crud: UserCRUD = Depends(get_user_crud)) -> 
 def get_ban_repo(db: Session = Depends(get_db))-> BanRepository:
     return BanRepository(db)
 
-def get_ban_service(user_crud : UserCRUD = Depends(get_user_crud), ban_repo: BanRepository = Depends(get_ban_repo)) -> BanService:
-    return BanService(user_crud = user_crud, ban_repo = ban_repo)
+def get_ban_service(ban_repo: BanRepository = Depends(get_ban_repo)) -> BanService:
+    return BanService(ban_repo = ban_repo)

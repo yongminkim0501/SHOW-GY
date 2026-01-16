@@ -102,3 +102,7 @@ class RedisTokenDeleteFail(BaseCustomException):
 class RedisCodeIsDone(BaseCustomException):
     def __init__(self):
         super().__init__(status_code=401, message="인증번호가 만료되었거나 존재하지 않습니다.")
+
+class NotMatchTeamLeader(BaseCustomException):
+    def __init__(self):
+        super().__init__(status_code=404, message=f"팀 리더가 존재하지 않습니다.")

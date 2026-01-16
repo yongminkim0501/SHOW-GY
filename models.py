@@ -72,4 +72,4 @@ class BanWord(Base):
 class BanContext(Base):
     __tablename__ = "ban_context"
     approver_id = Column(VARCHAR(20), primary_key = True, nullable=True, index=True) #
-    ban_word_list = Column(JSON, nullable=False, default=list)
+    ban_context = Column(JSON, nullable=False)
