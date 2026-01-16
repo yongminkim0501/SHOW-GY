@@ -65,6 +65,9 @@ class UserLogin(BaseModel):
 class UserLoginResponseData(BaseModel):
     user_id : str = Field(..., max_length=20, description="유저 ID")
     nickname : str = Field(None, max_length=20, description="유저 닉네임")
+    last_name : str = Field(..., max_length = 8, description="이용자 실제 이름(성)")
+    first_name : str = Field(..., max_length = 20, description="이용자 실제 이름")
+    email : str = Field(..., max_length = 50, description="사용자 Email")
     register_date : datetime
     access_token : str
     refresh_token : str
