@@ -59,6 +59,19 @@ class BanRepository:
         self.db.commit()
         return record
 
+    async def update_ban_word(self, approver_id: str, ban_word:list):
+        try:
+            update_db_ban_word = BanWord(
+                approver_id = approver_id,
+                ban_word = ban_word
+            )
+            self.db.add(update_db_ban_word)
+            self.db.commit()
+            self.db.refresh(update_db_ban_word)
+        except Exception as e:
+            self.db.rollback()
+            raise
+
     async def update_ban_context(self, approver_id:str, ban_context:str):
         try:
             update_db_ban_context = BanContext(
