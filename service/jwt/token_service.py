@@ -17,25 +17,25 @@ class JwtAuthService:
         )
         self.jwt_redis = jwt_redis
 
-    def verify_token_and_get_user(self, token: str):
-        payload_dict = verify_access_token(token = token)
+    async def verify_token_and_get_user(self, token: str):
+        payload_dict = verify_access_token(token=token)
         if not payload_dict:
             raise self.credentials_exception
 
         if payload_dict.type != "access":
             raise self.credentials_exception
 
-        user = self.user_crud.get_by_user_id(payload_dict.sub)
+        user = await self.user_crud.get_by_user_id(payload_dict.sub)
 
         if not user:
             raise self.credentials_exception
 
         return user
 
-    def refresh_access_token(self, token: str):
-        payload_dict = verify_access_token(token = token)
+    async def refresh_access_token(self, token: str):
+        payload_dict = verify_access_token(token=token)
 
-        if not self.jwt_redis.check_blacklist(token = token):
+        if not await self.jwt_redis.check_blacklist(token=token):
             raise AlreadyLogoutToken()
 
         if not payload_dict:
@@ -44,26 +44,28 @@ class JwtAuthService:
         if payload_dict.type != "refresh":
             raise self.credentials_exception
 
-        user = self.user_crud.get_by_user_id(payload_dict.sub)
+        user = await self.user_crud.get_by_user_id(payload_dict.sub)
 
         if not user:
             raise self.credentials_exception
 
-        new_access_token = create_jwt_token(user_id = user.user_id, type="access")
+        new_access_token = create_jwt_token(user_id=user.user_id, type="access")
 
         return RefreshAccessTokenResponse(
-            status = ResponseStatus.SUCCESS,
-            data = RefreshAccessTokenResponseData(
+            status=ResponseStatus.SUCCESS,
+            data=RefreshAccessTokenResponseData(
                 access_token=new_access_token
             )
         )
 
-    def logout(self, token: str):
+    async def logout(self, token: str):
         try:
             payload = self.jwt_redis.decode_jwt(token=token)
-            self.jwt_redis.check_current_user(payload=payload, cur_user_id = payload["sub"])
-            self.jwt_redis.set_redis_refresh_token(token=token, user_id = payload["sub"])
+            self.jwt_redis.check_current_user(payload=payload, cur_user_id=payload["sub"])
+            
+            # [await] Redis 저장
+            await self.jwt_redis.set_redis_refresh_token(token=token, user_id=payload["sub"])
 
-            return UserLogoutResponse(status = ResponseStatus.SUCCESS)
+            return UserLogoutResponse(status=ResponseStatus.SUCCESS)
         except Exception as e:
-            raise UserLogoutFail(detail = str(e))
+            raise UserLogoutFail(detail=str(e))

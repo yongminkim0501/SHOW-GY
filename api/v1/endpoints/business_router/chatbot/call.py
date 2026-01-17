@@ -1,18 +1,17 @@
-from fastapi import APIRouter, status, Depends
-
-from api.v1.depends import get_current_user
-from schemas.chatbot_schema import (
-    ChatbotResponse, ChatbotRequest, ChatbotMainTopicSelectionResponse, ChatbotMainTopicIDRequest
-)
-from models import User
+from fastapi import APIRouter, Depends, status
 from service.chatbot.chatbot_service import request_llm, resume_llm_five_topic
+from schemas.chatbot_schema import ChatbotRequest, ChatbotResponse, SelectionRequest, RetryRequest
 
 router = APIRouter(tags=["챗봇"])
 
-@router.post("/chatbot", response_model=ChatbotResponse, status_code=status.HTTP_200_OK)
-async def get_main_topic_by_llm(chatbot_request : ChatbotRequest, current_user: User = Depends(get_current_user)):
-    return request_llm(query=chatbot_request.query, document=chatbot_request.document)
+@router.post("/chatbot/request", response_model=ChatbotResponse, status_code=status.HTTP_200_OK)
+async def request_chatbot(request: ChatbotRequest):
+    return await request_llm(query=request.query, document=request.document)
 
-@router.post("/chatbot/selection_main_topic", response_model=ChatbotMainTopicSelectionResponse, status_code=status.HTTP_200_OK)
-async def selection_main_topic_id(chatbot_request: ChatbotMainTopicIDRequest, current_user:User = Depends(get_current_user)):
-    return resume_llm_five_topic(topic_id = chatbot_request.topic_id, query = chatbot_request.query ,type=chatbot_request.type)
+@router.post("/chatbot/selection_five_topic", response_model=ChatbotResponse, status_code=status.HTTP_200_OK)
+async def selection_five_topic(request: SelectionRequest):
+    return await resume_llm_five_topic(topic_id=request.topic_id, query=None, type=True)
+
+@router.post("/chatbot/selection_retry_not_topic", response_model=ChatbotResponse, status_code=status.HTTP_200_OK)
+async def selection_retry_not_topic(request: RetryRequest):
+    return await resume_llm_five_topic(topic_id=0, query=request.query, type=False)
