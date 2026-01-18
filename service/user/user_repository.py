@@ -1,43 +1,42 @@
-from sqlite3 import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, delete
 from typing import Optional
 
-from core.exceptions import DatabaseIntegrityError, InternalServerError, UserFailUpdate, UserFailDelete, \
-    UserRePasswordFail
+from core.exceptions import DatabaseIntegrityError, InternalServerError, UserFailDelete, UserRePasswordFail, UserFailUpdate
 from core.security import hash_password
 from models import User
-from schemas import UserCreateResponse, ResponseStatus, UserUpdateResponse,UserDeleteResponse, UserDeleteResponseData, UserRePassword
-
+from schemas import UserCreateResponse, ResponseStatus, UserUpdateResponse, UserDeleteResponse, UserDeleteResponseData, UserRePassword
 
 class UserCRUD:
-    def __init__(self, db: Session):
+    def __init__(self, db: AsyncSession):
         self.db = db
 
-    def get_by_email(self, email: str) -> Optional[User]:
-        return self.db.query(User).filter(User.email == email).first()
+    async def get_by_email(self, email: str) -> Optional[User]:
+        stmt = select(User).where(User.email == email)
+        result = await self.db.execute(stmt)
+        return result.scalars().first()
 
-    def get_by_user_id(self, user_id: str)-> Optional[User]:
-        return self.db.query(User).filter(User.user_id == user_id).first()
+    async def get_by_user_id(self, user_id: str) -> Optional[User]:
+        stmt = select(User).where(User.user_id == user_id)
+        result = await self.db.execute(stmt)
+        return result.scalars().first()
 
-    def set_user(self, user_data: dict, hashed_pw: str):
+    async def set_user(self, user_data: dict, hashed_pw: str):
         try:
             db_user = User(**user_data, hashed_pw=hashed_pw)
             self.db.add(db_user)
-            self.db.commit()
-            self.db.refresh(db_user)
+            await self.db.commit()
+            await self.db.refresh(db_user)
             return UserCreateResponse(
-                status = ResponseStatus.SUCCESS,
-                data = db_user
+                status=ResponseStatus.SUCCESS,
+                data=db_user
             )
-        except IntegrityError as e:
-            self.db.rollback()
+        except Exception as e:
+            await self.db.rollback()
+            # IntegrityError 등 구체적인 에러 처리는 필요 시 추가
             raise DatabaseIntegrityError(detail=str(e))
 
-        except Exception as e:
-            self.db.rollback()
-            raise InternalServerError(detail=str(e))
-
-    def update_user(self, update_data: dict, cur_user: User):
+    async def update_user(self, update_data: dict, cur_user: User):
         if "user_pw" in update_data and update_data["user_pw"]:
             update_data["hashed_pw"] = hash_password(update_data["user_pw"])
             del update_data["user_pw"]
@@ -46,49 +45,43 @@ class UserCRUD:
             setattr(cur_user, key, value)
 
         try:
-            self.db.commit()
-            self.db.refresh(cur_user)
+            await self.db.commit()
+            await self.db.refresh(cur_user)
             return UserUpdateResponse(
                 status=ResponseStatus.SUCCESS,
                 data=cur_user
             )
-        except IntegrityError as e:
-            self.db.rollback()
-            raise DatabaseIntegrityError(detail=str(e))
-
         except Exception as e:
-            self.db.rollback()
-            raise UserFailUpdate(detail = str(e))
+            await self.db.rollback()
+            raise UserFailUpdate(detail=str(e))
 
-    def delete_user(self, user_id: str):
+    async def delete_user(self, user_id: str):
         try:
-            # [수정 1] ID로 객체를 먼저 조회해야 삭제 가능
-            user = self.get_by_user_id(user_id)
+            # 먼저 객체를 조회 (Identity Map에 로드)
+            user = await self.get_by_user_id(user_id)
             if not user:
-                # 삭제할 유저가 없으면 에러 발생
                 raise UserFailDelete(detail="User not found")
 
-            # [수정 2] 조회된 객체를 삭제
-            self.db.delete(user)
-            self.db.commit()
+            await self.db.delete(user)
+            await self.db.commit()
             
             return UserDeleteResponse(
-                status = ResponseStatus.SUCCESS,
-                data = UserDeleteResponseData(
-                    user_id = user_id
+                status=ResponseStatus.SUCCESS,
+                data=UserDeleteResponseData(
+                    user_id=user_id
                 )
             )
         except Exception as e:
-            self.db.rollback()
-            # [수정 3] Exception 객체를 리턴하지 말고 raise 해야 함
-            raise UserFailDelete(detail = str(e))
+            await self.db.rollback()
+            raise UserFailDelete(detail=str(e))
 
-    def re_password_edit(self, user: User, user_pw: str):
+    async def re_password_edit(self, user: User, user_pw: str):
         user.hashed_pw = hash_password(user_pw)
         try:
-            self.db.commit()
+            await self.db.commit()
             return UserRePassword(
-                status = ResponseStatus.SUCCESS
+                status=ResponseStatus.SUCCESS
             )
         except Exception as e:
-            raise UserRePasswordFail(detail = str(e))
+            await self.db.rollback()
+            raise UserRePasswordFail(detail=str(e))

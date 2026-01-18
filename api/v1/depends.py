@@ -1,5 +1,5 @@
 from redis import Redis
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession  
 from fastapi import Depends
 from fastapi.security import OAuth2PasswordBearer
 
@@ -18,37 +18,38 @@ from service.user.user_repository import UserCRUD
 from service.team.team_service import TeamService
 from service.team.team_repository import TeamCRUD
 
-#from database.mariadb_session import get_db
+# 로컬 개발용 DB 세션 (배포시 mariadb_session의 get_db로 교체)
 from database.local_develop_session import get_db
 
-def get_user_crud(db: Session = Depends(get_db))->UserCRUD:
+# AsyncSession 타입 적용
+def get_user_crud(db: AsyncSession = Depends(get_db)) -> UserCRUD:
     return UserCRUD(db)
 
-def get_redis()->redis_client:
+def get_redis() -> redis_client:
     return redis_client
 
-def get_redis_client(redis_client:Redis = Depends(get_redis))->RedisClient:
+def get_redis_client(redis_client: Redis = Depends(get_redis)) -> RedisClient:
     return RedisClient(redis_client=redis_client)
 
-def get_jwt_repository(redis_client: Redis = Depends(get_redis_client))->JwtRepository:
-    return JwtRepository(redis_client = redis_client)
+def get_jwt_repository(redis_client: Redis = Depends(get_redis_client)) -> JwtRepository:
+    return JwtRepository(redis_client=redis_client)
 
 def get_JwtAuthService(
         user_crud: UserCRUD = Depends(get_user_crud),
         jwt_redis: JwtRepository = Depends(get_jwt_repository)
-)->JwtAuthService:
-    return JwtAuthService(user_crud = user_crud, jwt_redis=jwt_redis)
+) -> JwtAuthService:
+    return JwtAuthService(user_crud=user_crud, jwt_redis=jwt_redis)
 
 def get_user_service(
         user_crud: UserCRUD = Depends(get_user_crud),
         token_repository: JwtRepository = Depends(get_jwt_repository)
-)-> UserService:
+) -> UserService:
     return UserService(crud=user_crud, token_repository=token_repository)
 
-def get_mail_crud(redis:RedisClient = Depends(get_redis_client))->MailCRUD:
+def get_mail_crud(redis: RedisClient = Depends(get_redis_client)) -> MailCRUD:
     return MailCRUD(redis)
 
-def get_mail_sender()-> MailSender:
+def get_mail_sender() -> MailSender:
     return MailSender()
 
 def get_not_login_mail_service(
@@ -61,18 +62,20 @@ def get_mail_service(
         user_crud: UserCRUD = Depends(get_user_crud),
         mail_crud: MailCRUD = Depends(get_mail_crud),
         mail_sender: MailSender = Depends(get_mail_sender),
-)-> MailService:
-    return MailService(mail_crud = mail_crud, user_crud = user_crud, sender=mail_sender)
+) -> MailService:
+    return MailService(mail_crud=mail_crud, user_crud=user_crud, sender=mail_sender)
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
-def get_current_user(
+#
+async def get_current_user(
         token: str = Depends(oauth2_scheme),
         jwt_service: JwtAuthService = Depends(get_JwtAuthService)
-)->User:
-    return jwt_service.verify_token_and_get_user(token)
+) -> User:
 
-def get_team_crud(db: Session = Depends(get_db)) -> TeamCRUD:
+    return await jwt_service.verify_token_and_get_user(token)
+
+def get_team_crud(db: AsyncSession = Depends(get_db)) -> TeamCRUD:
     return TeamCRUD(db)
 
 def get_team_service(
@@ -83,8 +86,8 @@ def get_team_service(
 def get_not_login_user_service(user_crud: UserCRUD = Depends(get_user_crud)) -> UserService:
     return UserService(crud=user_crud)
 
-def get_ban_repo(db: Session = Depends(get_db))-> BanRepository:
+def get_ban_repo(db: AsyncSession = Depends(get_db)) -> BanRepository:
     return BanRepository(db)
 
 def get_ban_service(ban_repo: BanRepository = Depends(get_ban_repo)) -> BanService:
-    return BanService(ban_repo = ban_repo)
+    return BanService(ban_repo=ban_repo)

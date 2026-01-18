@@ -5,7 +5,7 @@ from schemas.chatbot_schema import ChatbotResponse
 
 async def request_llm(query: str, document:str, user_id:str)->ChatbotResponse:
     target_url = "/api/v1/chatbot/request"
-    chatbot_url = settings.server_url + target_url
+    chatbot_url = settings.SERVER_URL + target_url
 
     async with httpx.AsyncClient() as client:
         response = await client.post(

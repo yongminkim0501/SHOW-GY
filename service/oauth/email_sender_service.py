@@ -1,39 +1,24 @@
-import smtplib
+import aiosmtplib
+from email.mime.multipart import MIMEMultipart
 
 from core.config import settings
-from core.exceptions import EmailSendError, EmailConnectionFail
+from core.exceptions import EmailSendError
 
 class MailSender:
-
     def __init__(self):
-        self.connection = None
+        pass
 
-    def __connect_email(self):
+    async def send_email(self, msg: MIMEMultipart, email: str) -> bool:
         try:
-            connect_result = smtplib.SMTP(settings.SMTP_SERVER, settings.SMTP_PORT)
-            connect_result.starttls()
-            connect_result.login(
-                user=settings.MANAGER_EMAIL,
-                password=settings.MANAGER_PASSWORD
+            # aiosmtplib를 이용한 비동기 전송
+            await aiosmtplib.send(
+                msg,
+                hostname=settings.SMTP_SERVER,
+                port=settings.SMTP_PORT,
+                username=settings.MANAGER_EMAIL,
+                password=settings.MANAGER_PASSWORD,
+                start_tls=True
             )
-            return connect_result
-        except (smtplib.SMTPConnectError, smtplib.SMTPAuthenticationError) as e:
-            raise EmailConnectionFail(detail=str(e))
-
-        except Exception as e:
-            raise EmailSendError(detail=f"Connection/Auth unexpected error: {str(e)}")
-
-    def send_email(self, msg, email:str)-> bool:
-        try:
-            self.connection = self.__connect_email()
-
-            self.connection.sendmail(
-                from_addr=settings.MANAGER_EMAIL,
-                to_addrs=email,
-                msg=msg.as_string()
-            )
-            self.connection.quit()
-
             return True
 
         except Exception as e:
