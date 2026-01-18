@@ -1,6 +1,7 @@
 import jwt
 import uuid
 import re
+import hashlib
 from datetime import timedelta, datetime
 from passlib.context import CryptContext
 
@@ -10,11 +11,14 @@ from core.config import settings
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
-def hash_password(password:str)->str:
-    return pwd_context.hash(password)
+def hash_password(password: str) -> str:
+    sha256_hash = hashlib.sha256(password.encode('utf-8')).hexdigest()
+    return pwd_context.hash(sha256_hash)
 
-def verify_password(password: str, hashed_password: str)->bool:
-    return pwd_context.verify(password, hashed_password)
+# 3. verify_password 함수 수정
+def verify_password(password: str, hashed_password: str) -> bool:
+    sha256_hash = hashlib.sha256(password.encode('utf-8')).hexdigest()
+    return pwd_context.verify(sha256_hash, hashed_password)
 
 def generate_code_user_id(user_id : str):
     generated_team_code = hash_password(user_id)
