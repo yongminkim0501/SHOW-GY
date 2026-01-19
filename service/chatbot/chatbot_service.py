@@ -8,10 +8,18 @@ async def request_llm(query: str, document:str, user_id:str)->ChatbotResponse:
     chatbot_url = settings.SERVER_URL + target_url
 
     async with httpx.AsyncClient() as client:
+        payload = {
+            "thread_id": user_id,
+            "action": "first",
+            "query": query,
+            "document": document
+        }
         response = await client.post(
             chatbot_url,
-            json={"query": query, "document": document, "user_id":user_id}
+            json=payload
         )
-        return ChatbotResponse(
-            response = response
-        )
+
+        response.raise_for_status()
+        result_data = response.json()
+
+        return ChatbotResponse(**result_data)
