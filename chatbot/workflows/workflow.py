@@ -16,7 +16,6 @@ graph.add_node("direction_check_node", first_query_direction_check_node)
 
 graph.add_node("dispatcher", dispatcher_node)
 graph.add_node("light_weight_llm", light_weight_llm_node)
-graph.add_node("heavy_weight_llm", heavy_weight_llm_node)
 
 graph.add_node("transform_to_exception",transform_main_to_exception)
 graph.add_node("exception_sub_graph", call_exception_sub_graph_node)
@@ -82,7 +81,6 @@ graph.add_edge("exception_sub_graph", "transform_from_exception")
 
 graph.add_edge("transform_from_exception", END)
 graph.add_edge("transform_from_edit", END)
-graph.add_edge("heavy_weight_llm", END)
 graph.add_edge("exception", END)
 
 app = graph.compile(
