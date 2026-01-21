@@ -1,0 +1,54 @@
+import uuid
+from bs4 import BeautifulSoup
+
+class DocumentRepository:
+    def __init__(self, db):
+        self.db = db
+
+    async def get_soup_object(self, html_input):
+        soup = BeautifulSoup(html_input, "html.parser")
+        element = soup.find('div', class_="ql-editor") or soup.body or soup
+        return element
+
+    async def formal_parse(self, element):
+        blocks = []
+
+        # BeautifulSoup 객체 자체인 경우 body나 div를 찾아 진입
+        if hasattr(element, 'contents'):
+            for child in element.children:
+                # 1. 태그가 아닌 NavigableString(텍스트)은 무시하거나 처리
+                if child.name is None:
+                    continue
+
+                # 2. 리스트(ul, ol)인 경우 -> 자식들을 재귀적으로 쪼갬
+                if child.name in ['ul', 'ol']:
+                    blocks.append({
+                        "id": f"node_{uuid.uuid4().hex[:8]}",
+                        "type": child.name,
+                        "children": self.formal_parse(child) # 리스트 내부 li들을 쪼개러 들어감
+                    })
+
+                # 3. 일반 블록(p, h1, li 등)인 경우
+                else:
+                    # 내부의 텍스트와 인라인 태그만 추출 (자식 ul/ol은 제외)
+                    # li 안에 또 ul이 있는 '중첩 리스트' 대응 로직
+                    inner_content = ""
+                    sub_blocks = []
+
+                    for grandchild in child.contents:
+                        if getattr(grandchild, 'name', None) in ['ul', 'ol']:
+                            sub_blocks = self.formal_parse(grandchild)
+                        else:
+                            inner_content += str(grandchild)
+
+                    block = {
+                        "id": f"node_{uuid.uuid4().hex[:8]}",
+                        "type": child.name,
+                        "content": inner_content.strip()
+                    }
+                    if sub_blocks:
+                        block["children"] = sub_blocks
+
+                    blocks.append(block)
+
+        return blocks if blocks else None
