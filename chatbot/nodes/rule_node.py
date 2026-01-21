@@ -1,17 +1,31 @@
-from openai import OpenAI
-
-from core.config import settings
+from chatbot.langchain_service.tools import *
 from chatbot.states.state import LangGraphState
 
-open_ai_client = OpenAI(api_key=settings.OPEN_AI_API_KEY)
+async def f_word_filter_node(state: LangGraphState):
+    query = state.query
+    filter_check = f_word_filtering(query = query)
 
-async def edit_node_by_negative_main_topic(state: LangGraphState) -> bool:
+    if filter_check :
+        update_data = {
+            "f_word_check" : True
+        }
+    else :
+        update_data = {
+            "f_word_check" : False
+        }
+    return update_data
+
+async def first_query_direction_check_node(state: LangGraphState):
     query = state.query
 
-    response = open_ai_client.moderations.create(input = query)
-    results_data = response.results
-    result = results_data[0]
-    flag = result.flagged
-
-    if flag : return True
-    return False # -> flag가 True 인 경우 옳지 못한 콘텐츠가 들어왔다고 판단
+    reference_embedding = default_embedding()
+    user_query_embedding = get_embedding(query)
+    cos_value = get_max_cos_operation(
+        user_input_embedding=user_query_embedding,
+        reference_embedding=reference_embedding
+    )
+    threshold_check = compare_threshold(score = cos_value)
+    update_data = {
+        "input_check": threshold_check
+    }
+    return update_data

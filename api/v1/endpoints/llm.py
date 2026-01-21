@@ -11,7 +11,7 @@ from schemas.schema import LLMResponse, ChatRequest
 
 router = APIRouter(tags = ["챗봇"])
 
-@router.post("/chatbot/request_temp", response_model = LLMResponse, status_code = status.HTTP_202_ACCEPTED)
+@router.post("/chatbot/request", response_model = LLMResponse, status_code = status.HTTP_202_ACCEPTED)
 async def llm_request(
         request : ChatRequest,
         redis_client:Any = Depends(get_redis_client),

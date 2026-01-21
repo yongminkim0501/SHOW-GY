@@ -22,7 +22,7 @@ async def dispatcher_node(state: LangGraphState):
     prompt = decision_prompt
 
     chain = prompt | fast_model
-    # 2. invoke 대신 ainvoke 사용 및 await 추가
+
     response: RouteDecision = await chain.ainvoke({"input": query})
 
     decision = response.content.strip()
@@ -62,12 +62,3 @@ async def selection_negative_sentence_node(state: LangGraphState, config: Runnab
 
     # ban과 주제문을 기반으로 부정문 선정 코드 추가 필요 -> LLM 응답을 Structure 형태로 반환하게 설정하여 하기
     return {"final_response": "진행 예정"}
-
-async def heavy_weight_llm_node(state: LangGraphState, config: RunnableConfig):
-    print("✏️ 2차 LLM 노드 진입 (수정 로직)")
-    # Pydantic 모델 속성 직접 접근
-    return {"iteration_count": state.iteration_count + 1}
-
-async def exception_node(state: LangGraphState, config: RunnableConfig):
-    print("🚫 예외 처리 노드 진입")
-    return {} # None 대신 빈 딕셔너리 반환

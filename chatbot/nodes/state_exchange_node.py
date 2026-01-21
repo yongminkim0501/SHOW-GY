@@ -1,4 +1,4 @@
-from chatbot.states.state import LangGraphState
+from chatbot.states.state import LangGraphState, ExceptionState
 
 '''
 실제 사용 시 전부 수정해야 함
@@ -65,9 +65,14 @@ async def transform_main_from_edit(state: dict) -> dict:
     return update_data
 
 async def transform_main_to_exception(state: LangGraphState) -> dict:
-    update_data = {}
+    update_data = {
+        "f_word_check": state.f_word_check,
+        "input_check": state.input_check
+    }
     return update_data
 
 async def transform_main_from_exception(state: dict) -> dict:
-    update_data = {}
+    update_data = {
+        "final_response": state.err_msg
+    }
     return update_data

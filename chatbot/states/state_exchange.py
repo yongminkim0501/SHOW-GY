@@ -3,6 +3,7 @@ from langchain_core.runnables import RunnableConfig
 
 from chatbot.states.state import LangGraphState
 from chatbot.workflows.sub_edit_workflow import edit_sub_graph  # 서브 그래프 임포트
+from chatbot.workflows.sub_exception_workflow import exception_sub_graph
 
 '''async def call_edit_sub_graph_node(state: LangGraphState, config:RunnableConfig):
     """메인 State에서 서브 그래프용 입력을 생성하고 호출하는 래퍼 노드"""
@@ -66,4 +67,14 @@ async def call_edit_sub_graph_node(state: LangGraphState, config: RunnableConfig
     # 4. 메인 State 업데이트 (이름표를 정확히 하나만 붙여서 리턴)
     return {
         "final_edit_response": actual_data
+    }
+
+async def call_exception_sub_graph_node(state: LangGraphState, config: RunnableConfig):
+    sub_input = {
+        "f_word_check": state.f_word_check
+    }
+    err_msg = await exception_sub_graph.ainvoke(sub_input, config = config)
+
+    return {
+        "exception_response": f"올바르지 못한 입력이 감지되었습니다. 다시 시도해주세요 : {err_msg}"
     }
