@@ -68,8 +68,6 @@ class BanRepository:
 
     async def update_ban_word(self, approver_id: str, ban_word: list):
         try:
-
-            
             stmt = select(BanWord).where(BanWord.approver_id == approver_id)
             result = await self.db.execute(stmt)
             record = result.scalars().first()

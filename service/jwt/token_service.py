@@ -1,9 +1,9 @@
+import traceback
 from fastapi import HTTPException, status
 
 from core.security import verify_access_token, create_jwt_token
-from schemas import RefreshAccessTokenResponseData, RefreshAccessTokenResponse, ResponseStatus, \
-    UserLogoutResponse
-from core.exceptions import UserLogoutFail, AlreadyLogoutToken
+from schemas import *
+from core.exceptions import *
 from service.jwt.token_redis_repository import JwtRepository
 from service.user.user_repository import UserCRUD
 
@@ -57,15 +57,26 @@ class JwtAuthService:
                 access_token=new_access_token
             )
         )
-
     async def logout(self, token: str):
         try:
-            payload = self.jwt_redis.decode_jwt(token=token)
-            self.jwt_redis.check_current_user(payload=payload, cur_user_id=payload["sub"])
-            
-            # [await] Redis 저장
-            await self.jwt_redis.set_redis_refresh_token(token=token, user_id=payload["sub"])
+            payload = await self.jwt_redis.decode_jwt(token=token)
+
+            # 방어적 코드: payload가 None이거나 sub가 없는지 확인
+            if not payload or "sub" not in payload:
+                raise self.credentials_exception
+
+            user_id = payload.get("sub")
+            await self.jwt_redis.check_current_user(payload=payload, cur_user_id=user_id)
+
+            # Redis 저장 시 에러가 나는지 확인
+            await self.jwt_redis.set_redis_refresh_token(token=token, user_id=user_id)
 
             return UserLogoutResponse(status=ResponseStatus.SUCCESS)
+
+        except HTTPException:
+            raise  # 401, 403은 그대로 보냄
         except Exception as e:
-            raise UserLogoutFail(detail=str(e))
+            # 서버 터미널에 진짜 에러 원인을 출력합니다.
+            print(f"LOGOUT ERROR: {e}")
+            traceback.print_exc()
+            raise UserLogoutFail(detail=str(e) if str(e) else "Internal Server Error")

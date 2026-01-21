@@ -22,34 +22,34 @@ from service.team.team_repository import TeamCRUD
 from database.local_develop_session import get_db
 
 # AsyncSession 타입 적용
-def get_user_crud(db: AsyncSession = Depends(get_db)) -> UserCRUD:
+async def get_user_crud(db: AsyncSession = Depends(get_db)) -> UserCRUD:
     return UserCRUD(db)
 
-def get_redis() -> redis_client:
+async def get_redis() -> redis_client:
     return redis_client
 
-def get_redis_client(redis_client: Redis = Depends(get_redis)) -> RedisClient:
+async def get_redis_client(redis_client: Redis = Depends(get_redis)) -> RedisClient:
     return RedisClient(redis_client=redis_client)
 
-def get_jwt_repository(redis_client: Redis = Depends(get_redis_client)) -> JwtRepository:
+async def get_jwt_repository(redis_client: Redis = Depends(get_redis_client)) -> JwtRepository:
     return JwtRepository(redis_client=redis_client)
 
-def get_JwtAuthService(
+async def get_JwtAuthService(
         user_crud: UserCRUD = Depends(get_user_crud),
         jwt_redis: JwtRepository = Depends(get_jwt_repository)
 ) -> JwtAuthService:
     return JwtAuthService(user_crud=user_crud, jwt_redis=jwt_redis)
 
-def get_user_service(
+async def get_user_service(
         user_crud: UserCRUD = Depends(get_user_crud),
         token_repository: JwtRepository = Depends(get_jwt_repository)
 ) -> UserService:
     return UserService(crud=user_crud, token_repository=token_repository)
 
-def get_mail_crud(redis: RedisClient = Depends(get_redis_client)) -> MailCRUD:
+async def get_mail_crud(redis: RedisClient = Depends(get_redis_client)) -> MailCRUD:
     return MailCRUD(redis)
 
-def get_mail_sender() -> MailSender:
+async def get_mail_sender() -> MailSender:
     return MailSender()
 
 def get_not_login_mail_service(

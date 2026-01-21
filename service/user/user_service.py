@@ -30,17 +30,24 @@ class UserService:
         refresh_token = create_jwt_token(user_id=user_id, type="refresh")
 
         return UserLoginResponse(
+            # Swagger/OAuth2를 위한 최상위 필드
+            access_token=access_token,
+            refresh_token=refresh_token,
+            token_type="bearer",
+            user_id=current_user.user_id,
+
+            # 프론트엔드 기존 로직을 위한 data 필드
             status=ResponseStatus.SUCCESS,
             data=UserLoginResponseData(
+                access_token=access_token,
+                refresh_token=refresh_token,
+                token_type="bearer",
                 user_id=current_user.user_id,
                 nickname=current_user.nickname,
                 last_name=current_user.last_name,
                 first_name=current_user.first_name,
                 email=current_user.email,
                 register_date=current_user.register_date,
-                access_token=access_token,
-                refresh_token=refresh_token,
-                token_type="bearer"
             )
         )
 
