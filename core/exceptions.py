@@ -13,7 +13,7 @@ class UserNotFound(BaseCustomException):
 
 class UserLogoutFail(BaseCustomException):
     def __init__(self, detail: str):
-        super().__init__(status_code=404, message = f"로그아웃에 실패 하였습니다. : {detail}")
+        super().__init__(status_code=500, message = f"로그아웃에 실패 하였습니다. : {detail}")
 
 class UserNotFoundByEmail(BaseCustomException):
     def __init__(self, email:str):
