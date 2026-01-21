@@ -14,9 +14,15 @@ class JwtRepository:
     async def check_blacklist(self, token:str)->bool:
         return await self.redis_client.check_redis_data(token = token)
 
-    def check_current_user(self, payload:dict, cur_user_id: str):
+    async def check_current_user(self, payload:dict, cur_user_id: str):
+        if not payload or "sub" not in payload:
+            raise HTTPException(status_code=401, detail="유효하지 않은 토큰 페이로드입니다.")
+
         if payload["sub"] != cur_user_id:
             raise HTTPException(403, "토큰이 현재 사용자와 맞지 않습니다.")
 
-    def decode_jwt(self, token: str):
-        return jwt_decode(token = token)
+    async def decode_jwt(self, token: str):
+        try:
+            return jwt_decode(token=token)
+        except Exception:
+            return None

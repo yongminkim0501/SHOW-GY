@@ -1,9 +1,8 @@
 from fastapi import HTTPException, status
 
 from core.security import verify_access_token, create_jwt_token
-from schemas import RefreshAccessTokenResponseData, RefreshAccessTokenResponse, ResponseStatus, \
-    UserLogoutResponse
-from core.exceptions import UserLogoutFail, AlreadyLogoutToken
+from schemas import *
+from core.exceptions import *
 from service.jwt.token_redis_repository import JwtRepository
 from service.user.user_repository import UserCRUD
 
@@ -60,12 +59,17 @@ class JwtAuthService:
 
     async def logout(self, token: str):
         try:
-            payload = self.jwt_redis.decode_jwt(token=token)
-            self.jwt_redis.check_current_user(payload=payload, cur_user_id=payload["sub"])
-            
-            # [await] Redis 저장
+            payload = await self.jwt_redis.decode_jwt(token=token)
+            if not payload or "sub" not in payload:
+                raise self.credentials_exception
+
+            await self.jwt_redis.check_current_user(payload=payload, cur_user_id=payload["sub"])
+
             await self.jwt_redis.set_redis_refresh_token(token=token, user_id=payload["sub"])
 
             return UserLogoutResponse(status=ResponseStatus.SUCCESS)
+
+        except (HTTPException, BaseCustomException):
+            raise
         except Exception as e:
             raise UserLogoutFail(detail=str(e))
