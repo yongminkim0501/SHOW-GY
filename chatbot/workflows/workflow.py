@@ -3,7 +3,7 @@ from langgraph.graph import StateGraph, START, END
 #from chatbot.workflows.redis_saver_config import checkpointer
 from chatbot.workflows.local_memory_saver_config import checkpointer
 from chatbot.nodes import *
-from chatbot.routes.route import decide_route, topic_selection_route, negative_selection_route
+from chatbot.routes.route import *
 from chatbot.states.state import LangGraphState
 from chatbot.states.state_exchange import call_edit_sub_graph_node, call_exception_sub_graph_node
 from chatbot.workflows.sub_main_topic_selection_workflow import sub_selection_topic_graph
@@ -15,6 +15,7 @@ graph.add_node("filtering", f_word_filter_node)
 graph.add_node("direction_check_node", first_query_direction_check_node)
 
 graph.add_node("dispatcher", dispatcher_node)
+
 graph.add_node("light_weight_llm", light_weight_llm_node)
 
 graph.add_node("transform_to_exception",transform_main_to_exception)
@@ -38,8 +39,8 @@ graph.add_edge("filtering", "direction_check_node")
 graph.add_edge("direction_check_node","dispatcher")
 
 graph.add_conditional_edges(
-    "dispatcher",
-    decide_route,
+    "direction_check_node",
+    first_decide_route,
     {
         "light_weight_llm": "light_weight_llm",
         "exception": "exception"
@@ -47,6 +48,7 @@ graph.add_conditional_edges(
 )
 
 graph.add_edge("light_weight_llm", "selection_main_topic")
+
 graph.add_conditional_edges(
     "selection_main_topic",
     topic_selection_route, # interrupt에서 결정된 사항을 확인하고

@@ -28,3 +28,8 @@ def negative_selection_route(state: NegativeState)->str:
     if state.negative_selection_bool:
         return "edit_document_node"
     return "exception"
+
+def first_decide_route(state: LangGraphState) -> str:
+    if state.input_check == True and state.f_word_check == True :
+        return "light_weight_llm"
+    return "exception"

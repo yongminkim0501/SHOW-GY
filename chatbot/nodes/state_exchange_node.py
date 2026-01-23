@@ -17,6 +17,7 @@ async def transform_from_sub(state: dict) -> dict:
         final_data = getattr(state, "final_response", None)
 
     return {
+        "response_type": "selection_main_topic",
         "final_response": final_data,
     }
 

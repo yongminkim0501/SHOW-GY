@@ -41,6 +41,7 @@ class MainTopicState(BaseModel):
 
     redis_original_id: str = Field(default = "")
 
+    final_response : list = Field(default_factory = list)
     class Config:
         arbitrary_types_allowed = True
 

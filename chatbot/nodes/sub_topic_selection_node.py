@@ -4,7 +4,7 @@ from typing import List
 from langchain_core.runnables import RunnableConfig
 
 from chatbot.states.state import MainTopicState
-from chatbot.langchain_service.repos import get_redis_data, get_document_as_sentence_list
+from chatbot.langchain_service.repos import get_document_as_sentence_list
 from chatbot.langchain_service.tools import (
     get_naver_list, get_google_list, generate_main_topic_sentence,
     extract_final_response_sentence_candidate, generate_search_query,
@@ -66,7 +66,9 @@ async def parallel_search_node(state: MainTopicState):
 async def input_document_node(state: MainTopicState):
     '''
     :param state:
-    : 상세 설명 - input document 혹은 DB 검색이 필요하다고 표현되었을 경우 -> 이 부분에 대한 제어가 개발이 들어가야 함
+    : 상세 설명
+    - input document 혹은 DB 검색이 필요하다고 표현되었을 경우
+     -> 이 부분에 대한 제어가 개발이 들어 가야 함 (+아직 미개발)
     :return:
     '''
     print("입력 문서 RAG를 통하여 LLM 입력 데이터로 처리")
@@ -80,7 +82,7 @@ async def topic_generation_node(state: MainTopicState, config: RunnableConfig):
     main_topic = state.main_topic
 
     # Redis 및 LLM 주제문 생성부 비동기 처리
-    document_data = await get_redis_data(key=state.redis_document_id, redis_client=redis_client)
+    document_data = await get_document_as_sentence_list(redis_key = state.redis_original_id, redis_client = redis_client)
     generate_response = await generate_main_topic_sentence(main_topic=main_topic, document_data=document_data)
 
     # 데이터 추출 가공부 비동기 처리
