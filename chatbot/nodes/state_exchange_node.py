@@ -53,7 +53,6 @@ async def transform_negative_to_edit(state: LangGraphState) -> dict:
         "redis_original_key": original_key,  # 필드명 일치 필수
         "negative_sentence_list": negative_sentences  # 필드명 일치 필수
     }
-
     return mapping_result
 
 async def transform_main_from_edit(state: dict) -> dict:
