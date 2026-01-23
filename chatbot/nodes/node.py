@@ -36,19 +36,11 @@ async def light_weight_llm_node(state: LangGraphState, config: RunnableConfig):
     redis_client = config["configurable"].get("redis_client")
 
     # 3. 내부 툴 호출 시 await 추가
-    redis_approach_key = await first_start_call(document=state.data, redis_client = redis_client)
-    update_data = {
-        "data": "", # Redis/State 호환성을 위해 None 대신 빈 문자열
-        "iteration_count": state.iteration_count + 1,  # 기존 필드 값 변경
+    redis_approach_key = await first_start_call(document=state.html_list, redis_client = redis_client)
+    update_data = { # Redis/State 호환성을 위해 None 대신  # 기존 필드 값 변경
         "redis_original_key": redis_approach_key,  # 새 필드 값 추가
     }
     return update_data
-
-async def topic_extract_node(state: LangGraphState, config: RunnableConfig):
-    '''
-    주제문 검색을 위한 예시 연결 코드
-    '''
-    return {"response": str}
 
 async def selection_negative_sentence_node(state: LangGraphState, config: RunnableConfig):
     db = config["configurable"].get("db")

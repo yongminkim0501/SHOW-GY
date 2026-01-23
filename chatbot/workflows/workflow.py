@@ -26,7 +26,7 @@ graph.add_node("selection_main_topic", transform_to_sub | sub_selection_topic_gr
 # -> sub graph 연결 방법 (transform node를 만들어서 request, response 변환 과정을 합쳐서 하나의 노드로 만들어야 함.)
 graph.add_node("selection_negative_node", transform_main_to_negative | negative_sub_graph | transform_main_from_negative)
 #graph.add_node("edit_document_node", transform_negative_to_edit | edit_sub_graph | transform_main_from_edit)
-# -> 이 파트 오류로 인하여 확인 및 안정서을 위하여 분리
+# -> 이 파트 오류로 인하여 확인 및 안정성을 위하여 분리
 
 graph.add_node("transform_to_edit", transform_negative_to_edit)
 graph.add_node("edit_sub_graph", call_edit_sub_graph_node)
@@ -80,6 +80,7 @@ graph.add_edge("transform_to_exception","exception_sub_graph")
 graph.add_edge("exception_sub_graph", "transform_from_exception")
 
 graph.add_edge("transform_from_exception", END)
+
 graph.add_edge("transform_from_edit", END)
 graph.add_edge("exception", END)
 

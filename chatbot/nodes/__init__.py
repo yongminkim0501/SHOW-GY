@@ -9,7 +9,6 @@ from .rule_node import *
 __all__ = [
     "dispatcher_node",
     "light_weight_llm_node",
-    "topic_extract_node",
     "selection_negative_sentence_node",
     "edit_node_by_negative_main_topic",
     "exception_first_node",

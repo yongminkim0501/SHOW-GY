@@ -1,4 +1,6 @@
+import torch
 from sentence_transformers import SentenceTransformer, util
+
 
 embedding_query = [
     # 1. 직접적인 분석 요청 (기본)
