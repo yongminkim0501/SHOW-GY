@@ -47,11 +47,10 @@ class MainTopicState(BaseModel):
 
 
 class NegativeState(BaseModel):
-    redis_original_key: str = Field(default="")
-    main_topic_sentence: str = Field(default="")
-    negative_sentence_id: List[str] = Field(default_factory=list)
-    final_response: Any = Field(default_factory=dict)
-    negative_selection_bool: bool = Field(default=True)
+    redis_original_id: str = Field(default = "")
+    main_topic: str = Field(default = "")
+    negative_sentence_list : list[dict] = Field(default_factory=list)
+    # -> negative_sentence -> sentence_id : str | reason : str
 
     class Config:
         arbitrary_types_allowed = True

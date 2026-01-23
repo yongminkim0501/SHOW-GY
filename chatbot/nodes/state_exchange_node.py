@@ -1,4 +1,5 @@
-from chatbot.states.state import LangGraphState, ExceptionState
+from chatbot.states.state import LangGraphState, ExceptionState, NegativeState
+
 
 async def transform_to_sub(state: LangGraphState) -> dict:
     # 메인 State에서 서브 그래프에 필요한 데이터만 추출해서 dict로 반환
@@ -21,24 +22,24 @@ async def transform_from_sub(state: dict) -> dict:
         "final_response": final_data,
     }
 
-'''
----------------------------------------------------------
-'''
-
-
 async def transform_main_to_negative(state: LangGraphState) -> dict:
     redis_original_key = state.redis_original_key
     return {
+        "main_topic": state.main_topic,
         "redis_original_key": redis_original_key
     }
 
-async def transform_main_from_negative(state: dict) -> dict:
+async def transform_main_from_negative(state: NegativeState) -> dict:
     # state가 dict인 경우를 대비해 .get() 사용 (dict는 .get 사용 가능)
     final_data = state.get("final_response") if isinstance(state, dict) else getattr(state, "final_response", None)
     return {
+        "response_type": "selelction_negative_sentence",
         "final_response": final_data
     }
 
+'''
+---------------------------------------------------------
+'''
 
 async def transform_negative_to_edit(state: LangGraphState) -> dict:
     # 1. 원본 데이터 확보 (메인 State)

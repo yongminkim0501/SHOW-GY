@@ -51,7 +51,7 @@ graph.add_edge("light_weight_llm", "selection_main_topic")
 
 graph.add_conditional_edges(
     "selection_main_topic",
-    topic_selection_route, # interrupt에서 결정된 사항을 확인하고
+    selection_route, # interrupt에서 결정된 사항을 확인하고
     {
         "selection_negative_node": "selection_negative_node", # 부정문 선정 로직으로 가거나
         "exception": "exception" # 일단 예외 노드로 이동
@@ -69,7 +69,7 @@ graph.add_conditional_edges(
 )''' # -> 노드 분리로 인하여 변경
 graph.add_conditional_edges(
     "selection_negative_node",
-    negative_selection_route,
+    selection_route,
     {
         "edit_document_node":"transform_to_edit",
         "exception":"exception"

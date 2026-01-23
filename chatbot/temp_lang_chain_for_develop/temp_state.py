@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 class LangGraphState(BaseModel):
     html_list : list[dict] = Field(default=[{""}])
     query : str = Field(default="")
-
+    main_topic : str = Field(default = "")
     input_docs_check : bool = Field(default=False)
     input_docs : str = Field(default="")
 
@@ -38,7 +38,7 @@ class MainTopicState(BaseModel):
 
 class NegativeState(BaseModel):
     redis_original_id: str = Field(default = "")
-    main_topic_redis_id: str = Field(default = "")
+    main_topic: str = Field(default = "")
     negative_sentence_list : list[dict] = Field(default_factory=list)
     # -> negative_sentence -> sentence_id : str | reason : str
 

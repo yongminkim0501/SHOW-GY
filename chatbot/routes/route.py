@@ -19,13 +19,16 @@ def conditional_input_document_route(state: MainTopicState) -> str:
         return "input_document"
     return "skip_to_next"
 
+def selection_route(state: LangGraphState)->str:
+    return state.action
+
 def topic_selection_route(state: LangGraphState)->str:
-    if state.selection_bool: # 만약 하나를 골랐다면, 그 주제문 선정 완료
+    if state.action == "selection_negative_node": # 만약 하나를 골랐다면, 그 주제문 선정 완료
         return "selection_negative_node"
     return "exception" # 만약 하나를 고르지 않고 새로운 요청을 했을 경우 다시
 
 def negative_selection_route(state: NegativeState)->str:
-    if state.negative_selection_bool:
+    if state.action == "":
         return "edit_document_node"
     return "exception"
 
