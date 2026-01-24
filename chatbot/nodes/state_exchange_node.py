@@ -33,7 +33,7 @@ async def transform_main_from_negative(state: NegativeState) -> dict:
     # state가 dict인 경우를 대비해 .get() 사용 (dict는 .get 사용 가능)
     final_data = state.get("final_response") if isinstance(state, dict) else getattr(state, "final_response", None)
     return {
-        "response_type": "selelction_negative_sentence",
+        "response_type": "selection_negative_sentence",
         "final_response": final_data
     }
 
@@ -59,6 +59,7 @@ async def transform_main_from_edit(state: dict) -> dict:
     # 서브 그래프 결과(state)에서 편집된 응답 추출
     final_edit = state.get("final_edit_response") if isinstance(state, dict) else getattr(state, "final_edit_response", None)
     update_data = {
+        "response_type": "final_edit",
         "final_response": final_edit
     }
     return update_data

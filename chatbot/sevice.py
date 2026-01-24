@@ -1,12 +1,11 @@
 from core.exceptions import ActionError
-from schemas.schema import ChatRequest
+from schemas.schema import ChatRequest, LLMResponse
 from chatbot.workflows.workflow import app as langgraph_app
 
 async def first_action(request, config):
     initial_state = {
         "data": request.document,
         "query": request.query,
-        "iteration_count": 0,
         "error_occurred": False  # 플래그 초기화
     }
     final_state = await langgraph_app.ainvoke(initial_state, config=config)
@@ -18,7 +17,6 @@ async def selection_main_topic(request, config):
         {
             "selected_topic_id": request.topic_id.strip('"') if request.topic_id else "",
             "selection_bool": True,
-            "iteration_count": 1
         },
         as_node="selection_main_topic"
     )
@@ -92,4 +90,7 @@ async def chatbot_request(db, redis_client, request: ChatRequest):
     else :
         raise ActionError()
 
-    return response
+    return LLMResponse(
+        status = "success",
+        data = response
+    )
