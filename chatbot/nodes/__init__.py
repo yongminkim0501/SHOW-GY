@@ -11,7 +11,7 @@ __all__ = [
     "light_weight_llm_node",
     "selection_negative_sentence_node",
     "edit_node_by_negative_main_topic",
-    "exception_first_node",
+    "exception_dispatcher_node",
     "check_main_topic_node",
     "generate_query_node",
     "parallel_search_node",

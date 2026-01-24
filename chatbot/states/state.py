@@ -65,6 +65,7 @@ class EditState(BaseModel):
         arbitrary_types_allowed = True
 
 class ExceptionState(BaseModel):
+    previous_action: str = Field(default="")
     exception_query: str = Field(default="")
     input_check : bool = Field(default = True)
     f_word_check : bool = Field(default = False)

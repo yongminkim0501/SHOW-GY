@@ -1,13 +1,11 @@
 from langchain_core.runnables import RunnableConfig
 from chatbot.states.state import ExceptionState
 
-async def exception_first_node(state: ExceptionState, config: RunnableConfig):
-    user_exception_query = state.exception_query
-    if state.f_word_check :
+async def exception_first_response_node(state: ExceptionState):
+    if state.f_word_check:
         update_data = {
             "err_msg": "올바르지 못한 입력이 식별되었습니다."
         }
-        return update_data
     else:
         if state.input_check:
             update_data = {
@@ -15,6 +13,18 @@ async def exception_first_node(state: ExceptionState, config: RunnableConfig):
             }
         else:
             update_data = {
-                "err_msg": user_exception_query
+                "err_msg": state.exception_query
             }
     return update_data
+
+async def exception_dispatcher_node(state: ExceptionState, config: RunnableConfig)->str:
+    if state.f_word_check :
+        return "first_exception_check"
+    if state.input_check:
+        return "first_exception_check"
+
+    return "next_check"
+
+async def analytics_node(state: ExceptionState, config: RunnableConfig):
+    query = state.exception_query
+
