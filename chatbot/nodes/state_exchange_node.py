@@ -1,17 +1,11 @@
-from chatbot.states.state import LangGraphState, ExceptionState
+from chatbot.states.state import LangGraphState, ExceptionState, NegativeState
 
-'''
-실제 사용 시 전부 수정해야 함
-'''
 
-# 1. 모든 변환 함수를 async def로 변경
 async def transform_to_sub(state: LangGraphState) -> dict:
     # 메인 State에서 서브 그래프에 필요한 데이터만 추출해서 dict로 반환
     return {
-        "search_query": state.query,
-        "iter": 0,
-        "redis_document_id": state.redis_original_key
-        # MainTopicState 필드에 맞춰서 구성
+        "query" : state.query,
+        "redis_original_id" : state.redis_original_key
     }
 
 # 2. 서브 State -> 메인 State 변환 함수
@@ -24,22 +18,28 @@ async def transform_from_sub(state: dict) -> dict:
         final_data = getattr(state, "final_response", None)
 
     return {
-        "extract_topic": final_data,
+        "response_type": "selection_main_topic",
+        "final_response": final_data,
     }
 
 async def transform_main_to_negative(state: LangGraphState) -> dict:
     redis_original_key = state.redis_original_key
     return {
+        "main_topic": state.main_topic,
         "redis_original_key": redis_original_key
     }
 
-async def transform_main_from_negative(state: dict) -> dict:
+async def transform_main_from_negative(state: NegativeState) -> dict:
     # state가 dict인 경우를 대비해 .get() 사용 (dict는 .get 사용 가능)
     final_data = state.get("final_response") if isinstance(state, dict) else getattr(state, "final_response", None)
     return {
+        "response_type": "selelction_negative_sentence",
         "final_response": final_data
     }
 
+'''
+---------------------------------------------------------
+'''
 
 async def transform_negative_to_edit(state: LangGraphState) -> dict:
     # 1. 원본 데이터 확보 (메인 State)
@@ -53,7 +53,6 @@ async def transform_negative_to_edit(state: LangGraphState) -> dict:
         "redis_original_key": original_key,  # 필드명 일치 필수
         "negative_sentence_list": negative_sentences  # 필드명 일치 필수
     }
-
     return mapping_result
 
 async def transform_main_from_edit(state: dict) -> dict:

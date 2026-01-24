@@ -24,7 +24,7 @@ async def get_google_list(query: str) -> List[str]:
 
 
 # 2. LLM 호출 함수 비동기화 (ainvoke 사용)
-async def generate_search_query(document: str, query: str) -> str:
+async def generate_search_query(document: list[str], query: str) -> str:
     prompt = generate_query_prompt
     chain = prompt | fast_model
     # invoke -> ainvoke + await로 변경

@@ -1,5 +1,6 @@
 import json
 
+from schemas.schema import *
 from infra.redis.redis_error_check import handle_redis_connection_error
 
 
@@ -106,3 +107,143 @@ async def delete_chat_session(thread_id: str, checkpoint_client):
         print(f"성공 : {keys_to_delete}")
     else:
         print(f"실패 : {thread_id}")
+
+
+def prepare_for_redis(nested_list: list[dict]):
+    flat_nodes = {}
+
+    def walk(nodes, parent_id=None):
+        node_ids = []
+        for node in nodes:
+            curr_id = node["id"]
+            node_ids.append(curr_id)
+
+            children = node.get("children", [])
+            child_ids = walk(children, curr_id) if children else []
+
+            # 객체 형태로 저장 (나중에 json.dumps로 변환)
+            flat_nodes[curr_id] = FlatNode(
+                id=curr_id,
+                type=node["type"],
+                content=node.get("content"),
+                parent_id=parent_id,
+                child_ids=child_ids
+            ).model_dump()  # Pydantic 모델을 dict로 변환
+
+        return node_ids
+
+    root_order = walk(nested_list)
+    return flat_nodes, root_order
+
+async def save_html_tree_to_redis(doc_id: str, nested_list: list[dict], redis_client, expire: int = 3600):
+    # 데이터 변환
+    flat_nodes, root_order = prepare_for_redis(nested_list)
+
+    # Redis Hash에 넣기 위해 모든 value를 JSON 문자열로 변환
+    mapping = {node_id: json.dumps(data) for node_id, data in flat_nodes.items()}
+
+    # 메타데이터(순서) 추가
+    mapping["__metadata__"] = json.dumps({
+        "root_order": root_order,
+        "doc_id": doc_id
+    })
+
+    # Redis Hash 저장 (HSET)
+    key = f"doc:{doc_id}"
+    await redis_client.hset(key, mapping=mapping)
+    await redis_client.expire(key, expire)
+    return key
+
+
+async def load_html_tree_from_redis(doc_id: str, redis_client):
+    key = f"doc:{doc_id}"
+    raw_data = await redis_client.hgetall(key)
+
+    if not raw_data:
+        return None
+
+    nodes = {}
+    root_order = []
+
+    # Redis 바이트 데이터를 파싱
+    for field, value in raw_data.items():
+        f_name = field.decode('utf-8') if isinstance(field, bytes) else field
+        val_data = json.loads(value)
+
+        if f_name == "__metadata__":
+            root_order = val_data["root_order"]
+        else:
+            nodes[f_name] = val_data
+
+    # 재귀적으로 트리 복원
+    def assemble(node_ids):
+        tree = []
+        for n_id in node_ids:
+            if n_id in nodes:
+                node = nodes[n_id].copy()
+                c_ids = node.pop("child_ids", [])
+                if c_ids:
+                    node["children"] = assemble(c_ids)
+                tree.append(node)
+        return tree
+
+    return assemble(root_order)
+
+
+import re
+import json
+from typing import List
+
+
+def clean_html(raw_html: str) -> str:
+    """HTML 태그를 제거하고 순수 텍스트만 남깁니다."""
+    if not raw_html:
+        return ""
+    # <br/> 등은 공백으로 바꾸고 나머지는 제거
+    clean_text = re.sub(r'<br\s*/?>', ' ', raw_html)
+    clean_text = re.sub(r'<[^>]+>', '', clean_text)
+    return clean_text.strip()
+
+
+async def get_document_as_sentence_list(redis_key: str, redis_client) -> List[str]:
+    """
+    전달받은 redis_original_key를 사용해
+    Redis의 평면 구조를 훑어서 순서대로 정제된 문장 리스트를 반환합니다.
+    """
+    # 이전 예시의 f"doc:{doc_id}" 대신, 넘겨받은 키를 그대로 사용합니다.
+    raw_data = await redis_client.hgetall(redis_key)
+
+    if not raw_data:
+        print(f"⚠️ Redis에서 데이터를 찾을 수 없습니다: {redis_key}")
+        return []
+
+    # 1. 데이터 디코딩 및 분리 (이전과 동일)
+    nodes = {}
+    root_order = []
+    for field, value in raw_data.items():
+        # aioredis 등에서 바이트로 올 경우를 대비한 디코딩
+        f_name = field.decode('utf-8') if isinstance(field, bytes) else field
+        val = json.loads(value)
+
+        if f_name == "__metadata__":
+            root_order = val.get("root_order", [])
+        else:
+            nodes[f_name] = val
+
+    # 2. 트리 순서대로 텍스트 수집 (이전과 동일)
+    all_sentences = []
+
+    def extract_text_recursive(node_ids):
+        for n_id in node_ids:
+            if n_id in nodes:
+                node = nodes[n_id]
+                text = clean_html(node.get("content", ""))
+                if text:
+                    all_sentences.append(text)
+
+                child_ids = node.get("child_ids", [])
+                if child_ids:
+                    extract_text_recursive(child_ids)
+
+    extract_text_recursive(root_order)
+    return all_sentences

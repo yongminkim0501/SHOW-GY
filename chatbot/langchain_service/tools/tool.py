@@ -4,7 +4,8 @@ from typing import List
 from core.config import settings
 from core.security import create_unique_key
 from schemas.schema import CheckBanListResponse, BanListResponse, Ban_type
-from chatbot.langchain_service.repos import save_redis_data, save_document_sentences, hset_struct_redis_data
+from chatbot.langchain_service.repos import save_redis_data, save_document_sentences, hset_struct_redis_data, \
+    save_html_tree_to_redis
 
 
 # 1. 데이터를 저장하는 모든 툴 함수를 async def로 변경
@@ -33,10 +34,8 @@ async def save_data_in_redis(document: str, redis_client) -> str:
     return redis_unique_key
 
 
-async def first_start_call(document: str, redis_client) -> str:
-    # 내부 비동기 함수 호출 시 await 적용
-    return await save_data_in_redis(document=document, redis_client=redis_client)
-
+async def first_start_call(doc_id: str, document: list, redis_client) -> str:
+    return await save_html_tree_to_redis(doc_id = doc_id, nested_list = document,redis_client = redis_client)
 
 async def get_ban_list(user_name: str) -> BanListResponse:
     # 실제 밴 리스트를 갖고 오게 되며, Ban_word인지 Ban_context인지에 대한 저장 분리 필요

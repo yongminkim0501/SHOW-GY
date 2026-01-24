@@ -1,6 +1,5 @@
 from typing import List, Optional, Dict, Any
 from enum import Enum
-
 from pydantic import BaseModel, Field
 
 class LLMResponse(BaseModel):
@@ -40,3 +39,14 @@ class ChatRequest(BaseModel):
     query: Optional[str] = None
     document: Optional[str] = None
     topic_id: Optional[str] = None
+
+class FlatNode(BaseModel):
+    id: str
+    type: str
+    content: Optional[str] = None
+    parent_id: Optional[str] = None
+    child_ids: List[str] = Field(default_factory=list)
+
+class DocumentMetadata(BaseModel):
+    root_order: List[str]
+    doc_id: str
