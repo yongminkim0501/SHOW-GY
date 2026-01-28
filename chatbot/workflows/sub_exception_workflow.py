@@ -19,7 +19,4 @@ exception_sub_graph_instance.add_conditional_edges(
 
 exception_sub_graph_instance.add_edge("exception_filter_response_node", END)
 
-
-
-
 exception_sub_graph = exception_sub_graph_instance.compile()

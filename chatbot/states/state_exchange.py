@@ -71,10 +71,33 @@ async def call_edit_sub_graph_node(state: LangGraphState, config: RunnableConfig
 
 async def call_exception_sub_graph_node(state: LangGraphState, config: RunnableConfig):
     sub_input = {
-        "f_word_check": state.f_word_check
+        "f_word_check": state.f_word_check,
+        "input_check": state.input_check,
+        "exception_query": state.query
     }
-    err_msg = await exception_sub_graph.ainvoke(sub_input, config = config)
+    sub_result = await exception_sub_graph.ainvoke(sub_input, config = config)
+    
+    # 서브 그래프 결과에서 err_msg 추출
+    if isinstance(sub_result, dict):
+        err_msg = sub_result.get("err_msg", "예외가 발생했습니다.")
+    else:
+        err_msg = getattr(sub_result, "err_msg", "예외가 발생했습니다.")
 
-    return {
-        "exception_response": f"올바르지 못한 입력이 감지되었습니다. 다시 시도해주세요 : {err_msg}"
+    # 주제문 데이터 보존: final_response가 리스트(주제문)인 경우 보존
+    preserved_final_response = None
+    if isinstance(state.final_response, list) and len(state.final_response) > 0:
+        # 주제문 데이터 구조 확인
+        if isinstance(state.final_response[0], dict):
+            if "main_topic_sentence" in state.final_response[0] or "topic" in state.final_response[0]:
+                preserved_final_response = state.final_response
+
+    result = {
+        "err_msg": err_msg
     }
+    
+    # 주제문이 있으면 보존
+    if preserved_final_response:
+        result["preserved_final_response"] = preserved_final_response
+        result["has_topics"] = True
+    
+    return result

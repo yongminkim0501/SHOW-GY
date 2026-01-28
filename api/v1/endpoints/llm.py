@@ -3,7 +3,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 from fastapi import APIRouter, Depends, status
 
-from api.v1.depends import get_db, get_redis_client
+from api.v1.depends import get_db_session, get_redis_client
 
 from chatbot.sevice import chatbot_request
 
@@ -15,6 +15,6 @@ router = APIRouter(tags = ["챗봇"])
 async def llm_request(
         request : ChatRequest,
         redis_client:Any = Depends(get_redis_client),
-        db: Session = Depends(get_db)
+        db: Session = Depends(get_db_session)
 ):
     return await chatbot_request(request = request, redis_client = redis_client, db = db)

@@ -1,7 +1,6 @@
 from typing import Literal, List, Any, Dict
 from pydantic import BaseModel, Field
 
-
 class RouteDecision(BaseModel):
     """사용자 쿼리에 기반한 라우팅 결정."""
     classification: Literal["FIRST","EXCEPTION"] = Field(
@@ -10,8 +9,9 @@ class RouteDecision(BaseModel):
     )
 
 class LangGraphState(BaseModel):
-    html_list : list[dict] = Field(default=[{""}])
+    html_list : list[dict] = Field(default_factory=list)
     query : str = Field(default="")
+    last_hash : str = Field(default="")
 
     input_docs_check : bool = Field(default=False)
     input_docs : str = Field(default="")
@@ -20,15 +20,17 @@ class LangGraphState(BaseModel):
     f_word_check : bool = Field(default=False)
 
     action : str = Field(default="")
+    classification : str = Field(default="")
+    approve_user : str = Field(default="")
+    main_topic : str = Field(default="")
 
     redis_original_key : str = Field(default="")
 
     response_type : str = Field(default="")
-    final_response : any
+    final_response : Any = Field(default=None)
 
     class Config:
         arbitrary_types_allowed = True
-
 
 class MainTopicState(BaseModel):
     main_topic : list[str] = Field(default_factory=list)
@@ -36,6 +38,7 @@ class MainTopicState(BaseModel):
 
     input_docs_check : bool = Field(default=False)
     input_docs : list[dict] = Field(default_factory=list)
+    has_input_docs : bool = Field(default=False)
 
     search_query:str = Field(default = "")
 
@@ -45,7 +48,6 @@ class MainTopicState(BaseModel):
     class Config:
         arbitrary_types_allowed = True
 
-
 class NegativeState(BaseModel):
     redis_original_id: str = Field(default = "")
     main_topic: str = Field(default = "")
@@ -54,7 +56,6 @@ class NegativeState(BaseModel):
 
     class Config:
         arbitrary_types_allowed = True
-
 
 class EditState(BaseModel):
     redis_original_key: str = Field(default="")

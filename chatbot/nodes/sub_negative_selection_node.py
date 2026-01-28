@@ -14,7 +14,7 @@ async def check_main_topic_node(state: NegativeState, config: RunnableConfig):
     redis_client = config["configurable"].get("redis_client")
 
     original_document_list : List[str] = await get_document_as_sentence_list(
-        redis_key=state.redis_original_key,
+        redis_key=state.redis_original_id,
         redis_client=redis_client
     )
 

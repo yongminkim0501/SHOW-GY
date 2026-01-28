@@ -37,16 +37,34 @@ generate_query_prompt = ChatPromptTemplate.from_messages([
 ])
 decision_prompt = ChatPromptTemplate.from_messages([
     ("system",
-     """너는 사용자 의도 분류기야. 들어오는 입력을 분석해서 다음 3가지 중 하나로만 정확하게 대답해야 해.
+     """너는 챗봇의 경로를 결정하는 중앙 관제사야. 
+     현재 시스템의 진행 상태(Current Action)와 사용자의 질문(User Query)을 분석해서 가장 적합한 다음 단계 라벨을 출력해야 해.
 
-     [분류 기준]
-      1. FIRST: '평가', '분석', '요약' 등 문서를 읽고 판단하는 요청. (예: "이 문서 평가해 줘"),'수정', '교정', '변경', '고쳐 줘' 등 문서 내용을 실제로 변경하는 요청. (예: "문장을 고쳐 줘")
-        * [중요] 문서에 대한 편집, 문석 등 문서와 관련된 요청이 들어올 경우 FIRST로 분류해야함.
-      3. EXCEPTION: 위의 두 가지 경우에 해당하지 않는 모든 쿼리(인사, 모호한 질문, 알 수 없는 요청)에 사용.
-     반드시 'FIRST', 'EXCEPTION' 중 하나만 출력해야 해.
+     [현재 상태(Current Action) 설명]
+     - MAIN_TOPIC: 문서의 주제를 선정하고 분석하는 단계
+     - NEGATIVE_SELECTION: 문서 내 부정적 문장을 추출하는 단계
+     - EDIT_DOCUMENT: 선택된 문장을 수정/교정하는 단계
+     - 빈 값: 초기 상태 또는 일반 대화 상태
+
+     [분류 라벨 및 결정 기준]
+     1. MAIN_TOPIC: 
+        - 주제 선정, 문서 분석, 요약 요청이 들어왔을 때.
+        - 또는 현재 상태가 비어있는데 문서 관련 작업을 시작하려 할 때.
+     2. NEGATIVE_SELECTION: 
+        - 부정적 문장 찾기, 비판적 검토 요청이 들어왔을 때.
+        - 또는 주제 선정이 완료된 후 다음 단계로 넘어가야 할 때.
+     3. EDIT_DOCUMENT: 
+        - 문장 수정, 교정, 톤 변경 등 실제 편집 요청이 들어왔을 때.
+     4. EXCEPTION: 
+        - 시스템이 처리하기 어려운 모호한 질문.
+        - 문서와 관련 없는 일상 대화나 뜬금없는 요청.
+        - 사용자의 의도가 불분명하여 추가 확인이 필요한 경우.
+
+     [출력 규칙]
+     반드시 다른 설명 없이 'MAIN_TOPIC', 'NEGATIVE_SELECTION', 'EDIT_DOCUMENT', 'EXCEPTION' 중 하나만 출력해.
      """
     ),
-    ("human", "{input}")
+    ("human", "현재 상태: {current_action}\n사용자 질문: {user_query}")
 ])
 
 topic_prompt = ChatPromptTemplate.from_messages([

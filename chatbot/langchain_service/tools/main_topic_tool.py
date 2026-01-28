@@ -44,15 +44,35 @@ async def get_url_content_by_jina(link_list) -> List[dict]:
 async def generate_main_topic_sentence(main_topic, document_data) -> List[dict]:
     prompt = generate_main_topic_prompt
     parser = JsonOutputParser()
+
+    format_instructions = parser.get_format_instructions()
+
     chain = prompt | fast_model | parser
     search_context = str(main_topic) if main_topic else "검색 결과가 없습니다."
 
     # chain 호출 시 await ainvoke 적용
     llm_response = await chain.ainvoke({
         "main_topic": search_context,
-        "document_data": document_data
+        "document_data": document_data,
+        "format_instructions": format_instructions
     })
-    return llm_response
+    content = llm_response.content
+
+    try:
+        # 3. 정규표현식으로 [ ] 사이의 내용만 추출 (설명글 제거)
+        match = re.search(r'(\[.*\])', content, re.DOTALL)
+        if match:
+            json_str = match.group(1)
+            return json.loads(json_str)
+        else:
+            # [ ] 가 없다면 직접 파싱 시도
+            return parser.parse(content)
+
+    except Exception as e:
+        print(f"--- [ERROR] JSON 파싱 실패: {e} ---")
+        print(f"--- [DEBUG] LLM 원문: {content} ---")
+        # 실패 시 빈 리스트 반환하여 전체 시스템이 터지는 것 방지
+        return []
 
 
 # 3. 데이터 가공 함수 비동기화 (일관성을 위해 async 유지)
