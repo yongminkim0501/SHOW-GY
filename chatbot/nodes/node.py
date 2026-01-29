@@ -45,3 +45,5 @@ async def light_weight_llm_node(state: LangGraphState, config: RunnableConfig):
         "redis_original_key": redis_approach_key,  # 새 필드 값 추가
     }
     return update_data
+
+async def response_node(state: LangGraphState):
