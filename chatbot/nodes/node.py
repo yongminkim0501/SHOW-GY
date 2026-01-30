@@ -1,10 +1,16 @@
 from langchain_core.runnables import RunnableConfig
+from langchain_core.prompts import ChatPromptTemplate
+from langchain.agents import AgentExecutor, create_openai_functions_agent
+from langchain_openai import ChatOpenAI
 
 from chatbot.prompts.prompt import decision_prompt
 from chatbot.states.state import RouteDecision, LangGraphState
 from chatbot.config.llm import fast_model
 from schemas.schema import CheckBanListResponse
 from chatbot.langchain_service.tools import first_start_call,check_ban_list
+
+from chatbot.langchain_service.tools import using_tools
+from chatbot.prompts.prompt import html_response_template
 
 async def dispatcher_node(state:LangGraphState):
     user_action = state.action
@@ -47,3 +53,12 @@ async def light_weight_llm_node(state: LangGraphState, config: RunnableConfig):
     return update_data
 
 async def response_node(state: LangGraphState):
+    response_type = state.response_type
+
+    prompt = ChatPromptTemplate.from_messages([
+        ("system",html_response_template),
+        ("human", "{input}"),
+        ("placeholder","{agent_scratchpad}"),
+    ])
+    llm = ChatOpenAI(model_name= "gpt-4o", temperature = 0)
+    agent = create_openai_functions_agent(llm, using_tools, prompt)
