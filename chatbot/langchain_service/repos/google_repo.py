@@ -17,7 +17,7 @@ async def get_google_search_site_list_repo(query: str) -> dict | GoogleAPIError 
             "q": clean_query
         }
 
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(timeout=15.0) as client:
             response = await client.get(GOOGLE_SEARCH_URL, params=params)
 
             if response.status_code != 200:

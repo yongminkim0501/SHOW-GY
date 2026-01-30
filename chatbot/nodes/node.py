@@ -1,10 +1,9 @@
 from langchain_core.runnables import RunnableConfig
 from langchain_core.prompts import ChatPromptTemplate
-from langchain.agents import AgentExecutor, create_openai_functions_agent
 from langchain_openai import ChatOpenAI
 
-from chatbot.prompts.prompt import decision_prompt
-from chatbot.states.state import RouteDecision, LangGraphState
+from chatbot.prompts.prompt import decision_prompt, html_response_template
+from chatbot.states.state import LangGraphState
 from chatbot.config.llm import fast_model
 from schemas.schema import CheckBanListResponse
 from chatbot.langchain_service.tools import first_start_call,check_ban_list
@@ -12,26 +11,44 @@ from chatbot.langchain_service.tools import first_start_call,check_ban_list
 from chatbot.langchain_service.tools import using_tools
 from chatbot.prompts.prompt import html_response_template
 
-async def dispatcher_node(state:LangGraphState):
-    user_action = state.action
-    user_query = state.query
+async def dispatcher_node(state: LangGraphState):
+    # 주제문/부정문/편집/예외 처리 후 dispatcher로 돌아온 경우: 이미 response_type이 있으므로
+    # LLM 호출·덮어쓰기 하지 않음. 그대로 두면 라우터가 RESPONSE로 보냄.
+    rt = state.get("response_type", "") if isinstance(state, dict) else getattr(state, "response_type", "")
+    if rt:
+        return {}
+
+    user_action = (state.get("action", "") if isinstance(state, dict) else getattr(state, "action", "")) or ""
+    user_query = (state.get("query", "") if isinstance(state, dict) else getattr(state, "query", "")) or ""
+
+    # 사용자가 이미 주제/부정문/편집을 선택한 경우(action 설정됨): LLM 호출하지 않고 그대로 두면 라우터가 action으로 분기
+    if user_action.strip() in ("negative_selection", "edit_document"):
+        return {}
+
+    # 첫 요청(action 비어 있음)이면 항상 MAIN_TOPIC으로 보내서 주제문 5개 먼저 생성
+    if not user_action.strip():
+        update_data = {
+            "classification": "MAIN_TOPIC",
+            "action": "",
+            "response_type": ""
+        }
+        return update_data
 
     prompt = decision_prompt
-
     chain = prompt | fast_model
 
-    response = await chain.invoke({
+    response = await chain.ainvoke({
         "current_action": user_action,
         "user_query": user_query
     })
 
-    response_text = response.content if hasattr(response, 'content') else str(response)
+    response_text = response.content if hasattr(response, "content") else str(response)
     response_text = response_text.strip().upper()
 
     update_data = {
         "classification": response_text,
-        "action": "",  # 기본값 초기화
-        "response_type": ""  # 기본값 초기화
+        "action": "",
+        "response_type": ""
     }
     return update_data
 
@@ -40,11 +57,12 @@ async def light_weight_llm_node(state: LangGraphState, config: RunnableConfig):
     thread_id = config["configurable"].get("thread_id", "")
 
     # 3. 내부 툴 호출 시 await 추가
-    # doc_id는 thread_id를 사용하여 고유 키 생성
+    # doc_id는 thread_id를 사용하여 고유 키 생성. 첫 요청 시 last_hash는 "".
     last_hash, redis_approach_key = await first_start_call(
-        doc_id=thread_id, 
-        document=state.html_list, 
-        redis_client=redis_client
+        last_hash=state.last_hash or "",
+        doc_id=thread_id,
+        document=state.html_list,
+        redis_client=redis_client,
     )
     update_data = { # Redis/State 호환성을 위해 None 대신  # 기존 필드 값 변경
         "last_hash": last_hash,
@@ -52,13 +70,67 @@ async def light_weight_llm_node(state: LangGraphState, config: RunnableConfig):
     }
     return update_data
 
-async def response_node(state: LangGraphState):
-    response_type = state.response_type
+def _extract_html_from_llm_response(content: str) -> str:
+    """LLM 응답에서 ```html ... ``` 블록 또는 <html>~</html> 구간 추출."""
+    content = (content or "").strip()
+    if "```html" in content:
+        start = content.find("```html") + len("```html")
+        end = content.find("```", start)
+        if end != -1:
+            return content[start:end].strip()
+    if "<html" in content:
+        start = content.find("<html")
+        end = content.rfind("</html>") + len("</html>") if "</html>" in content else len(content)
+        return content[start:end].strip()
+    return content
 
-    prompt = ChatPromptTemplate.from_messages([
-        ("system",html_response_template),
-        ("human", "{input}"),
-        ("placeholder","{agent_scratchpad}"),
-    ])
-    llm = ChatOpenAI(model_name= "gpt-4o", temperature = 0)
-    agent = create_openai_functions_agent(llm, using_tools, prompt)
+
+async def response_node(state: LangGraphState):
+    """
+    response_type별로 이미 채워진 state를 그대로 넘기거나,
+    final_edit인 경우에만 RAG+LLM으로 Quill 호환 HTML을 생성해 state에 반영.
+    """
+    response_type = getattr(state, "response_type", "") or (state.get("response_type") if isinstance(state, dict) else "")
+
+    # final_edit가 아니면 이미 이전 노드에서 final_response/final_edit_response가 설정됨 → 패스스루
+    if response_type != "final_edit":
+        return {}
+
+    # final_edit: 수정 목록을 바탕으로 Quill 프로토콜 RAG + LLM으로 최종 HTML 생성
+    final_edit_data = getattr(state, "final_response", None) or getattr(state, "final_edit_response", None)
+    if isinstance(state, dict):
+        final_edit_data = final_edit_data or state.get("final_edit_response") or state.get("final_response")
+    user_query = getattr(state, "query", "") or (state.get("query") if isinstance(state, dict) else "")
+
+    try:
+        from chatbot.langchain_service.tools.response_tool import get_retrieved_elements
+
+        docs = await get_retrieved_elements.ainvoke(user_query or "Quill HTML 문서 구조")
+        retrieved_str = "\n".join(getattr(d, "page_content", str(d)) for d in (docs or [])) if docs else ""
+
+        system_msg = html_response_template.format(
+            retrieved_elements=retrieved_str or "(검색된 태그 없음)",
+            user_query=user_query or "수정된 문장을 반영한 HTML 문서 작성",
+        )
+        edit_list_str = str(final_edit_data) if final_edit_data is not None else ""
+        human_msg = f"수정된 문장 목록:\n{edit_list_str}\n\n위 수정 사항을 반영하여 Quill 호환 HTML 문서를 작성해주세요."
+
+        prompt = ChatPromptTemplate.from_messages([
+            ("system", system_msg),
+            ("human", "{input}"),
+        ])
+        llm = ChatOpenAI(model_name="gpt-4o", temperature=0)
+        chain = prompt | llm
+        result = await chain.ainvoke({"input": human_msg})
+        content = result.content if hasattr(result, "content") else str(result)
+        html = _extract_html_from_llm_response(content)
+
+        if html:
+            return {
+                "final_response": html,
+                "final_edit_response": html,
+            }
+    except Exception:
+        pass  # RAG/LLM 실패 시 기존 편집 목록 유지
+
+    return {}

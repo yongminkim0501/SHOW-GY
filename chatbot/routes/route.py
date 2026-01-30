@@ -20,10 +20,18 @@ def dispatcher_router(state: LangGraphState):
         return "RESPONSE"
     if state.classification == "EXCEPTION" or state.f_word_check or not state.input_check:
         return "EXCEPTION"
+    # 사용자 선택 후 재진입 시 action 우선 분기 (classification보다 먼저)
     if state.action == "main_topic":
         return "MAIN_TOPIC"
     if state.action == "negative_selection":
         return "NEGATIVE_SELECTION"
     if state.action == "edit_document":
+        return "EDIT_DOCUMENT"
+    # 첫 요청 시 LLM이 classification만 채우고 action은 비어 있음 → classification으로 분기
+    if state.classification == "MAIN_TOPIC":
+        return "MAIN_TOPIC"
+    if state.classification == "NEGATIVE_SELECTION":
+        return "NEGATIVE_SELECTION"
+    if state.classification == "EDIT_DOCUMENT":
         return "EDIT_DOCUMENT"
     return "RESPONSE"

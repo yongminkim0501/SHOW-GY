@@ -1,4 +1,6 @@
+from langchain_core.runnables import RunnableConfig
 from chatbot.states.state import LangGraphState, ExceptionState, NegativeState
+from chatbot.langchain_service.repos.redis_common_repo import render_html_with_highlights
 
 
 async def transform_to_sub(state: LangGraphState) -> dict:
@@ -22,16 +24,89 @@ async def transform_from_sub(state: dict) -> dict:
         "final_response": final_data,
     }
 
+def _get(state, key: str, default=None):
+    if isinstance(state, dict):
+        return state.get(key, default)
+    return getattr(state, key, default)
+
+
 async def transform_main_to_negative(state: LangGraphState) -> dict:
-    redis_original_key = state.redis_original_key
+    redis_original_key = _get(state, "redis_original_key", "") or ""
+    main_topic = _get(state, "main_topic", "") or ""
+
+    # 주제문 선택 후: selected_topic_id로 final_response(주제문 리스트)에서 선택된 주제문 텍스트 추출
+    sid = _get(state, "selected_topic_id", "") or ""
+    fr = _get(state, "final_response")
+    print(f"[부정문] transform_main_to_negative: redis_original_key={redis_original_key!r}, main_topic(초기)={main_topic[:80]!r}..., selected_topic_id={sid!r}, final_response type={type(fr).__name__}, len={len(fr) if isinstance(fr, (list, dict)) else 'N/A'}")
+    if not main_topic:
+        if isinstance(fr, list) and sid:
+            for i, item in enumerate(fr):
+                if isinstance(item, dict):
+                    kid = item.get("key_id")
+                    print(f"[부정문]   final_response[{i}] key_id={kid!r}, match={kid == sid}")
+                    if kid == sid:
+                        main_topic = item.get("main_topic_sentence") or item.get("topic") or ""
+                        print(f"[부정문]   매칭됨 → main_topic={main_topic[:80]!r}...")
+                        break
+        else:
+            print(f"[부정문]   main_topic 미설정: fr is list={isinstance(fr, list)}, sid 비어있음={not sid}")
+
     return {
-        "main_topic": state.main_topic,
-        "redis_original_id": redis_original_key  # NegativeState는 redis_original_id 필드 사용
+        "main_topic": main_topic,
+        "redis_original_id": redis_original_key
     }
 
-async def transform_main_from_negative(state: NegativeState) -> dict:
-    # state가 dict인 경우를 대비해 .get() 사용 (dict는 .get 사용 가능)
-    final_data = state.get("final_response") if isinstance(state, dict) else getattr(state, "final_response", None)
+async def transform_main_from_negative(state: NegativeState, config: RunnableConfig) -> dict:
+    """
+    부정문 선정 결과를 메인 그래프로 전달.
+    빨간 밑줄이 적용된 HTML을 함께 반환.
+    """
+    redis_client = config["configurable"].get("redis_client")
+    
+    # state에서 데이터 추출
+    if isinstance(state, dict):
+        final_data = state.get("final_response")
+        redis_key = state.get("redis_original_id", "")
+    else:
+        final_data = getattr(state, "final_response", None)
+        redis_key = getattr(state, "redis_original_id", "")
+    
+    # 부정문 인덱스 추출
+    negative_indices = []
+    if isinstance(final_data, dict):
+        id_list = final_data.get("negative_id_list") or final_data.get("negative_id") or []
+        # id가 문자열일 수 있으므로 int로 변환
+        for idx in id_list:
+            try:
+                negative_indices.append(int(idx))
+            except (ValueError, TypeError):
+                pass
+    
+    # 빨간 밑줄이 적용된 HTML 생성
+    highlighted_html = ""
+    if redis_client and redis_key and negative_indices:
+        try:
+            highlighted_html = await render_html_with_highlights(
+                redis_key=redis_key,
+                redis_client=redis_client,
+                negative_indices=negative_indices,
+                edits=None  # 부정문 선정 단계에서는 편집 없음
+            )
+            print(f"[부정문] highlighted_html 생성 완료: 길이={len(highlighted_html)}, 부정문 인덱스={negative_indices}")
+        except Exception as e:
+            print(f"[부정문] highlighted_html 생성 실패: {e}")
+    
+    # final_data에 highlighted_html 추가
+    if isinstance(final_data, dict):
+        final_data["highlighted_html"] = highlighted_html
+    else:
+        final_data = {
+            "negative_id_list": negative_indices,
+            "negative_sentence_list": [],
+            "negative_sentence_reason": [],
+            "highlighted_html": highlighted_html
+        }
+    
     return {
         "response_type": "selection_negative_sentence",
         "final_response": final_data
@@ -44,28 +119,41 @@ async def transform_main_from_negative(state: NegativeState) -> dict:
 async def transform_negative_to_edit(state: LangGraphState) -> dict:
     # 1. 원본 데이터 확보 (메인 State)
     original_key = state.redis_original_key
-    # final_response 주머니 안에 들어있는 실제 문장 리스트 추출
+    # final_response: 부정문 노드는 negative_id_list, negative_sentence_list(문자열 리스트), negative_sentence_reason 반환
+    # EditState.negative_sentence_list는 list[dict] 기대 → 여기서 변환
+    negative_sentences: list = []
     if isinstance(state.final_response, dict):
-        # negative_selection_node에서 반환한 구조에 맞춰 접근
-        negative_data = state.final_response.get("negative_sentence_list", [])
-        # 만약 중첩 구조라면 처리
-        if not negative_data and isinstance(state.final_response.get("final_response"), dict):
-            negative_data = state.final_response.get("final_response", {}).get("negative_sentence_list", [])
-        negative_sentences = negative_data
-    else:
-        negative_sentences = []
+        fr = state.final_response
+        ids = fr.get("negative_id_list") or fr.get("negative_id") or []
+        sentences = fr.get("negative_sentence_list", [])
+        reasons = fr.get("negative_sentence_reason") or []
+        if isinstance(sentences, list):
+            for i in range(len(sentences)):
+                s = sentences[i]
+                item = (
+                    s
+                    if isinstance(s, dict)
+                    else {
+                        "id": ids[i] if i < len(ids) else "",
+                        "sentence": s,
+                        "reason": reasons[i] if i < len(reasons) else "",
+                    }
+                )
+                negative_sentences.append(item)
+        elif isinstance(sentences, dict):
+            negative_sentences = [sentences] if sentences else []
 
     # 2. 서브 그래프 규격(EditState)에 맞춰 매핑
-    # 여기서의 Key값들이 서브 그래프의 필드명과 1:1로 매칭되어야 함
     mapping_result = {
-        "redis_original_key": original_key,  # 필드명 일치 필수
-        "negative_sentence_list": negative_sentences  # 필드명 일치 필수
+        "redis_original_key": original_key,
+        "negative_sentence_list": negative_sentences,
     }
     return mapping_result
 
 async def transform_main_from_edit(state: dict) -> dict:
     # 서브 그래프 결과(state)에서 편집된 응답 추출
     final_edit = state.get("final_edit_response") if isinstance(state, dict) else getattr(state, "final_edit_response", None)
+    print(f"[편집] transform_from_edit: final_edit_response type={type(final_edit).__name__}, len={len(final_edit) if isinstance(final_edit, (list, dict)) else 'N/A'}")
     update_data = {
         "response_type": "final_edit",
         "final_response": final_edit

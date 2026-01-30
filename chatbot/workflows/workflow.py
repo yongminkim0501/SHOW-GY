@@ -1,7 +1,7 @@
 from langgraph.graph import StateGraph, START, END
 
-#from chatbot.workflows.redis_saver_config import checkpointer
-#from chatbot.workflows.local_memory_saver_config import checkpointer
+# from chatbot.workflows.redis_saver_config import checkpointer  # Redis 기반 체크포인트 (배포 시 사용)
+from chatbot.workflows.local_memory_saver_config import checkpointer
 from chatbot.nodes import *
 from chatbot.routes.route import *
 from chatbot.states.state import LangGraphState
@@ -56,4 +56,4 @@ graph.add_edge("transform_from_edit", "dispatcher")
 graph.add_edge("exception", "dispatcher")
 graph.add_edge("response_node", END)
 
-app = graph.compile()
+app = graph.compile(checkpointer=checkpointer)

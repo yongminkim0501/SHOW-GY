@@ -23,7 +23,7 @@ async def get_naver_list_repo(query: str) -> Any:
         }
 
         # 2. urllib.request 대신 비동기 httpx 클라이언트 사용
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(timeout=15.0) as client:
             response = await client.get(url, headers=headers)
             rescode = response.status_code
 

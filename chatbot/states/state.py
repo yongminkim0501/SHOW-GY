@@ -23,11 +23,13 @@ class LangGraphState(BaseModel):
     classification : str = Field(default="")
     approve_user : str = Field(default="")
     main_topic : str = Field(default="")
+    selected_topic_id : str = Field(default="")  # 주제문 선택 시 설정 → 부정문 단계에서 main_topic 추출용
 
     redis_original_key : str = Field(default="")
 
     response_type : str = Field(default="")
     final_response : Any = Field(default=None)
+    final_edit_response : Any = Field(default=None)  # 편집 서브그래프 결과 유지용 (스키마에 없으면 LangGraph 병합 시 무시됨)
 
     class Config:
         arbitrary_types_allowed = True
@@ -52,7 +54,8 @@ class NegativeState(BaseModel):
     redis_original_id: str = Field(default = "")
     main_topic: str = Field(default = "")
     negative_sentence_list : list[dict] = Field(default_factory=list)
-    # -> negative_sentence -> sentence_id : str | reason : str
+    # 부정문 선정 결과: check_main_topic_node 반환값 유지용 (스키마에 없으면 LangGraph 병합 시 무시됨)
+    final_response: Any = Field(default=None)
 
     class Config:
         arbitrary_types_allowed = True

@@ -50,28 +50,33 @@ async def generate_main_topic_sentence(main_topic, document_data) -> List[dict]:
     chain = prompt | fast_model | parser
     search_context = str(main_topic) if main_topic else "검색 결과가 없습니다."
 
-    # chain 호출 시 await ainvoke 적용
+    # chain 호출 시 await ainvoke 적용 (prompt | fast_model | parser 이므로 결과는 이미 파싱된 list/dict)
     llm_response = await chain.ainvoke({
         "main_topic": search_context,
         "document_data": document_data,
         "format_instructions": format_instructions
     })
-    content = llm_response.content
+
+    # 파서가 이미 list/dict를 반환한 경우 그대로 사용
+    if isinstance(llm_response, list):
+        return llm_response
+    if isinstance(llm_response, dict):
+        return [llm_response] if llm_response else []
+
+    # AIMessage 등이면 .content에서 문자열 추출 후 파싱
+    content = getattr(llm_response, "content", str(llm_response))
+    if not isinstance(content, str):
+        return []
 
     try:
-        # 3. 정규표현식으로 [ ] 사이의 내용만 추출 (설명글 제거)
         match = re.search(r'(\[.*\])', content, re.DOTALL)
         if match:
             json_str = match.group(1)
             return json.loads(json_str)
-        else:
-            # [ ] 가 없다면 직접 파싱 시도
-            return parser.parse(content)
-
+        return parser.parse(content)
     except Exception as e:
         print(f"--- [ERROR] JSON 파싱 실패: {e} ---")
-        print(f"--- [DEBUG] LLM 원문: {content} ---")
-        # 실패 시 빈 리스트 반환하여 전체 시스템이 터지는 것 방지
+        print(f"--- [DEBUG] LLM 원문: {content[:500]} ---")
         return []
 
 

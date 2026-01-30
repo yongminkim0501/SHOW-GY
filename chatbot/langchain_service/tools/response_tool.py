@@ -29,7 +29,8 @@ async def create_rag_(pdf_path):
     return retriever
 
 @tool
-async def get_retrieved_elements(query) -> list:
+async def get_retrieved_elements(query: str) -> list:
+    """Quill 프로토콜 PDF에서 쿼리와 유사한 HTML 태그/스타일 조각을 검색해 반환합니다."""
     retriever = await create_rag_("/Users/yongmin/Desktop/캡스톤_개발/show-gy-AI/chatbot/langchain_service/rag_document/Quill_Generation_Protocol_2026.pdf")
     return retriever.invoke(query)
 

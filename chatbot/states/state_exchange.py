@@ -41,13 +41,45 @@ async def call_edit_sub_graph_node(state: LangGraphState, config: RunnableConfig
 
 # nodes/sub_edit_node.py
 
+def _negative_sentence_list_to_dicts(final_response) -> list:
+    """부정문 노드 반환값(문자열 리스트)을 EditState용 list[dict]로 변환."""
+    if not isinstance(final_response, dict):
+        return []
+    ids = final_response.get("negative_id_list") or final_response.get("negative_id") or []
+    sentences = final_response.get("negative_sentence_list", [])
+    reasons = final_response.get("negative_sentence_reason") or []
+    if not isinstance(sentences, list):
+        return []
+    result = []
+    for i in range(len(sentences)):
+        s = sentences[i]
+        result.append(
+            s
+            if isinstance(s, dict)
+            else {
+                "id": ids[i] if i < len(ids) else "",
+                "sentence": s,
+                "reason": reasons[i] if i < len(reasons) else "",
+            }
+        )
+    return result
+
+
 async def call_edit_sub_graph_node(state: LangGraphState, config: RunnableConfig):
-    # 1. 서브 그래프 입력 (기존과 동일)
+    # 1. 서브 그래프 입력: EditState.negative_sentence_list는 list[dict] 필요 (부정문 노드는 문자열 리스트 반환)
+    raw_list = (
+        state.final_response.get("negative_sentence_list", [])
+        if state.final_response else []
+    )
+    negative_sentence_list = (
+        raw_list
+        if raw_list and isinstance(raw_list[0], dict)
+        else _negative_sentence_list_to_dicts(state.final_response or {})
+    )
     sub_input = {
         "redis_original_key": state.redis_original_key,
-        "negative_sentence_list": state.final_response.get("negative_sentence_list",
-                                                           []) if state.final_response else [],
-        "final_response": state.final_response
+        "negative_sentence_list": negative_sentence_list,
+        "final_response": state.final_response,
     }
 
     # 2. 서브 그래프 실행

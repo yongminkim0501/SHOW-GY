@@ -52,11 +52,12 @@ async def selection_main_topic(request, config):
         {
             "selected_topic_id": request.topic_id.strip('"') if request.topic_id else "",
             "action": "negative_selection",  # 다음 단계로 진행 (라우터 키와 일치)
+            "response_type": "",  # 이전 응답 타입 제거 → dispatcher가 action으로 negative_selection 분기
         },
         as_node="selection_main_topic"
     )
     final_state = await langgraph_app.ainvoke(None, config=config)
-    
+
     # final_state에서 response_type 추출
     if isinstance(final_state, dict):
         response_type = final_state.get("response_type", "")
@@ -64,9 +65,20 @@ async def selection_main_topic(request, config):
     else:
         response_type = getattr(final_state, "response_type", "")
         state_data = final_state.dict() if hasattr(final_state, "dict") else final_state
-    
+
+    # 부정문 응답 시 state 구조 확인용 로그
+    fr = state_data.get("final_response") if isinstance(state_data, dict) else None
+    print(f"[부정문] selection_main_topic 반환 직후: state_data type={type(state_data).__name__}, 'final_response' in state_data={'final_response' in state_data if isinstance(state_data, dict) else 'N/A'}")
+    if isinstance(state_data, dict):
+        print(f"[부정문]   state_data.keys()={list(state_data.keys())[:15]}")
+    if fr is not None:
+        print(f"[부정문]   final_response type={type(fr).__name__}, isinstance(dict)={isinstance(fr, dict)}, 'negative_sentence_list' in fr={isinstance(fr, dict) and 'negative_sentence_list' in fr}")
+        if isinstance(fr, dict):
+            nsl = fr.get("negative_sentence_list") or []
+            print(f"[부정문]   negative_sentence_list len={len(nsl)}")
+
     return {
-        "status": "success", 
+        "status": "success",
         "response_type": response_type,
         "data": state_data
     }
@@ -76,7 +88,8 @@ async def selection_negative_topic(request, config):
         config,
         {
             "selected_negative_id": request.negative_id,
-            "action": "edit_document"  # 다음 단계로 진행 (라우터 키와 일치)
+            "action": "edit_document",  # 다음 단계로 진행 (라우터 키와 일치)
+            "response_type": "",  # 이전 응답 타입 제거 → dispatcher가 action으로 edit_document 분기
         },
         as_node="negative_selection"
     )
@@ -99,7 +112,7 @@ async def selection_negative_topic(request, config):
 async def edit_document(config):
     await langgraph_app.aupdate_state(
         config,
-        {"action": "edit_document"},
+        {"action": "edit_document", "response_type": ""},  # response_type 제거 → edit 분기
         as_node="negative_selection"
     )
     final_state = await langgraph_app.ainvoke(None, config=config)
