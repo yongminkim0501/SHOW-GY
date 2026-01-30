@@ -51,7 +51,7 @@ async def selection_main_topic(request, config):
         config,
         {
             "selected_topic_id": request.topic_id.strip('"') if request.topic_id else "",
-            "action": "selection_negative_node",  # 다음 단계로 진행
+            "action": "negative_selection",  # 다음 단계로 진행 (라우터 키와 일치)
         },
         as_node="selection_main_topic"
     )
@@ -76,9 +76,9 @@ async def selection_negative_topic(request, config):
         config,
         {
             "selected_negative_id": request.negative_id,
-            "action": "edit_document_node"  # 다음 단계로 진행
+            "action": "edit_document"  # 다음 단계로 진행 (라우터 키와 일치)
         },
-        as_node="selection_negative_node"
+        as_node="negative_selection"
     )
     final_state = await langgraph_app.ainvoke(None, config=config)
     
@@ -99,8 +99,8 @@ async def selection_negative_topic(request, config):
 async def edit_document(config):
     await langgraph_app.aupdate_state(
         config,
-        {"action": "edit_document_node"},
-        as_node="selection_negative_node"
+        {"action": "edit_document"},
+        as_node="negative_selection"
     )
     final_state = await langgraph_app.ainvoke(None, config=config)
 

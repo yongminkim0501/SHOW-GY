@@ -17,13 +17,13 @@ def conditional_input_document_route(state: MainTopicState) -> str:
 
 def dispatcher_router(state: LangGraphState):
     if state.response_type:
-        return "response"
-    if state.classification == "exception" or state.f_word_check or state.input_check:
-        return "exception"
+        return "RESPONSE"
+    if state.classification == "EXCEPTION" or state.f_word_check or not state.input_check:
+        return "EXCEPTION"
     if state.action == "main_topic":
-        return "main_topic"
+        return "MAIN_TOPIC"
     if state.action == "negative_selection":
-        return "negative_selection"
+        return "NEGATIVE_SELECTION"
     if state.action == "edit_document":
-        return "edit_document"
-    return "response"
+        return "EDIT_DOCUMENT"
+    return "RESPONSE"

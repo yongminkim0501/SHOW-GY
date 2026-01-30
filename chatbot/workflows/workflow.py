@@ -27,10 +27,10 @@ graph.add_node("edit_sub_graph", call_edit_sub_graph_node)
 graph.add_node("transform_from_edit", transform_main_from_edit)
 
 graph.add_node("exception", transform_main_to_exception|exception_sub_graph|transform_main_from_exception) # 임시 -> 여기도 서브 그래프가 들어갈 예정
-#graph.add_node("response", response_node)
+graph.add_node("response_node", response_node)
 
 graph.add_edge(START, "filtering")
-graph.add_edge("filtering", "direction_check_node")
+graph.add_edge("filtering", "direction_check")
 graph.add_edge("direction_check", "light_weight_llm")
 graph.add_edge("light_weight_llm", "dispatcher")
 
@@ -41,8 +41,8 @@ graph.add_conditional_edges(
         "MAIN_TOPIC":"selection_main_topic",
         "NEGATIVE_SELECTION":"negative_selection",
         "EDIT_DOCUMENT":"transform_to_edit",
-        "EXCEPTION":"exception_node",
-        "RESPONSE": END
+        "EXCEPTION":"exception",
+        "RESPONSE": "response_node"
 
     }
 )
@@ -54,5 +54,6 @@ graph.add_edge("edit_sub_graph", "transform_from_edit")
 graph.add_edge("transform_from_edit", "dispatcher")
 
 graph.add_edge("exception", "dispatcher")
+graph.add_edge("response_node", END)
 
 app = graph.compile()
