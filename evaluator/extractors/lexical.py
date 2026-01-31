@@ -1,4 +1,7 @@
+from .util import _QUOTE, _PAREN
+
 import re
+from typing import Dict, Any
 
 # 연결어 목록
 CONNECTIVES = [
@@ -17,7 +20,7 @@ CONNECTIVES = [
 # 완곡어구 목록
 HEDGES = [
     # 추측 / 불확실
-    "같다", "듯하다", "아마도", "어쩌면", "추정", "추측", "가능성", "잠재적",
+    "아마도", "어쩌면", "추정", "추측", "가능성", "잠재적",
     # 부분성 / 제한
     "일부", "부분적", "어느 정도", "제한적",
     # 완곡
@@ -28,12 +31,8 @@ HEDGES = [
     "경우에 따라", "상황에 따라", "만약",
 ]
 
-_DOUBLE_QUOTE_RE = re.compile(r'"[^"]*"')
-_SINGLE_QUOTE_RE = re.compile(r"'[^']*'")
-_PAREN_RE = re.compile(r"\([^)]*\)")
 
-
-def _clean_for_lexical(text: str) -> str:
+def _preprocess_text(text: str) -> str:
     """
     연결어 및 완곡어 탐지를 방해하는 요소 제거
     
@@ -45,14 +44,13 @@ def _clean_for_lexical(text: str) -> str:
         return ""
     
     t = text
-    t = _DOUBLE_QUOTE_RE.sub(" ", t)
-    t = _SINGLE_QUOTE_RE.sub(" ", t)
-    t = _PAREN_RE.sub(" ", t)
+    t = _QUOTE.sub(" ", t)
+    t = _PAREN.sub(" ", t)
 
     return t
 
 
-def extract_connectives(text: str) -> dict:
+def extract_connectives(text: str) -> Dict[str, Any]:
     """
     문서에서 연결어와 완곡성을 추출한다.
     
@@ -60,32 +58,37 @@ def extract_connectives(text: str) -> dict:
     - connectives: 사용된 연결어 목록
     - modality: 문서의 완곡성 수준 (low, medium, high)
     """
-    if not text:
-        return {
-            "connectives": [],
-            "modality": "low"
-        }
-    
-    text = _clean_for_lexical(text)
-    
-    # 연결어 등장 여부
-    connective_freq = {
-        c: text.count(c)
-        for c in CONNECTIVES
-        if text.count(c) > 0
+    default = {
+        "connectives": [],
+        "modality": "low",
     }
+    if not text:
+        return default
+    
+    word_count = len(text.split())
+    clean_text = _preprocess_text(text)
+    
+    # 연결어 탐지
+    connectives = []
+    for c in CONNECTIVES:
+        if re.search(rf"(?:\s|^){re.escape(c)}(?:\s|[.,!?]|$)", clean_text):
+            connectives.append(c)
 
-    # 완곡어 등장 횟수
-    hedge_count = sum(text.count(w) for w in HEDGES)
+    # 완곡성 판정
+    hedges = 0
+    for h in HEDGES:
+        hedges += len(re.findall(re.escape(h), clean_text))
+    print(hedges)
 
-    if hedge_count >= 7:
+    hedge_density = (hedges / word_count) * 100
+    if hedge_density >= 5:
         modality = "high"
-    elif hedge_count >= 4:
+    elif hedge_density >= 2:
         modality = "medium"
     else:
         modality = "low"
 
     return {
-        "connectives": list(connective_freq.keys()),
+        "connectives": connectives,
         "modality": modality,
     }
