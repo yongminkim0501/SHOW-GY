@@ -17,8 +17,7 @@ async def get_google_search_site_list_repo(query: str) -> dict | GoogleAPIError 
             "q": clean_query
         }
 
-        # 2. requests.get 대신 httpx.AsyncClient를 사용하여 비동기 통신
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(timeout=15.0) as client:
             response = await client.get(GOOGLE_SEARCH_URL, params=params)
 
             if response.status_code != 200:

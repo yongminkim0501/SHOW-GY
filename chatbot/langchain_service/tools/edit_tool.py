@@ -18,7 +18,6 @@ List[str]:
         "original_document": original_document_list,
         "negative_data": negative_data
     })
-
     '''
     response_struct
     [

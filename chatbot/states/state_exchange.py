@@ -3,6 +3,7 @@ from langchain_core.runnables import RunnableConfig
 
 from chatbot.states.state import LangGraphState
 from chatbot.workflows.sub_edit_workflow import edit_sub_graph  # 서브 그래프 임포트
+from chatbot.workflows.sub_exception_workflow import exception_sub_graph
 
 '''async def call_edit_sub_graph_node(state: LangGraphState, config:RunnableConfig):
     """메인 State에서 서브 그래프용 입력을 생성하고 호출하는 래퍼 노드"""
@@ -40,13 +41,45 @@ async def call_edit_sub_graph_node(state: LangGraphState, config: RunnableConfig
 
 # nodes/sub_edit_node.py
 
+def _negative_sentence_list_to_dicts(final_response) -> list:
+    """부정문 노드 반환값(문자열 리스트)을 EditState용 list[dict]로 변환."""
+    if not isinstance(final_response, dict):
+        return []
+    ids = final_response.get("negative_id_list") or final_response.get("negative_id") or []
+    sentences = final_response.get("negative_sentence_list", [])
+    reasons = final_response.get("negative_sentence_reason") or []
+    if not isinstance(sentences, list):
+        return []
+    result = []
+    for i in range(len(sentences)):
+        s = sentences[i]
+        result.append(
+            s
+            if isinstance(s, dict)
+            else {
+                "id": ids[i] if i < len(ids) else "",
+                "sentence": s,
+                "reason": reasons[i] if i < len(reasons) else "",
+            }
+        )
+    return result
+
+
 async def call_edit_sub_graph_node(state: LangGraphState, config: RunnableConfig):
-    # 1. 서브 그래프 입력 (기존과 동일)
+    # 1. 서브 그래프 입력: EditState.negative_sentence_list는 list[dict] 필요 (부정문 노드는 문자열 리스트 반환)
+    raw_list = (
+        state.final_response.get("negative_sentence_list", [])
+        if state.final_response else []
+    )
+    negative_sentence_list = (
+        raw_list
+        if raw_list and isinstance(raw_list[0], dict)
+        else _negative_sentence_list_to_dicts(state.final_response or {})
+    )
     sub_input = {
         "redis_original_key": state.redis_original_key,
-        "negative_sentence_list": state.final_response.get("negative_sentence_list",
-                                                           []) if state.final_response else [],
-        "final_response": state.final_response
+        "negative_sentence_list": negative_sentence_list,
+        "final_response": state.final_response,
     }
 
     # 2. 서브 그래프 실행
@@ -67,3 +100,36 @@ async def call_edit_sub_graph_node(state: LangGraphState, config: RunnableConfig
     return {
         "final_edit_response": actual_data
     }
+
+async def call_exception_sub_graph_node(state: LangGraphState, config: RunnableConfig):
+    sub_input = {
+        "f_word_check": state.f_word_check,
+        "input_check": state.input_check,
+        "exception_query": state.query
+    }
+    sub_result = await exception_sub_graph.ainvoke(sub_input, config = config)
+    
+    # 서브 그래프 결과에서 err_msg 추출
+    if isinstance(sub_result, dict):
+        err_msg = sub_result.get("err_msg", "예외가 발생했습니다.")
+    else:
+        err_msg = getattr(sub_result, "err_msg", "예외가 발생했습니다.")
+
+    # 주제문 데이터 보존: final_response가 리스트(주제문)인 경우 보존
+    preserved_final_response = None
+    if isinstance(state.final_response, list) and len(state.final_response) > 0:
+        # 주제문 데이터 구조 확인
+        if isinstance(state.final_response[0], dict):
+            if "main_topic_sentence" in state.final_response[0] or "topic" in state.final_response[0]:
+                preserved_final_response = state.final_response
+
+    result = {
+        "err_msg": err_msg
+    }
+    
+    # 주제문이 있으면 보존
+    if preserved_final_response:
+        result["preserved_final_response"] = preserved_final_response
+        result["has_topics"] = True
+    
+    return result

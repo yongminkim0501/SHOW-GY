@@ -1,15 +1,12 @@
 from typing import List, Optional, Dict, Any
 from enum import Enum
-
 from pydantic import BaseModel, Field
 
 class LLMResponse(BaseModel):
     status : str
-    data : dict # 나중에 구체적인 형태로 변환 필요 dict? # str?
-
-class LLMFiveMainTopicResponse(BaseModel):
-    status: str
-    data: List[dict]
+    response_type : Optional[str] = None  # 응답 타입: "selection_main_topic", "negative_selection", "final_edit", "exception"
+    data : Any # 나중에 구체적인 형태로 변환 필요 dict? # str?
+    message : Optional[str] = None  # 예외 메시지 등
 
 class Ban_type(Enum):
     WORD = "word"
@@ -23,11 +20,23 @@ class CheckBanListResponse(BaseModel):
     ban_word: Optional[List[str]] = Field(default=None)
     ban_context: Optional[List[str]] = Field(default=None)
 
-class ChatbotStepResponse(BaseModel):
-    next_step: str = "SEARCHING"
-    message: str = "선택하신 주제로 심층 분석을 시작합니다."
-    data: Any = Field(default=None, description="부정문 리스트 및 관련 데이터")
+class ChatRequest(BaseModel):
+    thread_id: str # user_id
+    action: str
 
-class ChatbotRetryResponse(BaseModel):
-    next_step: str = "재시도"
-    message: str = "query문을 기반으로 새로운 분석 시작합니다."
+    query: Optional[str] = None
+    document: Optional[str] = None  # 원본 HTML 문서
+    json_document: Optional[List[Dict[str, Any]]] = None  # 파싱된 트리 구조 (Quill HTML 파싱 결과)
+    topic_id: Optional[str] = None
+    negative_id: Optional[str] = None
+
+class FlatNode(BaseModel):
+    id: str
+    type: str
+    content: Optional[str] = None
+    parent_id: Optional[str] = None
+    child_ids: List[str] = Field(default_factory=list)
+
+class DocumentMetadata(BaseModel):
+    root_order: List[str]
+    doc_id: str

@@ -1,10 +1,11 @@
-# 문서의 구조적 특징 추출
+from .util import _NUMBERED, _BULLET
+
 import re
+import statistics
+from typing import Dict, Any
 
-BULLET = re.compile(r"^\s*[-*•]\s+")
-NUMBERED = re.compile(r"^\s*\d+[\.\)]\s+")
 
-def extract_structure(text: str) -> dict:
+def extract_structure(text: str) -> Dict[str, Any]:
     """
     문서의 구조적 특성을 추출한다.
 
@@ -30,7 +31,7 @@ def extract_structure(text: str) -> dict:
         "blank_line_ratio": 0.0,
     }
     
-    if not text:
+    if not text or not text.strip():
         return default
 
     # 전체 라인 분리
@@ -40,23 +41,21 @@ def extract_structure(text: str) -> dict:
     # 공백이 아닌 라인
     lines = [ln for ln in raw_lines if ln.strip()]
     line_count = len(lines)
+
     if line_count == 0:
         return default
 
     # 불릿 및 번호 리스트 라인 수
-    bullet_count = sum(1 for ln in lines if BULLET.match(ln))
-    numbered_count = sum(1 for ln in lines if NUMBERED.match(ln))
+    bullet_count = sum(1 for ln in lines if _BULLET.match(ln))
+    numbered_count = sum(1 for ln in lines if _NUMBERED.match(ln))
 
     # 불릿 및 번호 리스트 비율
     bullet_line_ratio = bullet_count / line_count
     numbered_line_ratio = numbered_count / line_count
 
     # 빈 줄 비율
-    blank_lines = sum(1 for ln in raw_lines if ln.strip() == "")
-    blank_line_ratio = (
-        blank_lines / total_lines_counts
-    )
-
+    blank_line_ratio = (total_lines_counts - line_count) / total_lines_counts
+    
     # 문단 수 및 문단별 라인 수
     paragraphs = [p for p in re.split(r"\n\s*\n+", text) if p.strip()]
     paragraph_count = len(paragraphs)
@@ -65,17 +64,9 @@ def extract_structure(text: str) -> dict:
         sum(1 for ln in p.splitlines() if ln.strip())
         for p in paragraphs
     ]
-    
-    # 문단당 평균/중앙값/최대 라인 수
-    avg_lines_per_paragraph = (
-        line_count / paragraph_count if paragraph_count > 0 else 0.0
-    )
 
-    median_lines_per_paragraph = (
-        sorted(paragraph_line_counts)[len(paragraph_line_counts) // 2]
-        if paragraph_line_counts else 0
-    )
-    
+    avg_lines_per_paragraph = line_count / paragraph_count if paragraph_count > 0 else 0.0
+    median_lines_per_paragraph = statistics.median(paragraph_line_counts) if paragraph_line_counts else 0.0
     max_paragraph_line_count = max(paragraph_line_counts, default=0)
 
     return {

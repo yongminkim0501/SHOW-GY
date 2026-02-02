@@ -23,5 +23,8 @@ __all__ = [
     "hset_struct_redis_data",
     "get_jina_url",
     "save_set_redis_data",
-    "delete_chat_session"
+    "delete_chat_session",
+    "save_html_tree_to_redis",
+    "load_html_tree_from_redis",
+    "get_document_as_sentence_list"
 ]
