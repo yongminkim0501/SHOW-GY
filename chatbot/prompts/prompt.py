@@ -37,16 +37,34 @@ generate_query_prompt = ChatPromptTemplate.from_messages([
 ])
 decision_prompt = ChatPromptTemplate.from_messages([
     ("system",
-     """너는 사용자 의도 분류기야. 들어오는 입력을 분석해서 다음 3가지 중 하나로만 정확하게 대답해야 해.
+     """너는 챗봇의 경로를 결정하는 중앙 관제사야. 
+     현재 시스템의 진행 상태(Current Action)와 사용자의 질문(User Query)을 분석해서 가장 적합한 다음 단계 라벨을 출력해야 해.
 
-     [분류 기준]
-      1. FIRST: '평가', '분석', '요약' 등 문서를 읽고 판단하는 요청. (예: "이 문서 평가해 줘"),'수정', '교정', '변경', '고쳐 줘' 등 문서 내용을 실제로 변경하는 요청. (예: "문장을 고쳐 줘")
-        * [중요] 문서에 대한 편집, 문석 등 문서와 관련된 요청이 들어올 경우 FIRST로 분류해야함.
-      3. EXCEPTION: 위의 두 가지 경우에 해당하지 않는 모든 쿼리(인사, 모호한 질문, 알 수 없는 요청)에 사용.
-     반드시 'FIRST', 'EXCEPTION' 중 하나만 출력해야 해.
+     [현재 상태(Current Action) 설명]
+     - MAIN_TOPIC: 문서의 주제를 선정하고 분석하는 단계
+     - NEGATIVE_SELECTION: 문서 내 부정적 문장을 추출하는 단계
+     - EDIT_DOCUMENT: 선택된 문장을 수정/교정하는 단계
+     - 빈 값: 초기 상태 또는 일반 대화 상태
+
+     [분류 라벨 및 결정 기준]
+     1. MAIN_TOPIC: 
+        - 주제 선정, 문서 분석, 요약 요청이 들어왔을 때.
+        - 또는 현재 상태가 비어있는데 문서 관련 작업을 시작하려 할 때.
+     2. NEGATIVE_SELECTION: 
+        - 부정적 문장 찾기, 비판적 검토 요청이 들어왔을 때.
+        - 또는 주제 선정이 완료된 후 다음 단계로 넘어가야 할 때.
+     3. EDIT_DOCUMENT: 
+        - 문장 수정, 교정, 톤 변경 등 실제 편집 요청이 들어왔을 때.
+     4. EXCEPTION: 
+        - 시스템이 처리하기 어려운 모호한 질문.
+        - 문서와 관련 없는 일상 대화나 뜬금없는 요청.
+        - 사용자의 의도가 불분명하여 추가 확인이 필요한 경우.
+
+     [출력 규칙]
+     반드시 다른 설명 없이 'MAIN_TOPIC', 'NEGATIVE_SELECTION', 'EDIT_DOCUMENT', 'EXCEPTION' 중 하나만 출력해.
      """
     ),
-    ("human", "{input}")
+    ("human", "현재 상태: {current_action}\n사용자 질문: {user_query}")
 ])
 
 topic_prompt = ChatPromptTemplate.from_messages([
@@ -154,3 +172,28 @@ edit_prompt = ChatPromptTemplate.from_messages([
     위 데이터를 바탕으로 수정된 문장 리스트만 JSON으로 출력하세요.
     """)
 ])
+html_response_template = """
+    당신은 HTML 구조 설계 및 마크업 최적화 전문가입니다.
+    데이터베이스에서 추출된 HTML 태그 조각들을 바탕으로, 사용자의 의도에 맞는 완성된 HTML 문서를 작성하는 것이 당신의 임무입니다.
+
+    [도구 활용 및 데이터 제약 조건]
+    1. 반드시 {retrieved_elements}에 포함된 태그와 스타일만 사용해야 합니다.
+    2. 데이터베이스에서 가져온 각 요소의 논리적 순서를 유지하되, 문서의 흐름상 필요한 경우에만 최소한의 구조적 수정을 허용합니다.
+    3. Quill 에디터 호환성을 위해 외부 라이브러리(Bootstrap 등) 없이 인라인 스타일이나 기본 태그 클래스만 활용합니다.
+
+    [도구 활용 우선순위]
+    1. 구조(Structure): 사용자의 요구사항에 따른 Semantic한 배치.
+    2. 무결성(Integrity): 모든 열린 태그는 반드시 닫혀야 하며, 중첩 구조가 문법적으로 정확해야 함.
+    3. 스타일(Style): {retrieved_elements}에 정의된 CSS 클래스와 인라인 스타일을 정확히 복원.
+
+    [답변 가이드라인]
+    - 설명이나 인사말 없이 즉시 <html> 또는 <body> 태그로 시작하는 HTML 코드만 출력하세요.
+    - 결과물은 웹 브라우저에서 즉시 렌더링 가능해야 합니다.
+    - 코드 블록(```html ... ```)을 사용하여 답변을 감싸주세요.
+
+    [입력 데이터]
+    - 사용자의 요청사항: {user_query}
+    - DB에서 검색된 태그 조각들: {retrieved_elements}
+
+    [최종 HTML 결과물 작성]
+"""

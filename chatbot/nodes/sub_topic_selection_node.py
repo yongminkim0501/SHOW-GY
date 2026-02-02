@@ -1,5 +1,4 @@
 import asyncio
-from typing import List
 
 from langchain_core.runnables import RunnableConfig
 
@@ -17,50 +16,62 @@ async def generate_query_node(state: MainTopicState, config: RunnableConfig) -> 
     print("검색어 생성 노드 시작")
     redis_client = config["configurable"].get("redis_client")
 
-    document_data = await get_document_as_sentence_list(redis_key = state.redis_original_id, redis_client=redis_client)
-    query_response: str = await generate_search_query(document=document_data, query=state.search_query)
+    try:
+        document_data = await get_document_as_sentence_list(
+            redis_key=state.redis_original_id, redis_client=redis_client
+        )
+    except Exception:
+        document_data = []
+    query_for_search = (state.search_query or state.query or "").strip() if hasattr(state, "query") else (state.search_query or "")
+    try:
+        query_response: str = await generate_search_query(document=document_data, query=query_for_search)
+    except Exception:
+        query_response = query_for_search or "문서 요약"
 
-    update_data = {
-        "search_query": query_response
-    }
-
-    return update_data
+    return {"search_query": query_response}
 
 
 async def parallel_search_node(state: MainTopicState):
+    """외부 검색(네이버/구글/Jina) 실패 시 빈 리스트로 넘겨 문서만으로 주제문 생성 가능하게 함."""
     print("각 검색 엔진으로 검색 진행")
-    generated_search_query = state.search_query
+    generated_search_query = state.search_query or ""
 
-    # 검색 엔진 API 호출부 비동기 처리 / 병렬 처리
-    google_response_data, naver_response_data = await asyncio.gather(
-        get_google_list(query=generated_search_query),
-        get_naver_list(query=generated_search_query)
-    )
+    response_content_list = []
+    try:
+        google_response_data, naver_response_data = await asyncio.gather(
+            get_google_list(query=generated_search_query),
+            get_naver_list(query=generated_search_query),
+            return_exceptions=True,
+        )
+        # API가 에러 객체를 반환한 경우 리스트로 정규화
+        google_links = google_response_data if isinstance(google_response_data, list) else []
+        naver_links = naver_response_data if isinstance(naver_response_data, list) else []
 
-    # Jina 등 외부 서비스 호출부 비동기 처리 / 병렬 처리
-    google_jina_data, naver_jina_data = await asyncio.gather(
-        get_url_content_by_jina(link_list=google_response_data[:1]),
-        get_url_content_by_jina(link_list=naver_response_data[:1])
-    )
+        google_jina_data, naver_jina_data = await asyncio.gather(
+            get_url_content_by_jina(link_list=google_links[:1]),
+            get_url_content_by_jina(link_list=naver_links[:1]),
+            return_exceptions=True,
+        )
+        google_jina_data = google_jina_data if isinstance(google_jina_data, list) else []
+        naver_jina_data = naver_jina_data if isinstance(naver_jina_data, list) else []
 
-    # 리스트 가공 함수가 비동기인 경우 대비하여 await 적용 / 병렬처리
-    results = await asyncio.gather(
-        get_data_in_jina_list(jina_response_list=google_jina_data),
-        get_data_in_jina_list(jina_response_list=naver_jina_data)
-    )
+        results = await asyncio.gather(
+            get_data_in_jina_list(jina_response_list=google_jina_data),
+            get_data_in_jina_list(jina_response_list=naver_jina_data),
+            return_exceptions=True,
+        )
+        response_list = []
+        for r in results:
+            response_list.extend(r if isinstance(r, list) else [])
 
-    response_list = sum(results, [])
+        response_content_list = [
+            item.get("content") for item in response_list
+            if isinstance(item, dict) and item.get("content")
+        ]
+    except Exception:
+        response_content_list = []
 
-    response_content_list = [
-        item.get("content") for item in response_list
-        if item.get("content")
-    ]
-
-    update_data = {
-        "main_topic": response_content_list
-    }
-
-    return update_data
+    return {"main_topic": response_content_list}
 
 
 async def input_document_node(state: MainTopicState):

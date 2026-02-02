@@ -214,7 +214,7 @@ async def get_document_as_sentence_list(redis_key: str, redis_client) -> List[st
     raw_data = await redis_client.hgetall(redis_key)
 
     if not raw_data:
-        print(f"⚠️ Redis에서 데이터를 찾을 수 없습니다: {redis_key}")
+        print(f"[부정문] get_document_as_sentence_list: Redis에서 데이터 없음 redis_key={redis_key!r}")
         return []
 
     # 1. 데이터 디코딩 및 분리 (이전과 동일)
@@ -246,4 +246,154 @@ async def get_document_as_sentence_list(redis_key: str, redis_client) -> List[st
                     extract_text_recursive(child_ids)
 
     extract_text_recursive(root_order)
+    print(f"[부정문] get_document_as_sentence_list: redis_key={redis_key!r}, 추출 문장 수={len(all_sentences)}")
     return all_sentences
+
+
+# ============================================================
+# HTML 렌더링 및 스타일 적용 유틸리티
+# ============================================================
+
+def _node_to_html(node: dict, negative_indices: set = None, current_idx: list = None, edits: dict = None) -> str:
+    """
+    단일 노드를 HTML 문자열로 변환.
+    
+    Args:
+        node: {"id": ..., "type": ..., "content": ..., "children": [...]}
+        negative_indices: 부정문 인덱스 집합 (빨간 밑줄 적용용)
+        current_idx: [현재 문장 인덱스] - mutable로 카운트 유지
+        edits: {인덱스: 수정된_문장} - 편집 적용용
+    """
+    if current_idx is None:
+        current_idx = [0]
+    if negative_indices is None:
+        negative_indices = set()
+    if edits is None:
+        edits = {}
+    
+    node_type = node.get("type", "")
+    content = node.get("content", "") or ""
+    children = node.get("children", [])
+    
+    # 텍스트 콘텐츠가 있는 노드인지 확인 (실제 문장)
+    has_text_content = bool(clean_html(content))
+    
+    # 현재 문장 인덱스 (텍스트 콘텐츠가 있는 경우에만 증가)
+    sentence_idx = None
+    if has_text_content:
+        sentence_idx = current_idx[0]
+        current_idx[0] += 1
+        
+        # 편집이 있으면 content 교체
+        if sentence_idx in edits:
+            content = edits[sentence_idx]
+    
+    # 부정문이면 빨간 밑줄 스타일 추가
+    if sentence_idx is not None and sentence_idx in negative_indices:
+        # content에 빨간 밑줄 스타일 추가
+        content = f'<span style="text-decoration: underline wavy red; text-decoration-thickness: 2px;">{content}</span>'
+    
+    # 자식 노드 렌더링
+    children_html = ""
+    for child in children:
+        children_html += _node_to_html(child, negative_indices, current_idx, edits)
+    
+    # 노드 타입별 HTML 태그 매핑
+    tag_map = {
+        "h1": "h1", "h2": "h2", "h3": "h3",
+        "p": "p", "paragraph": "p",
+        "strong": "strong", "bold": "strong",
+        "em": "em", "italic": "em",
+        "ul": "ul", "ol": "ol", "li": "li",
+        "blockquote": "blockquote",
+        "code": "code", "pre": "pre",
+        "span": "span", "div": "div",
+    }
+    
+    tag = tag_map.get(node_type, "")
+    
+    # 특수 처리: list-item (data-list 속성)
+    if node_type == "list-item" or node_type == "li":
+        data_list = node.get("data-list", "bullet")
+        if content or children_html:
+            return f'<li data-list="{data_list}">{content}{children_html}</li>\n'
+        return ""
+    
+    # 일반 태그
+    if tag:
+        inner = content + children_html
+        if inner.strip():
+            return f"<{tag}>{inner}</{tag}>\n"
+        return ""
+    
+    # 태그 없는 경우 (루트 또는 텍스트 노드)
+    return content + children_html
+
+
+async def render_html_with_highlights(
+    redis_key: str,
+    redis_client,
+    negative_indices: List[int] = None,
+    edits: List[dict] = None
+) -> str:
+    """
+    Redis에서 HTML 트리를 불러와 문자열로 렌더링.
+    
+    Args:
+        redis_key: Redis 키 (예: "doc:thread_id")
+        redis_client: Redis 클라이언트
+        negative_indices: 부정문 인덱스 리스트 (빨간 밑줄 적용)
+        edits: [{"sentence_idx": int, "editted_sentence": str}, ...] 편집 목록
+    
+    Returns:
+        렌더링된 HTML 문자열
+    """
+    raw_data = await redis_client.hgetall(redis_key)
+    
+    if not raw_data:
+        return ""
+    
+    # 데이터 파싱
+    nodes = {}
+    root_order = []
+    for field, value in raw_data.items():
+        f_name = field.decode('utf-8') if isinstance(field, bytes) else field
+        val = json.loads(value)
+        if f_name == "__metadata__":
+            root_order = val.get("root_order", [])
+        else:
+            nodes[f_name] = val
+    
+    # 트리 복원
+    def assemble(node_ids):
+        tree = []
+        for n_id in node_ids:
+            if n_id in nodes:
+                node = nodes[n_id].copy()
+                c_ids = node.pop("child_ids", [])
+                if c_ids:
+                    node["children"] = assemble(c_ids)
+                tree.append(node)
+        return tree
+    
+    tree = assemble(root_order)
+    
+    # 부정문 인덱스 집합 변환
+    neg_set = set(negative_indices or [])
+    
+    # 편집 목록을 딕셔너리로 변환
+    edit_dict = {}
+    if edits:
+        for e in edits:
+            idx = e.get("sentence_idx")
+            sentence = e.get("editted_sentence", "")
+            if idx is not None:
+                edit_dict[idx] = sentence
+    
+    # HTML 렌더링
+    current_idx = [0]
+    html_parts = []
+    for node in tree:
+        html_parts.append(_node_to_html(node, neg_set, current_idx, edit_dict))
+    
+    return "".join(html_parts)

@@ -29,20 +29,20 @@ model = SentenceTransformer('snunlp/KR-SBERT-V40K-klueNLI-augSTS')
 
 threshold = 0.6
 
-async def default_embedding():
+def default_embedding():
     response = model.encode(embedding_query, convert_to_tensor = True)
     return response
 
-async def get_embedding(data):
+def get_embedding(data):
     response = model.encode(data, convert_to_tensor = True)
     return response
 
-async def compare_threshold(score:float)->bool:
+def compare_threshold(score:float)->bool:
     if score >= threshold:
         return True
     return False
 
-async def get_max_cos_operation(user_input_embedding, reference_embedding):
+def get_max_cos_operation(user_input_embedding, reference_embedding):
     cos_scores = util.cos_sim(user_input_embedding, reference_embedding)
     max_score = torch.max(cos_scores).item()
     return max_score
