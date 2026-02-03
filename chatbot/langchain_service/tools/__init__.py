@@ -29,5 +29,6 @@ __all__ = [
     "compare_threshold",
     "get_max_cos_operation",
     "using_tools",
-    "create_rag_"
+    "create_rag_",
+    "summarize_query_to_title"
 ]

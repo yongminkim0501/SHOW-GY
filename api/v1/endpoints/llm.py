@@ -1,7 +1,9 @@
+import json
 from typing import Any
 
 from sqlalchemy.orm import Session
 from fastapi import APIRouter, Depends, status
+from fastapi.responses import StreamingResponse
 
 from api.v1.depends import get_db_session, get_redis_client
 
@@ -38,3 +40,25 @@ async def llm_request(
             final_len = 1
     print(f"[chatbot] 응답 완료: response_type={rt} final_response_len={final_len}")
     return result
+
+@router.post("/chatbot/request/astream", status_code=status.HTTP_200_OK)
+async def llm_request(
+        request: ChatRequest,
+        redis_client: Any = Depends(get_redis_client),
+        db: Session = Depends(get_db_session)
+):
+    """
+    :return: 현재의 구조는 챗봇 창에 나오는 글자만, astream의 형식으로 출력됨
+    하지만, 추가적으로 라디오 버튼, 문서 수정 (html파일), 선택 항목 등은 통으로 출력되어야 함.
+    이 부분 type으로 나눠서 출력 해야함 -> 차라리 직렬화를 시켜서 넘기는 게 나을 수도?
+    """
+    async def stream_generator():
+        # chatbot_request가 이제는 'async for'가 가능한 AsyncGenerator여야 합니다.
+        async for event in chatbot_request(request=request, redis_client=redis_client, db=db):
+            # event는 {'type': 'token', 'text': '안녕'} 같은 dict 형태라고 가정
+            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+
+        # 마지막에 스트림 종료를 알리는 신호 (선택 사항)
+        yield "data: [DONE]\n\n"
+
+    return StreamingResponse(stream_generator(), media_type="text/event-stream")
