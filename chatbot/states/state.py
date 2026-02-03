@@ -13,6 +13,9 @@ class RouteDecision(BaseModel):
 
 class LangGraphState(BaseModel):
     messages: Annotated[list[BaseMessage], add_messages] = Field(default_factory=list)
+    is_session_init: bool = Field(default=False)
+    ai_generated_title : str = Field(default="")
+
     html_list : list[dict] = Field(default_factory=list)
     query : str = Field(default="")
     last_hash : str = Field(default="")

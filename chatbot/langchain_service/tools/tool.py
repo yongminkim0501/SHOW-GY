@@ -1,5 +1,7 @@
 import re
 from typing import List
+from langchain_openai import ChatOpenAI
+
 
 from core.config import settings
 from core.security import create_unique_key, hash_data
@@ -94,3 +96,19 @@ async def save_sentence_unit(redis_key: str, document: str, redis_client) -> boo
             "doc_id": redis_key
         })
     return True
+
+async def summarize_query_to_title(query: str, main_topic: str = None):
+    llm = ChatOpenAI(model_name="gpt-4o-mini", max_tokens=25)
+
+    # 주제 정보가 있다면 더 구체적으로 요청
+    context = f"주제: {main_topic}\n질문: {query}" if main_topic else f"질문: {query}"
+
+    prompt = f"""
+    아래 내용을 바탕으로 사용자의 의도를 잘 나타내는 10자 이내의 아주 짧은 제목을 만들어줘. 
+    조사 빼고 핵심 키워드 위주로 작성해.
+    ---
+    {context}
+    """
+
+    res = await llm.ainvoke(prompt)
+    return res.content.strip().replace('"', '')

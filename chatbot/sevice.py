@@ -7,7 +7,6 @@ from chatbot.workflows.workflow import app as langgraph_app
 async def first_action(request, config):
     # json_document가 있으면 html_list로 사용, 없으면 빈 리스트
     html_list = request.json_document if request.json_document else []
-    
     initial_state = {
         "html_list": html_list,  # 파싱된 트리 구조
         "query": request.query or "",
@@ -195,10 +194,11 @@ async def chatbot_request(db, redis_client, request: ChatRequest):
     response_type = response.get("response_type", "")
     message = response.get("message")
     response_data = response.get("data", response)
-    
+    title = response.get("ai_generated_title")
     return LLMResponse(
         status = response.get("status", "success"),
         response_type = response_type,
         data = response_data,
-        message = message
+        message = message,
+        title = title
     )

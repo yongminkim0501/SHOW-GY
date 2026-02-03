@@ -7,7 +7,7 @@ from chatbot.prompts.prompt import decision_prompt, html_response_template
 from chatbot.states.state import LangGraphState
 from chatbot.config.llm import fast_model
 from schemas.schema import CheckBanListResponse
-from chatbot.langchain_service.tools import first_start_call,check_ban_list
+from chatbot.langchain_service.tools import first_start_call, check_ban_list, summarize_query_to_title
 
 from chatbot.langchain_service.tools import using_tools
 from chatbot.prompts.prompt import html_response_template
@@ -91,12 +91,19 @@ async def response_node(state: LangGraphState):
     response_type별로 이미 채워진 state를 그대로 넘기거나,
     final_edit인 경우에만 RAG+LLM으로 Quill 호환 HTML을 생성해 state에 반영.
     """
+    generated_title = ""
+    if state.is_session_init == False and state.action != "exception":
+        generated_title = await summarize_query_to_title(query=state.query)
+        is_session = True
+
+
     response_type = getattr(state, "response_type", "") or (state.get("response_type") if isinstance(state, dict) else "")
 
     # final_edit가 아니면 이미 이전 노드에서 final_response/final_edit_response가 설정됨 → 패스스루
     if response_type != "final_edit":
         res_content = state.get("final_response") if isinstance(state, dict) else getattr(state, "final_response", "")
         return{
+            "ai_generated_title": generated_title,
             "messages": [AIMessage(content=f"결과를 생성했습니다: {str(res_content)}")]
         }
 
@@ -131,13 +138,15 @@ async def response_node(state: LangGraphState):
 
         if html:
             return {
+                "ai_generated_title": generated_title,
                 "final_response": html,
                 "final_edit_response": html,
-                "messages": [AIMessage(content="요청하신 수정을 반영하여 HTML 문서를 새로 작성했습니다.")]
+                "messages": [AIMessage(content="요청하신 수정을 반영하여 HTML 문서를 새로 작성했습니다.")],
             }
     except Exception:
         pass  # RAG/LLM 실패 시 기존 편집 목록 유지
 
     return {
-        "messages": [AIMessage(content="죄송합니다. 응답 생성 중 오류가 발생했습니다.")]
+        "ai_generated_title": generated_title,
+        "messages": [AIMessage(content="죄송합니다. 응답 생성 중 오류가 발생했습니다.")],
     } # AI의 생성 응답을 완성된 형태로 직렬화 하지 않았기 때문에 코드 수정 필요 -> Redis 대화 저장 때문에 임시로 설정

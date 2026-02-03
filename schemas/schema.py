@@ -7,6 +7,7 @@ class LLMResponse(BaseModel):
     response_type : Optional[str] = None  # 응답 타입: "selection_main_topic", "negative_selection", "final_edit", "exception"
     data : Any # 나중에 구체적인 형태로 변환 필요 dict? # str?
     message : Optional[str] = None  # 예외 메시지 등
+    title: str # 최초 시행 시에만, 업데이트 되고 나머지는 "" -> 빈 문자열 일때는 업데이트 x
 
 class Ban_type(Enum):
     WORD = "word"
