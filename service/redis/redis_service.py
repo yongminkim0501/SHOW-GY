@@ -1,45 +1,49 @@
 from core.exceptions import RedisStoreFail, RedisFailGetData, RedisTokenDeleteFail
 
-
 class RedisClient:
     def __init__(self, redis_client):
         self.redis_client = redis_client
 
-    def save_refresh_redis(self,token: str, user_id: str, expires: int = 6048000):
-        try:
-            self.redis_client.setex(token, expires, user_id)
-        except Exception as e:
-            raise RedisStoreFail(detail = str(e))
+    async def setup_redis_notifications(self):
+        await self.redis_client.config_set("notify-keyspace-events", "Ex")
 
-    def get_refresh_redis(self, token: str) -> str:
+    async def save_refresh_redis(self, token: str, user_id: str, expires: int = 6048000):
         try:
-            return self.redis_client.get(token)
-        except Exception as e:
-            raise RedisFailGetData(detail=str(e))
-
-    def delete_refresh_redis(self, token: str):
-        try:
-            return self.redis_client.delete(token)
-        except Exception as e:
-            raise RedisTokenDeleteFail(detail=str(e))
-
-    def get_redis_data(self, key):
-        try:
-            return self.redis_client.get(key)
-        except Exception as e:
-            raise RedisFailGetData(detail=str(e))
-
-    def save_redis_data(self, key, value, exp: int):
-        try:
-            self.redis_client.setex(key, exp, value)
+            await self.redis_client.setex(token, expires, user_id)
         except Exception as e:
             raise RedisStoreFail(detail=str(e))
 
-    def check_redis_data(self,token:str) -> bool:
-        return bool(self.redis_client.exists(token))
-
-    def delete_redis_data(self, key: str):
+    async def get_refresh_redis(self, token: str) -> str:
         try:
-            return self.redis_client.delete(key)
+            # Redis에서 가져온 값은 bytes일 수 있으므로 필요시 디코딩
+            value = await self.redis_client.get(token)
+            return value
+        except Exception as e:
+            raise RedisFailGetData(detail=str(e))
+
+    async def delete_refresh_redis(self, token: str):
+        try:
+            return await self.redis_client.delete(token)
+        except Exception as e:
+            raise RedisTokenDeleteFail(detail=str(e))
+
+    async def get_redis_data(self, key):
+        try:
+            return await self.redis_client.get(key)
+        except Exception as e:
+            raise RedisFailGetData(detail=str(e))
+
+    async def save_redis_data(self, key, value, exp: int):
+        try:
+            await self.redis_client.setex(key, exp, value)
+        except Exception as e:
+            raise RedisStoreFail(detail=str(e))
+
+    async def check_redis_data(self, token: str) -> bool:
+        return bool(await self.redis_client.exists(token))
+
+    async def delete_redis_data(self, key: str):
+        try:
+            return await self.redis_client.delete(key)
         except Exception as e:
             raise RedisTokenDeleteFail(detail=str(e))

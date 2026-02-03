@@ -1,5 +1,5 @@
-from sqlalchemy.orm import Session
-
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 from models import UserTeam, BanWord, BanContext
 '''
 class UserTeam(Base):
@@ -9,79 +9,96 @@ class UserTeam(Base):
     leader = Column(BOOLEAN, nullable=False)
 '''
 class BanRepository:
-    def __init__(self, db: Session):
+    def __init__(self, db: AsyncSession):
         self.db = db
 
     async def check_team_leader(self, user_id):
-        return self.db.query(UserTeam).filter(
+        stmt = select(UserTeam).where(
             UserTeam.user_id == user_id,
             UserTeam.leader == True
-        ).first()
+        )
+        result = await self.db.execute(stmt)
+        return result.scalars().first()
 
     async def create_banlist_word(self, ban_word_list, user_id):
         try:
             db_ban_word_list = BanWord(
-                approver_id = user_id,
-                ban_word_list = ban_word_list
+                approver_id=user_id,
+                ban_word_list=ban_word_list
             )
             self.db.add(db_ban_word_list)
-            self.db.commit()
-            self.db.refresh(db_ban_word_list)
+            await self.db.commit()
+            await self.db.refresh(db_ban_word_list)
             return True
-        except Exception as e:
-            self.db.rollback()
+        except Exception:
+            await self.db.rollback()
             return False
 
     async def create_banlist_context(self, ban_context, user_id):
         try:
             db_ban_list_context = BanContext(
-                approver_id = user_id,
-                ban_context_list = ban_context
+                approver_id=user_id,
+                ban_context_list=ban_context
             )
             self.db.add(db_ban_list_context)
-            self.db.commit()
-            self.db.refresh(db_ban_list_context)
+            await self.db.commit()
+            await self.db.refresh(db_ban_list_context)
             return True
-        except Exception as e:
-            self.db.rollback()
+        except Exception:
+            await self.db.rollback()
             return False
 
     async def insert_ban_word(self, approver_id: str, new_words: list):
-        record = self.db.query(BanWord).filter(BanWord.approver_id == approver_id).first()
-        if record :
+        # 조회 로직 변경
+        stmt = select(BanWord).where(BanWord.approver_id == approver_id)
+        result = await self.db.execute(stmt)
+        record = result.scalars().first()
+
+        if record:
             current_list = record.ban_word_list if record.ban_word_list else []
             updated_list = list(set(current_list + new_words))
             record.ban_word_list = updated_list
         else:
-            record = BanWord(approver_id = approver_id, ban_word_list = new_words)
+            record = BanWord(approver_id=approver_id, ban_word_list=new_words)
             self.db.add(record)
 
-        self.db.commit()
+        await self.db.commit()
+        # refresh가 필요하면 await self.db.refresh(record) 추가
         return record
 
-    async def update_ban_word(self, approver_id: str, ban_word:list):
+    async def update_ban_word(self, approver_id: str, ban_word: list):
         try:
-            update_db_ban_word = BanWord(
-                approver_id = approver_id,
-                ban_word = ban_word
-            )
-            self.db.add(update_db_ban_word)
-            self.db.commit()
-            self.db.refresh(update_db_ban_word)
-        except Exception as e:
-            self.db.rollback()
+            stmt = select(BanWord).where(BanWord.approver_id == approver_id)
+            result = await self.db.execute(stmt)
+            record = result.scalars().first()
+            
+            if record:
+                record.ban_word_list = ban_word
+            else:
+                 update_db_ban_word = BanWord(
+                    approver_id=approver_id,
+                    ban_word_list=ban_word
+                )
+                 self.db.add(update_db_ban_word)
+
+            await self.db.commit()
+            if record:
+                await self.db.refresh(record)
+                return record
+        except Exception:
+            await self.db.rollback()
             raise
 
-    async def update_ban_context(self, approver_id:str, ban_context:str):
+    async def update_ban_context(self, approver_id: str, ban_context: str):
         try:
             update_db_ban_context = BanContext(
-                approver_id = approver_id,
-                ban_context = ban_context
+                approver_id=approver_id,
+                ban_context=ban_context
             )
             self.db.add(update_db_ban_context)
-            self.db.commit()
-            self.db.refresh(update_db_ban_context)
+            await self.db.commit()
+            await self.db.refresh(update_db_ban_context)
             return update_db_ban_context
-        except Exception as e:
-            self.db.rollback()
+        except Exception:
+            await self.db.rollback()
             raise

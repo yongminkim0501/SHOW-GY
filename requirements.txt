@@ -28,3 +28,6 @@ pytest
 pytest-mock
 pytest-asyncio
 bcrypt==4.0.1
+aiomysql
+aiosqlite
+aiosmtplib
