@@ -4,6 +4,9 @@ class RedisClient:
     def __init__(self, redis_client):
         self.redis_client = redis_client
 
+    async def setup_redis_notifications(self):
+        await self.redis_client.config_set("notify-keyspace-events", "Ex")
+
     async def save_refresh_redis(self, token: str, user_id: str, expires: int = 6048000):
         try:
             await self.redis_client.setex(token, expires, user_id)

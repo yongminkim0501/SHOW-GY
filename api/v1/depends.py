@@ -97,6 +97,8 @@ async def get_ban_service(ban_repo: BanRepository = Depends(get_ban_repo)) -> Ba
 async def get_document_repo(db: AsyncSession = Depends(get_db)) -> DocumentRepository:
     return DocumentRepository(db=db)
 
-async def get_document_service(repo: DocumentRepository = Depends(get_document_repo))->DocumentService:
-    return DocumentService(repo=repo)
+async def get_document_service(repo: DocumentRepository = Depends(get_document_repo),
+                               redis_client: RedisClient = Depends(get_redis_client)
+                               )->DocumentService:
+    return DocumentService(repo=repo, redis = redis_client)
 
