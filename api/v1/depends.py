@@ -4,6 +4,8 @@ from fastapi import Depends
 from fastapi.security import OAuth2PasswordBearer
 
 from models import User
+from service.chatbot.chatbot_db import ChatbotRepository
+from service.chatbot.chatbot_service import ChatBotService
 from service.document.ban_repo import BanRepository
 from service.document.ban_service import BanService
 from service.document.document_repo import DocumentRepository
@@ -98,7 +100,14 @@ async def get_document_repo(db: AsyncSession = Depends(get_db)) -> DocumentRepos
     return DocumentRepository(db=db)
 
 async def get_document_service(repo: DocumentRepository = Depends(get_document_repo),
-                               redis_client: RedisClient = Depends(get_redis_client)
                                )->DocumentService:
-    return DocumentService(repo=repo, redis = redis_client)
+    return DocumentService(repo=repo)
+
+async def get_chatbot_repo(db: AsyncSession = Depends(get_db))->ChatbotRepository:
+    return ChatbotRepository(db=db)
+
+async def get_chatbot_service(repo:ChatbotRepository = Depends(get_chatbot_repo),
+                              document_service: DocumentService = Depends(get_document_service)
+                              )->ChatBotService:
+    return ChatBotService(repo = repo, document_service=document_service)
 
