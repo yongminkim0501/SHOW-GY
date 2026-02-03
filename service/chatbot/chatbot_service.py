@@ -1,4 +1,5 @@
 import httpx
+import uuid
 
 from fastapi.responses import StreamingResponse
 
@@ -45,13 +46,14 @@ async def astream_request_llm(query: str, document_service: DocumentService, doc
     target_url = "/api/v1/chatbot/request"
     chatbot_url = settings.SERVER_URL + target_url
     json_document = document_service.parse_to_json_list(document_html)
-
+    document_id = "임시"
+    document_session_id = str(uuid.uuid4())
     payload = {
-        "thread_id": user_id,
+        "thread_id": f"u:{user_id}|d:{document_id}|s:{document_session_id}",
         "action": "first",
         "json_document": json_document,
         "query": query,
-        "document": document_html
+        "document": document_html,
     }
 
     async def stream_generator():
