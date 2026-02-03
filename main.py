@@ -8,6 +8,7 @@ from core.config import settings
 from middleware.prometheus_middleware import PrometheusMiddleware
 from prometheus_client import make_asgi_app
 
+
 app = FastAPI()
 
 app.add_exception_handler(BaseCustomException, global_exception_handler)
