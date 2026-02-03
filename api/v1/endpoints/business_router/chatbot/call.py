@@ -3,7 +3,7 @@ from fastapi import APIRouter, status, Depends
 from api.v1.depends import *
 from schemas.chatbot_schema import *
 from models import User
-from service.chatbot.chatbot_service import request_llm, astream_request_llm
+from service.chatbot.chatbot_service import request_llm
 
 router = APIRouter(tags=["챗봇"])
 
