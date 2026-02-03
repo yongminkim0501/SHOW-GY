@@ -1,5 +1,8 @@
-from typing import Literal, List, Any, Dict
+from typing import Literal, List, Any, Dict, Annotated
 from pydantic import BaseModel, Field
+
+from langchain_core.messages import BaseMessage
+from langgraph.graph.message import add_messages
 
 class RouteDecision(BaseModel):
     """사용자 쿼리에 기반한 라우팅 결정."""
@@ -9,6 +12,7 @@ class RouteDecision(BaseModel):
     )
 
 class LangGraphState(BaseModel):
+    messages: Annotated[list[BaseMessage], add_messages] = Field(default_factory=list)
     html_list : list[dict] = Field(default_factory=list)
     query : str = Field(default="")
     last_hash : str = Field(default="")

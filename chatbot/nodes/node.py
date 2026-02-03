@@ -1,5 +1,6 @@
 from langchain_core.runnables import RunnableConfig
 from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.messages import AIMessage
 from langchain_openai import ChatOpenAI
 
 from chatbot.prompts.prompt import decision_prompt, html_response_template
@@ -94,7 +95,10 @@ async def response_node(state: LangGraphState):
 
     # final_edit가 아니면 이미 이전 노드에서 final_response/final_edit_response가 설정됨 → 패스스루
     if response_type != "final_edit":
-        return {}
+        res_content = state.get("final_response") if isinstance(state, dict) else getattr(state, "final_response", "")
+        return{
+            "messages": [AIMessage(content=f"결과를 생성했습니다: {str(res_content)}")]
+        }
 
     # final_edit: 수정 목록을 바탕으로 Quill 프로토콜 RAG + LLM으로 최종 HTML 생성
     final_edit_data = getattr(state, "final_response", None) or getattr(state, "final_edit_response", None)
@@ -129,8 +133,11 @@ async def response_node(state: LangGraphState):
             return {
                 "final_response": html,
                 "final_edit_response": html,
+                "messages": [AIMessage(content="요청하신 수정을 반영하여 HTML 문서를 새로 작성했습니다.")]
             }
     except Exception:
         pass  # RAG/LLM 실패 시 기존 편집 목록 유지
 
-    return {}
+    return {
+        "messages": [AIMessage(content="죄송합니다. 응답 생성 중 오류가 발생했습니다.")]
+    } # AI의 생성 응답을 완성된 형태로 직렬화 하지 않았기 때문에 코드 수정 필요 -> Redis 대화 저장 때문에 임시로 설정

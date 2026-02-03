@@ -1,3 +1,5 @@
+from langchain_core.messages import HumanMessage
+
 from core.exceptions import ActionError
 from schemas.schema import ChatRequest, LLMResponse
 from chatbot.workflows.workflow import app as langgraph_app
@@ -9,7 +11,8 @@ async def first_action(request, config):
     initial_state = {
         "html_list": html_list,  # 파싱된 트리 구조
         "query": request.query or "",
-        "document": request.document or "",  # 원본 HTML (참고용)
+        "document": request.document or "",# 원본 HTML (참고용)
+        "messages": [HumanMessage(content=request.query or "")]
     }
     final_state = await langgraph_app.ainvoke(initial_state, config=config)
     
