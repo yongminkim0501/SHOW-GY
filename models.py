@@ -73,3 +73,20 @@ class BanContext(Base):
     __tablename__ = "ban_context"
     approver_id = Column(VARCHAR(20), primary_key = True, nullable=True, index=True) #
     ban_context = Column(JSON, nullable=False)
+
+class ChatbotSession(Base):
+    __tablename__ = "chatbot_session"
+    id = Column(VARCHAR(20), primary_key=True, nullable=False)
+    user_id = Column(VARCHAR(20), nullable=False, unique=True)
+    doucment_id = Column(INTEGER(unsigned=True), primary_key=True, autoincrement=True) # 임시로 document의 PK로 맞춰놨지만, VARCHAR로 바꿔야 함
+    title = Column(VARCHAR(50), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+class ChatMessage(Base):
+    __tablename__ = "chatbot_message"
+    id = Column(INTEGER(unsigned=True), primary_key=True, autoincrement=True)
+    session_id = Column(VARCHAR(20), primary_key=True, nullable=False) # Chatbot Session의 id를 의미
+    role = Column(BOOLEAN, nullable=False) # True => user, False => chatbot
+    raw_content = Column(JSON, nullable=False) # 응답 값, 혹은 요청 값과 동일하게 저장
+    created_at = Column(DateTime(timezone=True), server_default=func.now())

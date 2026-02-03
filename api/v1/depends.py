@@ -6,6 +6,8 @@ from fastapi.security import OAuth2PasswordBearer
 from models import User
 from service.document.ban_repo import BanRepository
 from service.document.ban_service import BanService
+from service.document.document_repo import DocumentRepository
+from service.document.document_service import DocumentService
 from service.jwt.token_redis_repository import JwtRepository
 from service.oauth.email_sender_service import MailSender
 from service.redis.redis_dependency import redis_client
@@ -75,19 +77,26 @@ async def get_current_user(
 
     return await jwt_service.verify_token_and_get_user(token)
 
-def get_team_crud(db: AsyncSession = Depends(get_db)) -> TeamCRUD:
+async def get_team_crud(db: AsyncSession = Depends(get_db)) -> TeamCRUD:
     return TeamCRUD(db)
 
-def get_team_service(
+async def get_team_service(
         team_crud: TeamCRUD = Depends(get_team_crud)
 ) -> TeamService:
     return TeamService(crud=team_crud)
 
-def get_not_login_user_service(user_crud: UserCRUD = Depends(get_user_crud)) -> UserService:
+async def get_not_login_user_service(user_crud: UserCRUD = Depends(get_user_crud)) -> UserService:
     return UserService(crud=user_crud)
 
-def get_ban_repo(db: AsyncSession = Depends(get_db)) -> BanRepository:
+async def get_ban_repo(db: AsyncSession = Depends(get_db)) -> BanRepository:
     return BanRepository(db)
 
-def get_ban_service(ban_repo: BanRepository = Depends(get_ban_repo)) -> BanService:
+async def get_ban_service(ban_repo: BanRepository = Depends(get_ban_repo)) -> BanService:
     return BanService(ban_repo=ban_repo)
+
+async def get_document_repo(db: AsyncSession = Depends(get_db)) -> DocumentRepository:
+    return DocumentRepository(db=db)
+
+async def get_document_service(repo: DocumentRepository = Depends(get_document_repo))->DocumentService:
+    return DocumentService(repo=repo)
+
