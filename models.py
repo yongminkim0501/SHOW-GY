@@ -77,7 +77,7 @@ class BanContext(Base):
 class ChatbotSession(Base):
     __tablename__ = "chatbot_session"
     id = Column(VARCHAR(20), primary_key=True, nullable=False)
-    user_id = Column(VARCHAR(20), nullable=False, unique=True)
+    user_id = Column(VARCHAR(20), nullable=False)
     doucment_id = Column(INTEGER(unsigned=True), primary_key=True, autoincrement=True) # 임시로 document의 PK로 맞춰놨지만, VARCHAR로 바꿔야 함
     title = Column(VARCHAR(50), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
