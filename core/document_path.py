@@ -1,0 +1,33 @@
+from pathlib import Path
+
+BASE_DIR = Path("/show-gy-backend/document")
+
+def create_team_directory(team_id: str, team_leader_id: str):
+    """
+    pending : 승인 대기 문서 -> 팀장과 작성자 접근 가능 (팀장은 반려 및 승인 가능, 작성자는 승인 대기 취소 가능)
+    published : 승인 문서 -> 팀원 전체 접근 가능 (팀원들은 보거나, 복사하여 새문서 _ver1 으로 편집만 가능)
+    archive : 최종 보관 -> 관리자 접근 (전체 문서 삭제 가능, 보기 가능)
+    """
+    try:
+        team_path = BASE_DIR / "teams" / team_id
+        common_dirs = ["pending", "published", "archive","members"]
+        for sub_dir in common_dirs:
+            target_path = team_path / sub_dir
+            target_path.mkdir(parents=True, exist_ok=True)
+        create_user_directory(team_id = team_id, user_id = team_leader_id)
+
+        return True
+    except Exception as e:
+        return False
+
+def create_user_directory(team_id: str, user_id: str):
+    """
+    drafts : 작업 중인 문서
+    trash : 휴지통
+    """
+    user_path = BASE_DIR / "teams" / team_id / "members" / user_id
+
+    private_dirs = ["drafts","trash"]
+    for sub_dir in private_dirs:
+        target_path = user_path / sub_dir
+        target_path.mkdir(parents=True, exist_ok=True)
