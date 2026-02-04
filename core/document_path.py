@@ -21,7 +21,7 @@ def create_team_directory(team_id: str, team_leader_id: str):
     except Exception as e:
         return False
 
-def create_user_directory(team_id: str, user_id: str):
+def create_user_directory(team_id: str, user_id: str)->bool:
     """
     drafts : 작업 중인 문서
     trash : 휴지통
@@ -33,7 +33,7 @@ def create_user_directory(team_id: str, user_id: str):
         target_path = user_path / sub_dir
         target_path.mkdir(parents=True, exist_ok=True)
 
-def move_document(target_path:str, move_path:str):
+def move_document(target_path:str, move_path:str)->bool:
     """
     document의 위치를 이동해야 할 경우 사용
     ex)
@@ -46,13 +46,14 @@ def move_document(target_path:str, move_path:str):
 
         shutil.move(str(start_path), str(end_path))
         print(f"이동 : {start_path} -> {end_path}")
+        return True
     else:
         print("원본 파일 x")
+        return False
 
-
-def empty_directory(dir_path: str):
+def empty_directory(dir_path: str)->bool:
     """
-    디렉토리 내부 하위 파일 삭제
+    디렉토리 자체는 유지하고, 디렉토리 내부 하위 파일 삭제
     """
     try:
         path = Path(dir_path)
@@ -66,3 +67,14 @@ def empty_directory(dir_path: str):
     except Exception:
         return False
 
+def delete_directory(dir_path: str)->bool:
+    """
+    디렉토리 삭제 및 하위 디렉토리, 파일 등 모두 삭제
+    """
+    try:
+        path = Path(dir_path)
+        if path.exists() and path.is_dir():
+            shutil.rmtree(path)
+        return True
+    except Exception:
+        return False
