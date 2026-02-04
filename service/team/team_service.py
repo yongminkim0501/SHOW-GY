@@ -1,3 +1,4 @@
+from core.document_path import create_team_directory, create_user_directory
 from core.exceptions import TeamNotFound
 from core.security import generate_code_user_id, random_generate_code_user_id
 from schemas import TeamGenerateResponse, TeamParticipateResponseData, TeamGenerateResponseData, TeamParticipateResponse, ResponseStatus
@@ -18,6 +19,7 @@ class TeamService:
             user_id=user_id,
             leader=False
         )
+        create_user_directory(team_id = team_code, user_id = user_id)
 
         return TeamParticipateResponse(
             status=ResponseStatus.SUCCESS,
@@ -40,10 +42,17 @@ class TeamService:
         await self.crud.register_team(team_code=team_code, team_name=team_name)
         await self.crud.register_team_user(team_code=team_code, user_id=user_id, leader=True)
 
+        try:
+            create_team_directory(team_id = team_code, team_leader_id=user_id)
+        except Exception:
+            # 예외 처리 코드 추가해야함
+            raise
+
         return TeamGenerateResponse(
             status=ResponseStatus.SUCCESS,
             data=TeamGenerateResponseData(
                 team_name=team_name,
+                team_code = team_code,
                 user_id=user_id,
                 team_owner=True
             )
