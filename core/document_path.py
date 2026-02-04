@@ -78,3 +78,17 @@ def delete_directory(dir_path: str)->bool:
         return True
     except Exception:
         return False
+
+def delete_file(file_path:str):
+    path = Path(file_path)
+    try:
+        if path.is_file():
+            path.unlink()
+            print("파일 삭제 완료")
+            return True
+        else:
+            print("파일이 존재하지 않습니다.")
+            return False
+    except Exception:
+        print("오류가 발생하였습니다.")
+        return False
