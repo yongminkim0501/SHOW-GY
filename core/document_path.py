@@ -1,3 +1,4 @@
+import shutil
 from pathlib import Path
 
 BASE_DIR = Path("/show-gy-backend/document")
@@ -31,3 +32,19 @@ def create_user_directory(team_id: str, user_id: str):
     for sub_dir in private_dirs:
         target_path = user_path / sub_dir
         target_path.mkdir(parents=True, exist_ok=True)
+
+def move_document(target_path:str, move_path:str):
+    """
+    document의 위치를 이동해야 할 경우 사용
+    ex)
+    """
+    start_path = Path(target_path)
+    end_path = Path(move_path)
+
+    if start_path.exists():
+        end_path.parent.mkdir(parents=True,exist_ok=True)
+
+        shutil.move(str(start_path), str(end_path))
+        print(f"이동 : {start_path} -> {end_path}")
+    else:
+        print("원본 파일 x")
