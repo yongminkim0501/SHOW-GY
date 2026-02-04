@@ -16,10 +16,8 @@ def create_team_directory(team_id: str, team_leader_id: str):
             target_path = team_path / sub_dir
             target_path.mkdir(parents=True, exist_ok=True)
         create_user_directory(team_id = team_id, user_id = team_leader_id)
-
-        return True
-    except Exception as e:
-        return False
+    except Exception:
+        raise
 
 def create_user_directory(team_id: str, user_id: str)->bool:
     """
