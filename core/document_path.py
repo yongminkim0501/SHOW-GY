@@ -48,3 +48,21 @@ def move_document(target_path:str, move_path:str):
         print(f"이동 : {start_path} -> {end_path}")
     else:
         print("원본 파일 x")
+
+
+def empty_directory(dir_path: str):
+    """
+    디렉토리 내부 하위 파일 삭제
+    """
+    try:
+        path = Path(dir_path)
+
+        for item in path.iterdir():
+            if item.is_file():
+                item.unlink()
+            elif item.is_dir():
+                shutil.rmtree(item)
+        return True
+    except Exception:
+        return False
+
