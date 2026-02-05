@@ -76,6 +76,30 @@ async def participate_team(
         user_id=current_user.user_id
     )
 
+@router.delete("/auth/team/{team_code}/quit", response_model=TeamUserQuitResponse, status_code = status.HTTP_200_OK)
+async def quit_team(
+        team_code:str,
+        team_service: TeamService = Depends(get_team_service),
+        current_user: User = Depends(get_current_user)
+):
+    return await team_service.quit_user(
+        team_code = team_code,
+        user_id = current_user.user_id
+    )
+
+@router.patch("/auth/team", response_model=TeamMemberEditResponse, status_code = status.HTTP_200_OK)
+async def edit_team_member(
+        team: TeamEdit,
+        team_service: TeamService = Depends(get_team_service),
+        current_user: User = Depends(get_current_user)
+):
+    return await team_service.member_edit(
+        team_code = team.team_code,
+        delete_member = team.delete_member,
+        user_id = current_user.user_id
+    )
+
+
 @router.post("/auth/first_email", response_model=OnlyEmailMatchResponse, status_code=status.HTTP_200_OK)
 async def verify_first_email(
     email_data: FirstVerificationEmailRequest,
