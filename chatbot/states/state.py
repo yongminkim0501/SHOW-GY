@@ -20,6 +20,7 @@ class LangGraphState(BaseModel):
     selection : str | None = "" # 이게 굳이 selection한 주제문을 가져올 필요 없이, 문장의 번호로 유지하는 게 맞지 않나
     negative_sentence_id : List[str] | None = None
     final_response : Any | None = None
+    exception_next_action : Literal["RESTART", "EDIT", "GENERAL"] | None = None # Exception 노드에서 결정된 다음 행동
     # [추가] Dispatcher가 판단한 경로를 저장할 필드
     # (first, second, exception 중 하나의 값을 가짐)
 

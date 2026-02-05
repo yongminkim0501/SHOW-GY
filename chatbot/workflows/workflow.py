@@ -9,7 +9,7 @@ from chatbot.nodes.node import (
 )
 from chatbot.nodes.state_exchange_node import transform_to_sub, transform_from_sub, transform_main_from_negative, \
     transform_main_to_negative, transform_negative_to_edit, transform_main_from_edit
-from chatbot.routes.route import decide_route, topic_selection_route, negative_selection_route
+from chatbot.routes.route import decide_route, topic_selection_route, negative_selection_route, exception_route
 from chatbot.states.state import LangGraphState
 from chatbot.workflows.sub_edit_workflow import edit_sub_graph
 from chatbot.workflows.sub_main_topic_selection_workflow import sub_selection_topic_graph
@@ -67,7 +67,17 @@ graph.add_conditional_edges(
 
 
 graph.add_edge("heavy_weight_llm", END)
-graph.add_edge("exception", END)
+
+# Exception 노드에서 조건부 엣지 추가 (기존 END 연결 삭제)
+graph.add_conditional_edges(
+    "exception",
+    exception_route,
+    {
+        "light_weight_llm": "light_weight_llm",
+        "heavy_weight_llm": "heavy_weight_llm",
+        "end": END
+    }
+)
 
 app = graph.compile(
     checkpointer=checkpointer,

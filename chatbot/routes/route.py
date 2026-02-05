@@ -28,3 +28,13 @@ def negative_selection_route(state: NegativeState)->str:
     if state.negative_selection_bool:
         return "edit_document_node"
     return "exception"
+
+def exception_route(state: LangGraphState) -> str:
+    action = state.exception_next_action
+    
+    if action == "RESTART":
+        return "light_weight_llm" # 다시 검색/분석 단계로 복귀
+    elif action == "EDIT":
+        return "heavy_weight_llm" # 수정 단계로 복귀
+    else:
+        return "end" # GENERAL이거나 알 수 없는 경우 종료 (답변은 node에서 생성됨)

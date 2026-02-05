@@ -1,6 +1,6 @@
 from langchain_core.runnables import RunnableConfig
 
-from chatbot.prompts.prompt import decision_prompt
+from chatbot.prompts.prompt import decision_prompt, exception_handler_prompt
 from chatbot.states.state import RouteDecision, LangGraphState
 from chatbot.config.llm import fast_model
 from schemas.schema import CheckBanListResponse
@@ -63,8 +63,31 @@ def heavy_weight_llm_node(state: LangGraphState, config = RunnableConfig):
     return {"iteration_count": state.get("iteration_count", 0) + 1}
 
 def exception_node(state: LangGraphState, config = RunnableConfig):
-    print("🚫 예외 처리 노드 진입")
-    return None
+    print("🚫 예외 처리 노드 진입: 사용자 의도 재분석 중...")
+    query = state.query
+    
+    # 예외 처리 프롬프트 실행
+    chain = exception_handler_prompt | fast_model
+    # history가 있다면 state에서 가져오고, 없으면 빈 문자열 처리 (현재 state 구조상 history 필드가 명시적으로 안보여서 임시 처리)
+    history = getattr(state, "history", "이전 대화 없음") 
+    
+    response = chain.invoke({"input": query, "history": history})
+    
+    # LLM 응답 파싱 (JSON 형태라고 가정)
+    # 실제 구현 시에는 OutputParser를 쓰는 것이 안전하지만, 여기서는 content 접근으로 처리
+    import json
+    result = json.loads(response.content)
+    
+    action = result.get("action", "GENERAL")
+    reply = result.get("reply")
+
+    print(f"🤖 Exception 판단 결과: {action}")
+
+    update_data = {
+        "exception_next_action": action,
+        "final_response": reply if action == "GENERAL" else None # 잡담인 경우 답변을 final_response에 담음
+    }
+    return update_data
 
 def process_selection_node(state: LangGraphState):
     update_data = {
