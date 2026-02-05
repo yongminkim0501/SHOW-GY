@@ -1,11 +1,25 @@
 from core.document_path import create_team_directory, create_user_directory
 from core.exceptions import TeamNotFound
 from core.security import generate_code_user_id, random_generate_code_user_id
-from schemas import TeamGenerateResponse, TeamParticipateResponseData, TeamGenerateResponseData, TeamParticipateResponse, ResponseStatus
+from schemas import *
+
 
 class TeamService:
     def __init__(self, crud):
         self.crud = crud
+
+    async def member_edit(self, team_code : str, delete_member: list[dict], user_id : str)->TeamMemberEditResponse:
+        return TeamMemberEditResponse(
+            status = "",
+            team_data = TeamMemberDataResponse(
+                data = list[dict]
+            ),
+        )
+
+    async def quit_user(self, team_code : str, user_id : str)->TeamUserQuitResponse:
+        return TeamUserQuitResponse(
+            status = ""
+        )
 
     async def participate_team_by_team_code(self, team_code: str, user_id: str):
         find_team = await self.crud.find_team_by_team_code(team_code=team_code)

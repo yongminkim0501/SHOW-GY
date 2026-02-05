@@ -99,7 +99,6 @@ async def edit_team_member(
         user_id = current_user.user_id
     )
 
-
 @router.post("/auth/first_email", response_model=OnlyEmailMatchResponse, status_code=status.HTTP_200_OK)
 async def verify_first_email(
     email_data: FirstVerificationEmailRequest,
