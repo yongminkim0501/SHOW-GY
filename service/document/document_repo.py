@@ -2,11 +2,27 @@ import uuid
 from sqlalchemy import select, delete, and_,update
 from bs4 import BeautifulSoup
 
-from models import Document
+from models import Document, DocumentRelation
 
 class DocumentRepository:
     def __init__(self, db):
         self.db = db
+
+    async def check_document_writer(self, user_id, document_id):
+        try:
+            stmt = (
+                select(DocumentRelation)
+                .where(
+                    and_(
+                        DocumentRelation.document_id == document_id,
+                        DocumentRelation.creator_id == user_id
+                    )
+                )
+            )
+            result = await self.db.execute(stmt)
+            return result.scalars().first() is True
+        except Exception:
+            raise
 
     async def update_document_status(self, document_id):
         try:

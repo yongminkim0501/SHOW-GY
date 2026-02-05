@@ -12,8 +12,11 @@ class DocumentService:
 
     async def move_to_trash(self, document_id:str, user_id:str)->DocumentTrashResponse:
         try:
+            check = await self.repo.check_document_writer(user_id = user_id, document_id = document_id)
+            if not check:
+                # 예외 발생,
+                raise
             data = await self.repo.update_document_status(document_id = document_id)
-
             return DocumentTrashResponse(
                 document_id = data.id
             )
