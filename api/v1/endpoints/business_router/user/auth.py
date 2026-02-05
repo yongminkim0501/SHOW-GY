@@ -81,7 +81,7 @@ async def quit_team(
         team_code:str,
         team_service: TeamService = Depends(get_team_service),
         current_user: User = Depends(get_current_user)
-):
+):#-> 개별 유저가 선택하는 부분
     return await team_service.quit_user(
         team_code = team_code,
         user_id = current_user.user_id
@@ -92,7 +92,7 @@ async def edit_team_member(
         team: TeamEdit,
         team_service: TeamService = Depends(get_team_service),
         current_user: User = Depends(get_current_user)
-):
+):#-> 팀장이 선택하는 부분
     return await team_service.member_edit(
         team_code = team.team_code,
         delete_member = team.delete_member,

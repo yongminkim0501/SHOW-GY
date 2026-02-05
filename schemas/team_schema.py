@@ -32,7 +32,7 @@ class TeamUserQuitResponse(BaseModel):
     message : str = "팀 탈퇴에 성공하였습니다."
 
 class TeamMemberDataResponse(BaseModel):
-    data : list[dict]
+    data : list[str]
 
 class TeamMemberEditResponse(BaseModel):
     status: str
