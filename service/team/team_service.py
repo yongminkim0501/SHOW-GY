@@ -31,9 +31,13 @@ class TeamService:
 
     async def quit_user(self, team_code : str, user_id : str)->TeamUserQuitResponse:
         try:
+            status = "success"
+            check = await self.crud.delete_user_from_team(team_code = team_code, user_id = user_id)
+            if not check :
+                status = "False"
 
             return TeamUserQuitResponse(
-                status = ""
+                status = status
             )
 
         except Exception:
