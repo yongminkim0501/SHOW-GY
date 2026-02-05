@@ -26,3 +26,18 @@ class TeamParticipateResponse(BaseModel):
     status : str
     message : str = "팀 참가에 성공했습니다."
     data : TeamParticipateResponseData | None = None
+
+class TeamUserQuitResponse(BaseModel):
+    status: str
+    message : str = "팀 탈퇴에 성공하였습니다."
+
+class TeamMemberDataResponse(BaseModel):
+    data : list[str]
+
+class TeamMemberEditResponse(BaseModel):
+    status: str
+    team_data : TeamMemberDataResponse
+
+class TeamEdit(BaseModel):
+    status: str
+    data : list[dict]

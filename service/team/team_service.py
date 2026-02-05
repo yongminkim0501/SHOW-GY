@@ -1,11 +1,47 @@
 from core.document_path import create_team_directory, create_user_directory
 from core.exceptions import TeamNotFound
 from core.security import generate_code_user_id, random_generate_code_user_id
-from schemas import TeamGenerateResponse, TeamParticipateResponseData, TeamGenerateResponseData, TeamParticipateResponse, ResponseStatus
+from schemas import *
+
 
 class TeamService:
     def __init__(self, crud):
         self.crud = crud
+
+    async def member_edit(self, team_code : str, delete_member: list[str], user_id : str)->TeamMemberEditResponse:
+        try:
+            leader_check = await self.crud.check_is_leader(team_code = team_code, user_id = user_id)
+
+            if not leader_check:
+                return False # 미스매치 에러
+
+            await self.crud.delete_team_member(team_code = team_code, delete_member = delete_member)
+
+            data = await self.crud.find_all_team_member(team_code = team_code)
+
+            return TeamMemberEditResponse(
+                status = "success", #-> 이 부분 좀 정제
+                team_data = TeamMemberDataResponse(
+                    data = data
+                ),
+            )
+
+        except Exception:
+            raise
+
+    async def quit_user(self, team_code : str, user_id : str)->TeamUserQuitResponse:
+        try:
+            status = "success"
+            check = await self.crud.delete_user_from_team(team_code = team_code, user_id = user_id)
+            if not check :
+                status = "False"
+
+            return TeamUserQuitResponse(
+                status = status
+            )
+
+        except Exception:
+            raise
 
     async def participate_team_by_team_code(self, team_code: str, user_id: str):
         find_team = await self.crud.find_team_by_team_code(team_code=team_code)

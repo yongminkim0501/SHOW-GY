@@ -43,5 +43,9 @@ __all__ = [
     "CreateBanListRequest",
     "InsertionBanWordRequest",
     "BanWordUpdateResponse",
-    "PatchBanListRequest"
+    "PatchBanListRequest",
+    "TeamEdit",
+    "TeamMemberEditResponse",
+    "TeamUserQuitResponse",
+    "TeamMemberDataResponse"
 ]
