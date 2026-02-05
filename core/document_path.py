@@ -31,6 +31,37 @@ def create_user_directory(team_id: str, user_id: str)->bool:
         target_path = user_path / sub_dir
         target_path.mkdir(parents=True, exist_ok=True)
 
+
+def move_published_to_trash(team_id: str, user_id: str, file_name: str) -> bool:
+    """
+    팀 공용 문서함(/published)에서 특정 유저의 개인 휴지통(/trash)으로 이동
+    """
+    # 기본 베이스 경로 (환경 변수 등으로 관리하는 것이 좋습니다)
+    BASE_DATA_DIR = Path("/data/teams")
+
+    # 1. 원본 파일 경로 (/data/teams/{team_id}/published/{file_name})
+    start_path = BASE_DATA_DIR / team_id / "published" / file_name
+
+    # 2. 대상 목적지 경로 (/data/teams/{team_id}/members/{user_id}/trash/{file_name})
+    end_path = BASE_DATA_DIR / team_id / "members" / user_id / "trash" / file_name
+
+    try:
+        if start_path.exists():
+            # 목적지 폴더가 없으면 생성 (trash 폴더 생성)
+            end_path.parent.mkdir(parents=True, exist_ok=True)
+
+            # 파일 이동
+            shutil.move(str(start_path), str(end_path))
+            print(f"✅ 이동 완료: {start_path.name} -> {user_id}의 휴지통")
+            return True
+        else:
+            print(f"❌ 원본 파일 없음: {start_path}")
+            return False
+
+    except Exception as e:
+        print(f"⚠️ 이동 중 오류 발생: {e}")
+        return False
+
 def move_document(target_path:str, move_path:str)->bool:
     """
     document의 위치를 이동해야 할 경우 사용
