@@ -8,6 +8,31 @@ class DocumentRepository:
     def __init__(self, db):
         self.db = db
 
+    async def get_file_path_and_team_info(self, document_id: int):
+        try:
+            stmt = (
+                select(
+                    Document.file_path,
+                    Document.title,
+                    DocumentRelation.team_id,
+                    DocumentRelation.creator_id
+                )
+                .join(DocumentRelation, Document.id == DocumentRelation.document_id)
+                .where(Document.id == document_id)
+            )
+
+            result = await self.db.execute(stmt)
+            row = result.first()
+
+            if not row:
+                return None
+
+            return row.file_path, row.team_id
+
+        except Exception as e:
+            print(f"조회 중 오류 발생: {e}")
+            raise
+
     async def check_document_writer(self, user_id, document_id):
         try:
             stmt = (
