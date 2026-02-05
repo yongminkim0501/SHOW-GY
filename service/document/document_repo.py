@@ -1,9 +1,26 @@
 import uuid
+from sqlalchemy import select, delete, and_,update
 from bs4 import BeautifulSoup
+
+from models import Document
 
 class DocumentRepository:
     def __init__(self, db):
         self.db = db
+
+    async def update_document_status(self, document_id):
+        try:
+            stmt = (
+                update(Document)
+                .where(Document.id == document_id)
+                .values(is_delete=True)
+            )
+            result = await self.db.execute(stmt)
+            await self.db.commit()  # 트랜잭션 반영
+            return result
+        except Exception:
+            await self.db.rollback()
+            raise
 
     async def get_soup_object(self, html_input):
         soup = BeautifulSoup(html_input, "html.parser")

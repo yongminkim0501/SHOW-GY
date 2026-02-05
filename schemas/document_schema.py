@@ -46,3 +46,7 @@ class DocumentResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+class DocumentTrashResponse:
+    status:str = "success"
+    document_id : str

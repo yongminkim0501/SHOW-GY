@@ -1,12 +1,14 @@
 import os
 from datetime import datetime
-from fastapi import APIRouter, Depends, File, UploadFile, HTTPException
+from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
-from api.v1.depends import get_db
-from models import Document, DocumentRelation, ApproverPreference
+from api.v1.depends import get_db, get_document_service, get_current_user
+from models import Document, DocumentRelation, ApproverPreference, User
+from service.document.document_service import DocumentService
 from service.document.extraction import run_extraction_pipeline
+from schemas.document_schema import DocumentTrashResponse
 
 router = APIRouter()
 
@@ -113,3 +115,11 @@ async def get_approver_preference(approver_id: str, db: AsyncSession = Depends(g
         raise HTTPException(status_code=404, detail="누적된 승인 데이터가 없습니다.")
         
     return preference.accumulated_data
+
+@router.patch("/document/{document_id}/trash", response_model=DocumentTrashResponse, status_code = status.HTTP_200_OK)
+async def move_to_trash_document(
+        document_id: str,
+        service: DocumentService = Depends(get_document_service),
+        user: User = Depends(get_current_user)
+):
+    return await service.move_to_trash(document_id = document_id, user_id = user.user_id)
