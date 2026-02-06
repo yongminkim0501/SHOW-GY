@@ -4,6 +4,7 @@ from schemas.user_schema import *
 from schemas.email_schema import *
 from schemas.schema_base import *
 from schemas.ban_schema import *
+from schemas.document_schema import DocumentTrashResponse
 
 __all__ = [
     "RefreshAccessTokenResponse",
@@ -15,6 +16,9 @@ __all__ = [
     "TeamGenerateResponseData",
     "TeamGenerateResponse",
     "TeamParticipateResponseData",
+    "TeamMemberDataResponse",
+    "TeamMemberEditResponse",
+    "TeamUserQuitResponse",
     "TokenPayload",
     "UserRePassword",
     "UserRePasswordRequest",
@@ -43,5 +47,6 @@ __all__ = [
     "CreateBanListRequest",
     "InsertionBanWordRequest",
     "BanWordUpdateResponse",
-    "PatchBanListRequest"
+    "PatchBanListRequest",
+    "DocumentTrashResponse",
 ]

@@ -28,3 +28,13 @@ class DocumentService:
 
         except Exception:
             raise
+
+    async def start_editing(self, document_id: str, user_id: str) -> None:
+        """문서 편집 시작: status를 editing으로 변경."""
+        doc_id = int(document_id)
+        await self.repo.set_document_workflow_status(doc_id, "editing")
+
+    async def release_editing(self, document_id: str, user_id: str, new_status: str) -> None:
+        """편집 해제: status를 pending 또는 approved로 복구."""
+        doc_id = int(document_id)
+        await self.repo.set_document_workflow_status(doc_id, new_status)

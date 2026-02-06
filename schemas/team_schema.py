@@ -8,6 +8,7 @@ class TeamParticipate(BaseModel):
 
 class TeamGenerateResponseData(BaseModel):
     team_name : str | None = None
+    team_code : str | None = None
     user_id : str | None = None
     team_owner : bool = True
 
@@ -25,3 +26,16 @@ class TeamParticipateResponse(BaseModel):
     status : str
     message : str = "팀 참가에 성공했습니다."
     data : TeamParticipateResponseData | None = None
+
+
+class TeamMemberDataResponse(BaseModel):
+    data: list
+
+
+class TeamMemberEditResponse(BaseModel):
+    status: str
+    team_data: TeamMemberDataResponse
+
+
+class TeamUserQuitResponse(BaseModel):
+    status: str

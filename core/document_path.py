@@ -1,7 +1,22 @@
 import shutil
+import uuid
 from pathlib import Path
 
+from core.exceptions import DocumentPathError
+
 BASE_DIR = Path("/show-gy-backend/document")
+
+
+def get_pending_upload_path(team_id: str, original_filename: str) -> tuple[Path, str]:
+    """
+    팀 pending 디렉토리에 저장할 경로 생성. (절대 경로, DB 저장용 문자열)
+    파일명은 고유하게 {uuid}_{original_filename} 형태로 생성.
+    """
+    pending_dir = BASE_DIR / "teams" / team_id / "pending"
+    pending_dir.mkdir(parents=True, exist_ok=True)
+    unique_name = f"{uuid.uuid4().hex}_{original_filename}"
+    save_path = pending_dir / unique_name
+    return save_path, str(save_path)
 
 def create_team_directory(team_id: str, team_leader_id: str):
     """
@@ -34,33 +49,22 @@ def create_user_directory(team_id: str, user_id: str)->bool:
 
 def move_published_to_trash(team_id: str, user_id: str, file_name: str) -> bool:
     """
-    팀 공용 문서함(/published)에서 특정 유저의 개인 휴지통(/trash)으로 이동
+    팀 공용 문서함(/published)에서 특정 유저의 개인 휴지통(/trash)으로 이동.
+    원본이 없으면 DocumentPathError 발생.
     """
-    # 기본 베이스 경로 (환경 변수 등으로 관리하는 것이 좋습니다)
-    BASE_DATA_DIR = Path("/data/teams")
+    # BASE_DIR 기준: teams/{team_id}/published, teams/{team_id}/members/{user_id}/trash
+    start_path = BASE_DIR / "teams" / team_id / "published" / file_name
+    end_path = BASE_DIR / "teams" / team_id / "members" / user_id / "trash" / file_name
 
-    # 1. 원본 파일 경로 (/data/teams/{team_id}/published/{file_name})
-    start_path = BASE_DATA_DIR / team_id / "published" / file_name
-
-    # 2. 대상 목적지 경로 (/data/teams/{team_id}/members/{user_id}/trash/{file_name})
-    end_path = BASE_DATA_DIR / team_id / "members" / user_id / "trash" / file_name
+    if not start_path.exists():
+        raise DocumentPathError(detail="원본 파일이 존재하지 않습니다")
 
     try:
-        if start_path.exists():
-            # 목적지 폴더가 없으면 생성 (trash 폴더 생성)
-            end_path.parent.mkdir(parents=True, exist_ok=True)
-
-            # 파일 이동
-            shutil.move(str(start_path), str(end_path))
-            print(f"✅ 이동 완료: {start_path.name} -> {user_id}의 휴지통")
-            return True
-        else:
-            print(f"❌ 원본 파일 없음: {start_path}")
-            return False
-
+        end_path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(start_path), str(end_path))
+        return True
     except Exception as e:
-        print(f"⚠️ 이동 중 오류 발생: {e}")
-        return False
+        raise DocumentPathError(detail=str(e))
 
 def move_document(target_path:str, move_path:str)->bool:
     """

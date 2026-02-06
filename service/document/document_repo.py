@@ -33,6 +33,14 @@ class DocumentRepository:
             print(f"조회 중 오류 발생: {e}")
             raise
 
+    get_file_path_and_team_id = get_file_path_and_team_info  # 별칭
+
+    async def set_document_workflow_status(self, document_id: int, status: str) -> None:
+        """문서 workflow status 업데이트 (editing, pending, approved 등)."""
+        stmt = update(Document).where(Document.id == document_id).values(status=status)
+        await self.db.execute(stmt)
+        await self.db.commit()
+
     async def check_document_writer(self, user_id, document_id):
         try:
             stmt = (
