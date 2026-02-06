@@ -23,14 +23,14 @@ class BanService:
             else:
                 ban_context = ""
             return BanGenerateResponse(success=True, ban_list=ban_word_list, ban_context=ban_context)
-        return NotMatchTeamLeader()
+        raise NotMatchTeamLeader()
 
     async def insertion_ban_word(self, request: InsertionBanWordRequest, user) -> BanInsertionResponse | Any:
         if await self.ban_repo.check_team_leader(user_id=user.user_id):
             update_ban_word_list = await self.ban_repo.insert_ban_word(approver_id=user.user_id, new_words=request.ban_word_list)
             return BanInsertionResponse(success=True, ban_word_list=update_ban_word_list.ban_word_list)
         else:
-            return NotMatchTeamLeader()
+            raise NotMatchTeamLeader()
 
     async def update_ban_context(self, user: User, ban_context: str) -> BanContextUpdateResponse | Any:
         if await self.ban_repo.check_team_leader(user_id=user.user_id):
@@ -40,7 +40,7 @@ class BanService:
                 update_ban_context=updated_data.ban_context
             )
         else:
-            return NotMatchTeamLeader()
+            raise NotMatchTeamLeader()
 
     async def update_ban_word(self, request: PatchBanListRequest, user: User) -> BanWordUpdateResponse | Any:
         if await self.ban_repo.check_team_leader(user_id=user.user_id):
@@ -50,4 +50,4 @@ class BanService:
                 update_ban_word=updated_data.ban_word
             )
         else:
-            return NotMatchTeamLeader()
+            raise NotMatchTeamLeader()

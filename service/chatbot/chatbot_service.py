@@ -19,10 +19,10 @@ async def llm_response_serialization(response_type:str, data): # -> 여기에 �
     else:
         final_response = {}
 
-async def request_llm(query: str, document_service: DocumentService, document_html:str, user_id:str)->ChatbotResponse:
+async def request_llm(query: str, document_service: DocumentService, document_html: str, user_id: str) -> ChatbotResponse:
     target_url = "/api/v1/chatbot/request"
     chatbot_url = settings.SERVER_URL + target_url
-    json_document = document_service.parse_to_json_list(document_html)
+    json_document = await document_service.parse_to_json_list(document_html)
     async with httpx.AsyncClient() as client:
         payload = {
             "thread_id": user_id,
@@ -48,12 +48,12 @@ class ChatBotService:
         self.repo = repo
         self.document_service = document_service
 
-    async def astream_request_llm(self, session_id, query: str, document_html : str, user_id:str):
+    async def astream_request_llm(self, session_id: str | None, query: str, document_html: str, user_id: str):
         target_url = "/api/v1/chatbot/request"
         chatbot_url = settings.SERVER_URL + target_url
         json_document = await self.document_service.parse_to_json_list(document_html)
         document_id = "임시"
-        document_session_id = session_id or str(uuid.uuid4())
+        document_session_id = (session_id or str(uuid.uuid4()))
 
         thread_id = f"u:{user_id}|d:{document_id}|s:{document_session_id}"
 
@@ -76,6 +76,7 @@ class ChatBotService:
 
         async def stream_generator():
             save_data = ""
+            generated_title = ""
             try:
                 async with httpx.AsyncClient(timeout=None) as client:
                     async with client.stream("POST", chatbot_url, json=payload) as response: #-> POST를 통하여 stream 시작
@@ -92,9 +93,9 @@ class ChatBotService:
                                         continue
             finally:
                 if save_data:
-                    await self.repo.save_ai_chat_db(session_id = document_session_id, data = save_data, role=False)
+                    await self.repo.save_ai_chat_db(session_id=document_session_id, data=save_data, role=False)
 
-                    if generated_title != "":
+                if generated_title:
                         await self.repo.update_chat_session_for_title(
                             session_id=document_session_id,
                             title=generated_title
