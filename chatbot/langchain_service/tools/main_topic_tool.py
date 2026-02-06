@@ -1,53 +1,93 @@
-import json, uuid
+import json, uuid, re
 from typing import List, Any
 
-from chatbot.langchain_service.repos.google_repo import get_google_search_site_list_repo
-from chatbot.langchain_service.repos.jina_reader_repo import get_jina_data
-from chatbot.langchain_service.repos.naver_repo import get_naver_list_repo
+from langchain_core.output_parsers import JsonOutputParser
+
 from chatbot.prompts.prompt import generate_query_prompt, generate_main_topic_prompt
 from chatbot.config.llm import fast_model
 from core.exceptions import JsonDecoderErrorCall
+from chatbot.langchain_service.repos import get_google_search_site_list_repo, get_jina_data, get_naver_list_repo
 
 
-def get_naver_list(query: str)->List[str]:
-    return get_naver_list_repo(query = query)
+# 1. 외부 API 연동 함수 비동기화
+async def get_naver_list(query: str) -> List[str]:
+    # 리포지토리 호출 시 await 적용
+    return await get_naver_list_repo(query=query)
 
-def get_google_list(query: str)->List[str]:
-    response_dict_data = get_google_search_site_list_repo(query=query)
+
+async def get_google_list(query: str) -> List[str]:
+    # 리포지토리 호출 시 await 적용
+    response_dict_data = await get_google_search_site_list_repo(query=query)
 
     links = [item.get("link") for item in response_dict_data]
     return links
 
-def generate_search_query(document:str, query:str) -> str:
+
+# 2. LLM 호출 함수 비동기화 (ainvoke 사용)
+async def generate_search_query(document: list[str], query: str) -> str:
     prompt = generate_query_prompt
     chain = prompt | fast_model
-    llm_response = chain.invoke({
+    # invoke -> ainvoke + await로 변경
+    llm_response = await chain.ainvoke({
         "document": document,
         "user_query": query
     })
+
     return llm_response.content
 
-def get_url_content_by_jina(link_list)-> List[dict]:
-    return get_jina_data(urls=link_list)
 
-def generate_main_topic_sentence(main_topic, document_data):
+async def get_url_content_by_jina(link_list) -> List[dict]:
+    # 리포지토리 호출 시 await 적용
+    return await get_jina_data(urls=link_list)
+
+
+async def generate_main_topic_sentence(main_topic, document_data) -> List[dict]:
     prompt = generate_main_topic_prompt
-    chain = prompt | fast_model
+    parser = JsonOutputParser()
+
+    format_instructions = parser.get_format_instructions()
+
+    chain = prompt | fast_model | parser
     search_context = str(main_topic) if main_topic else "검색 결과가 없습니다."
-    llm_response = chain.invoke({
+
+    # chain 호출 시 await ainvoke 적용 (prompt | fast_model | parser 이므로 결과는 이미 파싱된 list/dict)
+    llm_response = await chain.ainvoke({
         "main_topic": search_context,
-        "document_data": document_data
+        "document_data": document_data,
+        "format_instructions": format_instructions
     })
-    return llm_response.content
+
+    # 파서가 이미 list/dict를 반환한 경우 그대로 사용
+    if isinstance(llm_response, list):
+        return llm_response
+    if isinstance(llm_response, dict):
+        return [llm_response] if llm_response else []
+
+    # AIMessage 등이면 .content에서 문자열 추출 후 파싱
+    content = getattr(llm_response, "content", str(llm_response))
+    if not isinstance(content, str):
+        return []
+
+    try:
+        match = re.search(r'(\[.*\])', content, re.DOTALL)
+        if match:
+            json_str = match.group(1)
+            return json.loads(json_str)
+        return parser.parse(content)
+    except Exception as e:
+        print(f"--- [ERROR] JSON 파싱 실패: {e} ---")
+        print(f"--- [DEBUG] LLM 원문: {content[:500]} ---")
+        return []
 
 
-def get_data_in_jina_list(jina_response_list: List[dict]) -> List[dict]:
+# 3. 데이터 가공 함수 비동기화 (일관성을 위해 async 유지)
+async def get_data_in_jina_list(jina_response_list: List[dict]) -> List[dict]:
     response_list = []
 
     for jina_response in jina_response_list:
         content = jina_response.get("content") or ""
         data_struct = {
-            "title" : jina_response.get("title"),
+            "title": jina_response.get("title"),
             "content": content[:700],
             "url": jina_response.get("url")
         }
@@ -55,25 +95,28 @@ def get_data_in_jina_list(jina_response_list: List[dict]) -> List[dict]:
 
     return response_list
 
-def extract_final_response_sentence_candidate(final_response: dict)->List[dict]|Any:
+
+async def extract_final_response_sentence_candidate(final_response: Any) -> List[dict]:
     data_response_list = []
+
+    if not isinstance(final_response, list):
+        print(f"--- [DEBUG] 리스트가 아닌 데이터 유입: {type(final_response)} ---")
+        return []
+
     try:
-        clean_response = final_response.strip()
-        if clean_response.startswith("```"):
-            clean_response = clean_response.split("```")[1]
-            if clean_response.startswith("json"):
-                clean_response = clean_response[4:]
+        for item in final_response:
+            if isinstance(item, dict):
+                topic_text = item.get("topic")
 
-        raw_topics = json.loads(clean_response)
+                if topic_text:
+                    data_struct = {
+                        "key_id": str(uuid.uuid4())[:8],
+                        "main_topic_sentence": topic_text
+                    }
+                    data_response_list.append(data_struct)
 
-        for item in raw_topics:
-            topic_text = item.get("topic")
-            if topic_text:
-                data_struct = {
-                    "key_id": str(uuid.uuid4())[:8],
-                    "main_topic_sentence": topic_text
-                }
-                data_response_list.append(data_struct)
-    except json.JSONDecodeError as e:
-        return JsonDecoderErrorCall(detail=str(e))
+    except Exception as e:
+        print(f"--- [DEBUG] 데이터 가공 중 오류 발생: {e} ---")
+        return []
+
     return data_response_list

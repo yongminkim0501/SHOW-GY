@@ -1,6 +1,4 @@
 from langgraph.graph import StateGraph, START, END
-#from langgraph.checkpoint.memory import MemorySaver -> 로컬 개발
-#from langgraph.checkpoint.redis import RedisSaver # 실제 배포
 
 from chatbot.workflows.redis_saver_config import checkpointer
 from chatbot.nodes.node import (
@@ -10,61 +8,63 @@ from chatbot.nodes.node import (
 from chatbot.nodes.state_exchange_node import transform_to_sub, transform_from_sub, transform_main_from_negative, \
     transform_main_to_negative, transform_negative_to_edit, transform_main_from_edit
 from chatbot.routes.route import decide_route, topic_selection_route, negative_selection_route, exception_route
+# from chatbot.workflows.redis_saver_config import checkpointer  # Redis 기반 체크포인트 (배포 시 사용)
+from chatbot.workflows.local_memory_saver_config import checkpointer
+from chatbot.nodes import *
+from chatbot.routes.route import *
 from chatbot.states.state import LangGraphState
-from chatbot.workflows.sub_edit_workflow import edit_sub_graph
+from chatbot.states.state_exchange import call_edit_sub_graph_node, call_exception_sub_graph_node
+from chatbot.workflows.sub_exception_workflow import exception_sub_graph
 from chatbot.workflows.sub_main_topic_selection_workflow import sub_selection_topic_graph
 from chatbot.workflows.sub_negative_selection_workflow import negative_sub_graph
 
 graph = StateGraph(LangGraphState)
 
+graph.add_node("filtering", f_word_filter_node)
+graph.add_node("direction_check", first_query_direction_check_node)
+graph.add_node("light_weight_llm", light_weight_llm_node) # 해당 노드가 Redis에 문서를 저장하는 부분을 담당하기 때문에, 첫 번째 입력임을 찾아내고 첫번째 입력일 경우 실행하도록 컨디셔널 엣지를 걸어야함
+
 graph.add_node("dispatcher", dispatcher_node)
-graph.add_node("light_weight_llm", light_weight_llm_node)
-graph.add_node("heavy_weight_llm", heavy_weight_llm_node)
-graph.add_node("exception", exception_node)
 
 graph.add_node("selection_main_topic", transform_to_sub | sub_selection_topic_graph | transform_from_sub)
-graph.add_node("process_selection_node", process_selection_node)
 
-# -> sub graph 연결 방법 (transform node를 만들어서 request, response 변환 과정을 합쳐서 하나의 노드로 만들어야 함.)
-graph.add_node("selection_negative_node", transform_main_to_negative | negative_sub_graph | transform_main_from_negative)
-graph.add_node("edit_document_node", transform_negative_to_edit | edit_sub_graph | transform_main_from_edit)
+graph.add_node("negative_selection", transform_main_to_negative | negative_sub_graph | transform_main_from_negative)
 
-graph.add_edge(START, "dispatcher")
+graph.add_node("transform_to_edit", transform_negative_to_edit)
+graph.add_node("edit_sub_graph", call_edit_sub_graph_node)
+graph.add_node("transform_from_edit", transform_main_from_edit)
+
+graph.add_node("exception", transform_main_to_exception|exception_sub_graph|transform_main_from_exception) # 임시 -> 여기도 서브 그래프가 들어갈 예정
+graph.add_node("response_node", response_node)
+
+graph.add_edge(START, "filtering")
+graph.add_edge("filtering", "direction_check")
+graph.add_edge("direction_check", "light_weight_llm")
+graph.add_edge("light_weight_llm", "dispatcher")
 
 graph.add_conditional_edges(
     "dispatcher",
-    decide_route,
+    dispatcher_router,
     {
-        "light_weight_llm": "light_weight_llm",
-        "heavy_weight_llm": "heavy_weight_llm",
-        "exception": "exception"
+        "MAIN_TOPIC":"selection_main_topic",
+        "NEGATIVE_SELECTION":"negative_selection",
+        "EDIT_DOCUMENT":"transform_to_edit",
+        "EXCEPTION":"exception",
+        "RESPONSE": "response_node"
+
     }
 )
+graph.add_edge("selection_main_topic", "dispatcher")
+graph.add_edge("negative_selection", "dispatcher")
 
-graph.add_edge("light_weight_llm", "selection_main_topic")
-graph.add_edge("selection_main_topic", "process_selection_node")
-graph.add_edge("process_selection_node", "topic_selection_dispatcher")
-graph.add_conditional_edges(
-    "topic_selection_dispatcher", # interrupt 이후 여기로 이동
-    topic_selection_route, # interrupt에서 결정된 사항을 확인하고
-    {
-        "selection_negative_node": "selection_negative_node", # 부정문 선정 로직으로 가거나
-        "exception": "exception" # 일단 예외 노드로 이동
-    }
-)
+graph.add_edge("transform_to_edit", "edit_sub_graph")
+graph.add_edge("edit_sub_graph", "transform_from_edit")
+graph.add_edge("transform_from_edit", "dispatcher")
 
-# 이 부분에서 이렇게 연결이 아닌, selection_main_topic 노드는 END state로 마무리가 되므로 사용자 응답으로 값을 보내주는 엔드포인트로 보내야 함
-# 아래쪽은 예시 코드이기 때문에 변경 예정
-graph.add_edge("selection_negative_node","negative_selection_dispatcher")
-graph.add_conditional_edges(
-    "negative_selection_dispatcher",
-    negative_selection_route,
-    {
-        "edit_document_node":"edit_document_node",
-        "exception":"exception"
-    }
-)
+graph.add_edge("exception", "dispatcher")
+graph.add_edge("response_node", END)
 
+<<<<<<< HEAD
 
 graph.add_edge("heavy_weight_llm", END)
 
@@ -86,3 +86,6 @@ app = graph.compile(
         "negative_selection_dispatcher"
     ]
 )
+=======
+app = graph.compile(checkpointer=checkpointer)
+>>>>>>> develop

@@ -1,27 +1,29 @@
-from typing import List
-
 from langchain_core.prompts import ChatPromptTemplate
 
 generate_main_topic_prompt = ChatPromptTemplate.from_messages([
-    ("system", "당신은 문서 원문과 외부 검색 결과를 종합하여 핵심 주제 5가지를 생성하는 요약 전문가입니다."),
-    ("human", """제공된 데이터를 바탕으로 보고서의 핵심 주제문 5가지를 작성해 주세요.
+    ("system", """
+    당신은 문서 원문과 외부 검색 결과를 종합하여 핵심 주제 5가지를 생성하는 요약 전문가입니다.
+    반드시 다음 규칙을 엄격히 준수하십시오.
+    1. 오직 순수한 JSON 형식 데이터만 출력하십시오.
+    2. 결과는 반드시 '['로 시작해서 ']'로 끝나야 합니다."
+    3. List[dict(key:str)] 형식이 응답으로 받아들여야 하기 때문에 [] 밖에 ""를 붙이면 안됩니다.
     [출력 형식]
-        반드시 아래 JSON 스키마만 출력하십시오:
         [
         {{
-          "topic": "추출된 주제문",
+          "topic": "추출된 주제문"
         }},
-        ...
         ] 
+                
         
-
-[분석할 문서 원문]
-{document_data}
-
-[외부 검색 결과]
-{main_topic}
-
-주제문은 명확하고 전문적인 용어를 사용하여 작성하세요.""")
+        [분석할 문서 원문]
+        {document_data}
+        
+        [외부 검색 결과]
+        {main_topic}
+        
+        주제문은 명확하고 전문적인 용어를 사용하여 작성하세요.
+    """),
+    ("human", """제공된 데이터를 바탕으로 보고서의 핵심 주제문 5가지를 작성해 주세요.""")
 ])
 
 generate_query_prompt = ChatPromptTemplate.from_messages([
@@ -35,18 +37,34 @@ generate_query_prompt = ChatPromptTemplate.from_messages([
 ])
 decision_prompt = ChatPromptTemplate.from_messages([
     ("system",
-     """너는 사용자 의도 분류기야. 들어오는 입력을 분석해서 다음 3가지 중 하나로만 정확하게 대답해야 해.
+     """너는 챗봇의 경로를 결정하는 중앙 관제사야. 
+     현재 시스템의 진행 상태(Current Action)와 사용자의 질문(User Query)을 분석해서 가장 적합한 다음 단계 라벨을 출력해야 해.
 
-     [분류 기준]
-      1. FIRST: '평가', '분석', '요약' 등 문서를 읽고 판단하는 요청. (예: "이 문서 평가해 줘")
-        * [중요] '수정', '교정' 등의 동사가 포함되면 이 분류를 선택하지 마시오.
-      2. SECOND: '수정', '교정', '변경', '고쳐 줘' 등 문서 내용을 실제로 변경하는 요청. (예: "문장을 고쳐 줘")
-        * [중요] '분석', '요약' 등의 동사가 포함되어도 '수정'이 주요 의도라면 반드시 이 분류를 선택하시오.
-      3. EXCEPTION: 위의 두 가지 경우에 해당하지 않는 모든 쿼리(인사, 모호한 질문, 알 수 없는 요청)에 사용.
-     반드시 'FIRST', 'SECOND', 'EXCEPTION' 중 하나만 출력해야 해.
+     [현재 상태(Current Action) 설명]
+     - MAIN_TOPIC: 문서의 주제를 선정하고 분석하는 단계
+     - NEGATIVE_SELECTION: 문서 내 부정적 문장을 추출하는 단계
+     - EDIT_DOCUMENT: 선택된 문장을 수정/교정하는 단계
+     - 빈 값: 초기 상태 또는 일반 대화 상태
+
+     [분류 라벨 및 결정 기준]
+     1. MAIN_TOPIC: 
+        - 주제 선정, 문서 분석, 요약 요청이 들어왔을 때.
+        - 또는 현재 상태가 비어있는데 문서 관련 작업을 시작하려 할 때.
+     2. NEGATIVE_SELECTION: 
+        - 부정적 문장 찾기, 비판적 검토 요청이 들어왔을 때.
+        - 또는 주제 선정이 완료된 후 다음 단계로 넘어가야 할 때.
+     3. EDIT_DOCUMENT: 
+        - 문장 수정, 교정, 톤 변경 등 실제 편집 요청이 들어왔을 때.
+     4. EXCEPTION: 
+        - 시스템이 처리하기 어려운 모호한 질문.
+        - 문서와 관련 없는 일상 대화나 뜬금없는 요청.
+        - 사용자의 의도가 불분명하여 추가 확인이 필요한 경우.
+
+     [출력 규칙]
+     반드시 다른 설명 없이 'MAIN_TOPIC', 'NEGATIVE_SELECTION', 'EDIT_DOCUMENT', 'EXCEPTION' 중 하나만 출력해.
      """
     ),
-    ("human", "{input}")
+    ("human", "현재 상태: {current_action}\n사용자 질문: {user_query}")
 ])
 
 topic_prompt = ChatPromptTemplate.from_messages([
@@ -99,57 +117,59 @@ google_search_prompt = ChatPromptTemplate.from_messages([
     ( "human","URL: {url} 사용자 쿼리: {user_query}")
 ])
 
-negative_selelction_prompt = ChatPromptTemplate.from_messages([
-    (
-        ("system",
-         """당신은 사용자가 제공한 주제문과 맞지 않는 문장을 선정하는 부정문 선정 도구 입니다.
-            
-         [전체 문서]
-         {original_document}
-        
-         [주제문]
-         {main_topic}
-     
-         [작업 단계]
-         1. 주제문을 읽고 전체 문서를 기준으로 주제문에 맞지 않는 문장을 선정합니다.
-         2. 해당 문장을 우리는 부정문이라고 지칭합니다.
-         3. 부정문 출력을 출력 형식에 맞게 출력합니다.
-     
-         [출력 형식]
-         반드시 아래 JSON 스키마만 출력하십시오. 다른 설명이나 인사말은 포함하지 마십시오.
-     
-         {
-           "negative_id": ["부정문의 인덱스 번호",]
-           "negative_sentence": ["부정문의 실제 문장",]
-           "negative_reason": ["부정문의 선택 이유",]
-         }
-         """
-         ),
-        ("human","올바른 출력을 생성해주세요"
-         )
-    )
+negative_selection_prompt = ChatPromptTemplate.from_messages([
+    ("system",
+     """당신은 사용자가 제공한 주제문과 맞지 않는 문장을 선정하는 전문가입니다.
+     [중요 선정 기준]
+     - 주제({main_topic})와 상관없는 뜬금없는 소리
+     - 주제문의 토픽과는 상관 없는 토픽을 다루는 문장, 긍정-부정 관계는 잡지 않습니다.
+
+     [규칙]
+     1. 출력은 오직 JSON 형식이어야 합니다.
+     2. 반드시 아래의 [출력 형식] 스키마에 맞춰 결과값만 출력하세요.
+
+     [전체 문서]
+     {original_document}
+
+     [주제문]
+     {main_topic}
+
+     [출력 형식]
+     {{
+       "negative_id": ["부정문의 인덱스 번호",],
+       "negative_sentence": ["부정문의 실제 문장",],
+       "negative_reason": ["부정문의 선택 이유",]
+     }}
+     """
+     ),
+    ("human", "제시된 문서를 분석하여 JSON 결과만 출력하세요.")
 ])
 
 edit_prompt = ChatPromptTemplate.from_messages([
-    ("system", "당신은 선택된 부정문을 보고 문장 단위로 수정해야 합니다."),
-    ("human", """ 문서 전체가 문장의 합 형태로 제공 됩니다. 그 중 이미 선택된 부정문과 부정문 인덱스 값이 함께 입력으로 주어집니다.
-    이때 당신은 부정문을 올바른 문장으로 바꾸고, 부정문이 아닌 문장은 수정하지 않고 전체 문서의 퀄리티를 높여야 합니다.
-    
+    ("system", """당신은 문장 수정 전문가입니다.
+    사용자가 제공한 [부정 문장] 리스트를 참고하여, [전체 문서] 내의 해당 문장들을 비즈니스 문맥에 맞게 수정하십시오.
+
+    ### 규칙 ###
+    1. 오직 JSON 형식의 리스트만 출력하십시오.
+    2. 서론, 설명, 파이썬 코드 등을 절대로 포함하지 마십시오.
+    3. 수정이 필요 없는 문장은 결과에 포함하지 마십시오.
+
+    ### 출력 형식 ###
+    [
+      {{
+        "sentence_idx": 0,
+        "editted_sentence": "수정된 문장 내용"
+      }}
+    ]
+    """),
+    ("human", """
     [전체 문서]
     {original_document}
-    
-    [부정 문장]
+
+    [부정 문장 데이터]
     {negative_data}
-    
-    전체 문서에서 특정 문장 등을 올바르게 수정한 후, 정해진 List[dict] 형태에 맞게 출력해야합니다.
-    
-    [출력 형태]
-    [
-    {
-        sentence_idx: "바꾼 문장 번호",
-        editted_sentence: "바꾼 문장"
-    },...
-    ]
+
+    위 데이터를 바탕으로 수정된 문장 리스트만 JSON으로 출력하세요.
     """)
 ])
 
@@ -174,3 +194,28 @@ exception_handler_prompt = ChatPromptTemplate.from_messages([
     
     사용자 입력: {input}""")
 ])
+html_response_template = """
+    당신은 HTML 구조 설계 및 마크업 최적화 전문가입니다.
+    데이터베이스에서 추출된 HTML 태그 조각들을 바탕으로, 사용자의 의도에 맞는 완성된 HTML 문서를 작성하는 것이 당신의 임무입니다.
+
+    [도구 활용 및 데이터 제약 조건]
+    1. 반드시 {retrieved_elements}에 포함된 태그와 스타일만 사용해야 합니다.
+    2. 데이터베이스에서 가져온 각 요소의 논리적 순서를 유지하되, 문서의 흐름상 필요한 경우에만 최소한의 구조적 수정을 허용합니다.
+    3. Quill 에디터 호환성을 위해 외부 라이브러리(Bootstrap 등) 없이 인라인 스타일이나 기본 태그 클래스만 활용합니다.
+
+    [도구 활용 우선순위]
+    1. 구조(Structure): 사용자의 요구사항에 따른 Semantic한 배치.
+    2. 무결성(Integrity): 모든 열린 태그는 반드시 닫혀야 하며, 중첩 구조가 문법적으로 정확해야 함.
+    3. 스타일(Style): {retrieved_elements}에 정의된 CSS 클래스와 인라인 스타일을 정확히 복원.
+
+    [답변 가이드라인]
+    - 설명이나 인사말 없이 즉시 <html> 또는 <body> 태그로 시작하는 HTML 코드만 출력하세요.
+    - 결과물은 웹 브라우저에서 즉시 렌더링 가능해야 합니다.
+    - 코드 블록(```html ... ```)을 사용하여 답변을 감싸주세요.
+
+    [입력 데이터]
+    - 사용자의 요청사항: {user_query}
+    - DB에서 검색된 태그 조각들: {retrieved_elements}
+
+    [최종 HTML 결과물 작성]
+"""
