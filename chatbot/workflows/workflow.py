@@ -64,7 +64,6 @@ graph.add_edge("transform_from_edit", "dispatcher")
 graph.add_edge("exception", "dispatcher")
 graph.add_edge("response_node", END)
 
-<<<<<<< HEAD
 
 graph.add_edge("heavy_weight_llm", END)
 
@@ -86,6 +85,4 @@ app = graph.compile(
         "negative_selection_dispatcher"
     ]
 )
-=======
 app = graph.compile(checkpointer=checkpointer)
->>>>>>> develop
