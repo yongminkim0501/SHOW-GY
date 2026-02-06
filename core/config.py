@@ -15,6 +15,13 @@ class Settings(BaseSettings):
         return path
 
     @property
+    def DOCUMENT_BASE_DIR(self) -> str:
+        """문서 디렉토리 구조의 루트 (teams/{team_id}/pending|published|.../members/...)."""
+        path = os.path.abspath(os.path.join(os.path.dirname(__file__), "../document"))
+        os.makedirs(path, exist_ok=True)
+        return path
+
+    @property
     def LOG_DIR(self) -> str:
         path = os.path.join(os.path.dirname(__file__), "../log")
         os.makedirs(path, exist_ok=True)

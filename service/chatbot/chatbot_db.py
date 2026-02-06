@@ -24,10 +24,10 @@ class ChatbotRepository:
     async def generate_chat_session(self, session_id, user_id, document_id, title:str = "새로운 대화"):
         try:
             new_session = ChatbotSession(
-                id = session_id,
-                user_id = user_id,
-                document_id = document_id,
-                title = title,
+                id=session_id,
+                user_id=user_id,
+                doucment_id=document_id,  # 모델 컬럼명(doucment_id)에 맞춤
+                title=title,
             )
             self.db.add(new_session)
             await self.db.commit()
@@ -65,7 +65,7 @@ class ChatbotRepository:
             result = await self.db.execute(stmt)
 
             # 결과가 있으면 True, 없으면 False
-            return result.scalar() is not None
+            return result.scalars().first() is not None
 
         except Exception:
             raise

@@ -1,5 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+
+from core.exceptions import DatabaseIntegrityError
 from models import UserTeam, BanWord, BanContext
 '''
 class UserTeam(Base):
@@ -30,23 +32,23 @@ class BanRepository:
             await self.db.commit()
             await self.db.refresh(db_ban_word_list)
             return True
-        except Exception:
+        except Exception as e:
             await self.db.rollback()
-            return False
+            raise DatabaseIntegrityError(detail=str(e))
 
     async def create_banlist_context(self, ban_context, user_id):
         try:
             db_ban_list_context = BanContext(
                 approver_id=user_id,
-                ban_context_list=ban_context
+                ban_context=ban_context
             )
             self.db.add(db_ban_list_context)
             await self.db.commit()
             await self.db.refresh(db_ban_list_context)
             return True
-        except Exception:
+        except Exception as e:
             await self.db.rollback()
-            return False
+            raise DatabaseIntegrityError(detail=str(e))
 
     async def insert_ban_word(self, approver_id: str, new_words: list):
         # 조회 로직 변경
@@ -91,14 +93,19 @@ class BanRepository:
 
     async def update_ban_context(self, approver_id: str, ban_context: str):
         try:
-            update_db_ban_context = BanContext(
-                approver_id=approver_id,
-                ban_context=ban_context
-            )
-            self.db.add(update_db_ban_context)
+            stmt = select(BanContext).where(BanContext.approver_id == approver_id)
+            result = await self.db.execute(stmt)
+            record = result.scalars().first()
+            if record:
+                record.ban_context = ban_context
+                await self.db.commit()
+                await self.db.refresh(record)
+                return record
+            new_record = BanContext(approver_id=approver_id, ban_context=ban_context)
+            self.db.add(new_record)
             await self.db.commit()
-            await self.db.refresh(update_db_ban_context)
-            return update_db_ban_context
+            await self.db.refresh(new_record)
+            return new_record
         except Exception:
             await self.db.rollback()
             raise

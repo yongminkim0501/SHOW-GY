@@ -1,6 +1,7 @@
 from fastapi import HTTPException
 
 from core.config import settings
+from core.logger import logger
 from core.security import jwt_decode
 
 
@@ -8,8 +9,9 @@ class JwtRepository:
     def __init__(self, redis_client):
         self.redis_client = redis_client
 
-    async def set_redis_refresh_token(self, token:str, user_id: str):
-        return await self.redis_client.save_redis_data(key = token, value = user_id, exp= settings.REFRESH_TOKEN_EXPIRE_MINUTES)
+    async def set_redis_refresh_token(self, token: str, user_id: str):
+        exp_seconds = settings.REFRESH_TOKEN_EXPIRE_MINUTES * 60
+        return await self.redis_client.save_redis_data(key=token, value=user_id, exp=exp_seconds)
 
     async def check_blacklist(self, token:str)->bool:
         return await self.redis_client.check_redis_data(token = token)
@@ -24,5 +26,6 @@ class JwtRepository:
     async def decode_jwt(self, token: str):
         try:
             return jwt_decode(token=token)
-        except Exception:
+        except Exception as e:
+            logger.warning("JWT decode 실패: %s", e)
             return None
