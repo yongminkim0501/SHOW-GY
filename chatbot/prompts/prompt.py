@@ -148,6 +148,7 @@ negative_selection_prompt = ChatPromptTemplate.from_messages([
 edit_prompt = ChatPromptTemplate.from_messages([
     ("system", """당신은 문장 수정 전문가입니다.
     사용자가 제공한 [부정 문장] 리스트를 참고하여, [전체 문서] 내의 해당 문장들을 비즈니스 문맥에 맞게 수정하십시오.
+    특히, [스타일 가이드]가 제공된다면 해당 톤앤매너와 규칙을 반드시 준수하여 수정하십시오.
 
     ### 규칙 ###
     1. 오직 JSON 형식의 리스트만 출력하십시오.
@@ -168,6 +169,9 @@ edit_prompt = ChatPromptTemplate.from_messages([
 
     [부정 문장 데이터]
     {negative_data}
+
+    [스타일 가이드]
+    {style_profile}
 
     위 데이터를 바탕으로 수정된 문장 리스트만 JSON으로 출력하세요.
     """)

@@ -30,6 +30,7 @@ class LangGraphState(BaseModel):
     messages: Annotated[list[BaseMessage], add_messages] = Field(default_factory=list)
     is_session_init: bool = Field(default=False)
     ai_generated_title : str = Field(default="")
+    style_profile: str = Field(default="", description="VectorDB/RDB에서 검색된 스타일/참조 정보")
 
     html_list : list[dict] = Field(default_factory=list)
     query : str = Field(default="")
@@ -86,6 +87,7 @@ class EditState(BaseModel):
     redis_original_key: str = Field(default="")
     negative_sentence_list: list[dict] = Field(default_factory=list)
     final_edit_response: list[dict] = Field(default_factory=list)
+    style_profile: str = Field(default="")
 
     class Config:
         arbitrary_types_allowed = True
