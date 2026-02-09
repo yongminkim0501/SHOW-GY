@@ -54,5 +54,12 @@ __all__ = [
     "ChatbotResponse",
     "ChatbotFinalEditData",
     "ChatbotMainTopicData",
-    "ChatbotNegativeSelectionData"
+    "ChatbotNegativeSelectionData",
+    "FirstChatbotRequest",
+    "SelectionNegativeRequest",
+    "SelectMainTopicRequest",
+    "FirstChatbotData",
+    "NegativeData",
+    "SelectMainTopicData",
+    "to_chatbot_payload"
 ]
