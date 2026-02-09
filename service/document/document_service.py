@@ -1,4 +1,4 @@
-from service.redis.redis_service import RedisClient
+from pathlib import Path
 
 from schemas import DocumentTrashResponse
 from core.document_path import move_published_to_trash
@@ -12,20 +12,19 @@ class DocumentService:
         block_list = await self.repo.formal_parse(element = soup_object)
         return block_list
 
-    async def move_to_trash(self, document_id:str, user_id:str)->DocumentTrashResponse:
+    async def move_to_trash(self, document_id: str, user_id: str) -> DocumentTrashResponse:
+        """문서 휴지통 이동. 경로/API에서는 document_id(str), 내부는 Document.id(int)로 통일."""
+        doc_id = int(document_id)
         try:
-            check = await self.repo.check_document_writer(user_id = user_id, document_id = document_id)
+            check = await self.repo.check_document_writer(user_id=user_id, document_id=doc_id)
             if not check:
-                # 예외 발생,
                 raise
 
-            file_path, team_id = await self.repo.get_file_path_and_team_id(document_id = document_id)
-            move_published_to_trash(team_id = team_id, user_id=user_id, file_name = file_path)
-            data = await self.repo.update_document_status(document_id = document_id)
-            return DocumentTrashResponse(
-                document_id = data.id
-            )
-
+            file_path, team_id = await self.repo.get_file_path_and_team_id(document_id=doc_id)
+            file_name = Path(file_path).name
+            move_published_to_trash(team_id=team_id, user_id=user_id, file_name=file_name)
+            await self.repo.update_document_status(document_id=doc_id)
+            return DocumentTrashResponse(document_id=document_id)
         except Exception:
             raise
 

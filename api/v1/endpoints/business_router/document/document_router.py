@@ -48,8 +48,9 @@ async def upload_document(
     await run_extraction_pipeline(db, new_doc.id)
     return new_doc
 
-@router.post("/approve/{doc_id}")
-async def approve_document(doc_id: int, db: AsyncSession = Depends(get_db)):
+@router.post("/approve/{document_id}")
+async def approve_document(document_id: str, db: AsyncSession = Depends(get_db)):
+    doc_id = int(document_id)
     stmt = select(Document).where(Document.id == doc_id)
     result = await db.execute(stmt)
     doc = result.scalars().first()

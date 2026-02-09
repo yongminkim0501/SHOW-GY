@@ -41,7 +41,7 @@ class DocumentRepository:
         await self.db.execute(stmt)
         await self.db.commit()
 
-    async def check_document_writer(self, user_id, document_id):
+    async def check_document_writer(self, user_id: str, document_id: int) -> bool:
         try:
             stmt = (
                 select(DocumentRelation)
@@ -57,16 +57,16 @@ class DocumentRepository:
         except Exception:
             raise
 
-    async def update_document_status(self, document_id):
+    async def update_document_status(self, document_id: int) -> None:
+        """문서 휴지통 이동 시 is_delete 플래그 설정."""
         try:
             stmt = (
                 update(Document)
                 .where(Document.id == document_id)
                 .values(is_delete=True)
             )
-            result = await self.db.execute(stmt)
-            await self.db.commit()  # 트랜잭션 반영
-            return result
+            await self.db.execute(stmt)
+            await self.db.commit()
         except Exception:
             await self.db.rollback()
             raise
