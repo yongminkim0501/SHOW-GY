@@ -1,6 +1,6 @@
 from typing import Any, Optional, List, Dict
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 class ChatbotMainTopicData(BaseModel):
     """response_type == "selection_main_topic" 일 때 data."""
@@ -95,3 +95,28 @@ def to_chatbot_payload(req: FirstChatbotRequest | SelectMainTopicRequest | Selec
     elif isinstance(req, SelectionNegativeRequest):
         base["negative_id"] = req.data.negative_id
     return base
+
+class ChatbotCallRequest(BaseModel):
+    """챗봇 API 호출용 통합 요청 (한 엔드포인트에서 모든 action 처리)."""
+    thread_id: str
+    action: ChatbotAction
+
+    query: Optional[str] = None
+    document: Optional[str] = None
+    json_document: Optional[list[dict[str, Any]]] = None
+    topic_id: Optional[str] = None
+    negative_id: Optional[str] = None
+
+    @model_validator(mode="after")
+    def check_action_fields(self):
+        if self.action == "first" and (not self.query or not self.document):
+            raise ValueError("action이 first일 때 query, document는 필수입니다.")
+        if self.action == "selection_main_topic" and not self.topic_id:
+            raise ValueError("action이 selection_main_topic일 때 topic_id는 필수입니다.")
+        if self.action == "selection_negative_topic" and not self.negative_id:
+            raise ValueError("action이 selection_negative_topic일 때 negative_id는 필수입니다.")
+        return self
+
+    def to_payload(self) -> dict[str, Any]:
+        """챗봇 API에 보낼 flat body (None 제외)."""
+        return self.model_dump(exclude_none=True)

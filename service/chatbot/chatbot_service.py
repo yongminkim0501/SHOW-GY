@@ -16,7 +16,6 @@ def _get(data: Any, key: str, default: Any = None) -> Any:
         return data.get(key, default)
     return getattr(data, key, default)
 
-
 def _ensure_serializable(value: Any) -> Any:
     """JSON 직렬화 가능하도록 변환."""
     if value is None:
