@@ -1,15 +1,15 @@
-import os
 from datetime import datetime
-from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
 
-from api.v1.depends import get_db, get_document_service, get_current_user
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from api.v1.depends import get_current_user, get_db, get_document_service
 from core.document_path import get_pending_upload_path
-from models import Document, DocumentRelation, ApproverPreference, User
+from models import ApproverPreference, Document, DocumentRelation, User
+from schemas.document_schema import DocumentStatusUpdateRequest, DocumentTrashResponse
 from service.document.document_service import DocumentService
 from service.document.extraction import run_extraction_pipeline
-from schemas.document_schema import DocumentTrashResponse, DocumentStatusUpdateRequest
 
 router = APIRouter()
 
@@ -108,7 +108,7 @@ async def get_approver_preference(approver_id: str, db: AsyncSession = Depends(g
         
     return preference.accumulated_data
 
-@router.patch("/document/{document_id}/trash", response_model=DocumentTrashResponse, status_code=status.HTTP_200_OK)
+@router.patch("/{document_id}/trash", response_model=DocumentTrashResponse, status_code=status.HTTP_200_OK)
 async def move_to_trash_document(
     document_id: str,
     service: DocumentService = Depends(get_document_service),
@@ -117,7 +117,7 @@ async def move_to_trash_document(
     return await service.move_to_trash(document_id=document_id, user_id=user.user_id)
 
 
-@router.patch("/document/{document_id}/start-editing")
+@router.patch("/{document_id}/start-editing")
 async def start_editing(
     document_id: str,
     service: DocumentService = Depends(get_document_service),
@@ -127,7 +127,7 @@ async def start_editing(
     return {"status": "success", "message": "문서가 편집 중 상태로 변경되었습니다."}
 
 
-@router.patch("/document/{document_id}/status")
+@router.patch("/{document_id}/status")
 async def release_editing_status(
     document_id: str,
     body: DocumentStatusUpdateRequest,

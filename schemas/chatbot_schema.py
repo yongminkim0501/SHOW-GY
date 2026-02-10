@@ -120,3 +120,21 @@ class ChatbotCallRequest(BaseModel):
     def to_payload(self) -> dict[str, Any]:
         """챗봇 API에 보낼 flat body (None 제외)."""
         return self.model_dump(exclude_none=True)
+
+
+FollowUpAction = Literal["selection_main_topic", "selection_negative_topic"]
+
+
+class FollowUpCallRequest(BaseModel):
+    """첫 요청 이후 주제 선택/부정문 선택 시 사용. session_id는 Query로 전달."""
+    action: FollowUpAction
+    topic_id: Optional[str] = None
+    negative_id: Optional[str] = None
+
+    @model_validator(mode="after")
+    def check_action_fields(self):
+        if self.action == "selection_main_topic" and not self.topic_id:
+            raise ValueError("action이 selection_main_topic일 때 topic_id는 필수입니다.")
+        if self.action == "selection_negative_topic" and not self.negative_id:
+            raise ValueError("action이 selection_negative_topic일 때 negative_id는 필수입니다.")
+        return self

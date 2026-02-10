@@ -62,5 +62,6 @@ __all__ = [
     "NegativeData",
     "SelectMainTopicData",
     "to_chatbot_payload",
-    "ChatbotCallRequest"
+    "ChatbotCallRequest",
+    "FollowUpCallRequest",
 ]

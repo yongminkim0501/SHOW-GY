@@ -1,12 +1,25 @@
-import httpx
-import uuid
 import json
+import uuid
 from typing import Any, Dict
 
+import httpx
 from fastapi.responses import StreamingResponse
 
 from core.config import settings
-from schemas import *
+from schemas.chatbot_schema import (
+    ChatbotExceptionData,
+    ChatbotFinalEditData,
+    ChatbotMainTopicData,
+    ChatbotNegativeSelectionData,
+    ChatbotResponse,
+    FirstChatbotData,
+    FirstChatbotRequest,
+    NegativeData,
+    SelectMainTopicData,
+    SelectMainTopicRequest,
+    SelectionNegativeRequest,
+    to_chatbot_payload,
+)
 
 def _get(data: Any, key: str, default: Any = None) -> Any:
     """data가 dict이거나 객체일 때 안전하게 필드 추출."""
@@ -100,6 +113,8 @@ class ChatBotService:
         async def stream_generator():
             accumulated_data = []
             generated_title = ""
+            # 클라이언트가 후속 요청에 사용할 수 있도록 session_id, thread_id를 첫 이벤트로 전달
+            yield f"data: {json.dumps({'type': 'session', 'session_id': document_session_id, 'thread_id': thread_id}, ensure_ascii=False)}\n\n"
             try:
                 async with httpx.AsyncClient(timeout=None) as client:
                     async with client.stream("POST", target_url, json=payload) as response:
@@ -118,7 +133,8 @@ class ChatBotService:
                                 except json.JSONDecodeError:
                                     continue
             except Exception as e:
-                yield f"data: {json.dumps({'status': 'error', 'message': str(e)})}\n\n"
+                err_msg = str(e)
+                yield f"data: {json.dumps({'type': 'error', 'status': 'error', 'message': err_msg}, ensure_ascii=False)}\n\n"
             finally:
                 if accumulated_data:
                     await self.repo.save_ai_chat_db(session_id=thread_id, data="\n".join(accumulated_data), role=False)
@@ -127,10 +143,18 @@ class ChatBotService:
 
         return StreamingResponse(stream_generator(), media_type="text/event-stream")
 
-    async def request_llm(self, query: str, document_html: str, user_id: str) -> ChatbotResponse:
+    async def request_llm(
+        self,
+        query: str,
+        document_html: str,
+        user_id: str,
+        session_id: str | None = None,
+    ) -> ChatbotResponse:
         target_url = f"{settings.SERVER_URL}/api/v1/chatbot/request"
         json_document = await self.document_service.parse_to_json_list(document_html)
-        thread_id = user_id  # 필요 시 astream과 동일 포맷으로 변경
+        document_id = "temp_doc"
+        doc_session_id = session_id or user_id
+        thread_id = f"u:{user_id}|d:{document_id}|s:{doc_session_id}"
 
         req = FirstChatbotRequest(
             thread_id=thread_id,
@@ -158,4 +182,92 @@ class ChatBotService:
                 data=serialized_data,
                 message=result_data.get("message"),
                 title=result_data.get("title", ""),
+            )
+
+    async def request_llm_follow_up(
+        self,
+        session_id: str,
+        action: str,
+        user_id: str,
+        topic_id: str | None = None,
+        negative_id: str | None = None,
+    ) -> ChatbotResponse:
+        """후속 액션(주제 선택, 부정문 선택)을 같은 thread_id로 AI에 전달."""
+        target_url = f"{settings.SERVER_URL}/api/v1/chatbot/request"
+        document_id = "temp_doc"
+        thread_id = f"u:{user_id}|d:{document_id}|s:{session_id}"
+
+        if action == "selection_main_topic":
+            if not topic_id:
+                raise ValueError("selection_main_topic 시 topic_id는 필수입니다.")
+            req = SelectMainTopicRequest(thread_id=thread_id, data=SelectMainTopicData(topic_id=topic_id))
+        elif action == "selection_negative_topic":
+            if not negative_id:
+                raise ValueError("selection_negative_topic 시 negative_id는 필수입니다.")
+            req = SelectionNegativeRequest(thread_id=thread_id, data=NegativeData(negative_id=negative_id))
+        else:
+            raise ValueError(f"지원하지 않는 후속 액션: {action}")
+
+        payload = to_chatbot_payload(req)
+
+        async with httpx.AsyncClient() as client:
+            response = await client.post(target_url, json=payload)
+            # AI가 4xx/5xx 또는 HTML 등 비정상 응답 시 500 방지
+            if response.status_code >= 400:
+                err_msg = "AI 서버 오류"
+                try:
+                    body = response.json()
+                    err_msg = body.get("message") or err_msg
+                    d = body.get("data")
+                    if isinstance(d, dict):
+                        err_msg = d.get("final_response") or err_msg
+                except Exception:
+                    pass
+                return ChatbotResponse(
+                    status="error",
+                    response_type="exception",
+                    data=ChatbotExceptionData(
+                        final_response=err_msg,
+                        exception_final_response=err_msg,
+                    ).model_dump(),
+                    message=err_msg,
+                    title="",
+                )
+            try:
+                result_data = response.json()
+            except Exception as e:
+                return ChatbotResponse(
+                    status="error",
+                    response_type="exception",
+                    data=ChatbotExceptionData(
+                        final_response="AI 응답 형식 오류",
+                        exception_final_response="AI 응답 형식 오류",
+                    ).model_dump(),
+                    message=f"AI 응답 형식 오류: {e!s}",
+                    title="",
+                )
+            response_type = result_data.get("response_type", "") or ""
+            data_raw = result_data.get("data")
+            if not isinstance(data_raw, dict):
+                data_raw = {}
+            serialized_data = await llm_response_serialization(
+                response_type=response_type,
+                data=data_raw,
+            )
+            if not isinstance(serialized_data, dict):
+                serialized_data = ChatbotExceptionData(
+                    final_response="직렬화 오류",
+                    exception_final_response="직렬화 오류",
+                ).model_dump()
+            # ChatbotResponse: title은 str만 허용, message는 Optional[str]
+            title_val = result_data.get("title")
+            title_str = title_val if isinstance(title_val, str) else ""
+            msg_val = result_data.get("message")
+            message_str = msg_val if (msg_val is None or isinstance(msg_val, str)) else str(msg_val)
+            return ChatbotResponse(
+                status=result_data.get("status", "success") or "success",
+                response_type=response_type,
+                data=serialized_data,
+                message=message_str,
+                title=title_str,
             )

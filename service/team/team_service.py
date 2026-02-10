@@ -1,7 +1,16 @@
 from core.document_path import create_team_directory, create_user_directory
 from core.exceptions import TeamNotFound
 from core.security import generate_code_user_id, random_generate_code_user_id
-from schemas import *
+from schemas.schema_base import ResponseStatus
+from schemas.team_schema import (
+    TeamGenerateResponse,
+    TeamGenerateResponseData,
+    TeamMemberDataResponse,
+    TeamMemberEditResponse,
+    TeamParticipateResponse,
+    TeamParticipateResponseData,
+    TeamUserQuitResponse,
+)
 
 
 class TeamService:
