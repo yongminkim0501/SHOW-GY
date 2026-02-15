@@ -13,6 +13,13 @@ from service.document.extraction import run_extraction_pipeline
 
 router = APIRouter()
 
+@router.post("/recent")
+async def get_recent_list(
+    user: User = Depends(get_current_user),
+    document_service : DocumentService = Depends(get_document_service)
+):
+    return document_service.get_recent_list(user_id = user.user_id)
+
 @router.post("/upload")
 async def upload_document(
     team_id: str,
