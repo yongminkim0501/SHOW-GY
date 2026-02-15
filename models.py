@@ -36,7 +36,8 @@ class Document(Base):
     extension = Column(VARCHAR(10), nullable=False)
     # status: pending -> extracted -> approved
     status = Column(VARCHAR(20), default="pending")  
-    extracted_data = Column(JSON, nullable=True) 
+    extracted_data = Column(JSON, nullable=True)
+    is_delete = Column(BOOLEAN, nullable=False)
     register_date = Column(TIMESTAMP, nullable=False, default=datetime.utcnow)
 
 # 관계 정의 테이블 
