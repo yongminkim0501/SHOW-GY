@@ -1,48 +1,30 @@
-"""
-텍스트 청킹 및 임베딩 제공.
-sentence_transformers 미설치 시 스텁 동작으로 앱 로드 가능.
-"""
 from typing import List
-
-# 기본 청크 크기(문자 수)
-DEFAULT_CHUNK_SIZE = 500
-
+from sentence_transformers import SentenceTransformer
 
 class TextProcessor:
-    """텍스트를 청크로 분할."""
+    # 청킹 관련 파라미터 로컬 관리
+    DEFAULT_CHUNK_SIZE = 500
+    DEFAULT_CHUNK_OVERLAP = 50
 
     @staticmethod
-    def split_text(text: str, chunk_size: int = DEFAULT_CHUNK_SIZE) -> List[str]:
-        if not text or not text.strip():
+    def split_text(text: str, chunk_size: int = None, overlap: int = None) -> List[str]:
+        if not text:
             return []
-        text = text.strip()
-        if len(text) <= chunk_size:
-            return [text]
+            
+        size = chunk_size or TextProcessor.DEFAULT_CHUNK_SIZE
+        step = size - (overlap or TextProcessor.DEFAULT_CHUNK_OVERLAP)
+        
         chunks = []
-        for i in range(0, len(text), chunk_size):
-            chunks.append(text[i : i + chunk_size])
+        for i in range(0, len(text), step):
+            chunks.append(text[i:i + size])
         return chunks
 
-
 class EmbeddingProvider:
-    """임베딩 벡터 생성. sentence_transformers 없으면 더미 벡터 반환."""
+    # 사용할 모델명 로컬 관리
+    MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 
     def __init__(self):
-        self._model = None
-        self._dim = 384
-        try:
-            from sentence_transformers import SentenceTransformer
-            self._model = SentenceTransformer("all-MiniLM-L6-v2")
-            self._dim = self._model.get_sentence_embedding_dimension()
-        except Exception:
-            pass
+        self.model = SentenceTransformer(self.MODEL_NAME)
 
-    def get_embeddings(self, chunks: List[str]) -> List[List[float]]:
-        if self._model is not None:
-            import numpy as np
-            arr = self._model.encode(chunks)
-            if hasattr(arr, "tolist"):
-                return arr.tolist()
-            return [list(row) for row in arr]
-        # 스텁: 동일 길이의 더미 벡터
-        return [[0.0] * self._dim for _ in chunks]
+    def get_embeddings(self, texts: List[str]):
+        return self.model.encode(texts)
