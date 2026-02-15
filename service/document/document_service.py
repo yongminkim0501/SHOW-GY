@@ -7,6 +7,9 @@ class DocumentService:
     def __init__(self, repo):
         self.repo = repo
 
+    async def get_recent_list(self, user_id: str):
+        return 0
+
     async def parse_to_json_list(self, document_html: str):
         soup_object = await self.repo.get_soup_object(html_input=document_html)
         block_list = await self.repo.formal_parse(element = soup_object)

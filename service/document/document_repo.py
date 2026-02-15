@@ -1,12 +1,44 @@
 import uuid
-from sqlalchemy import select, delete, and_,update
+from sqlalchemy import select, delete, and_, update, desc
 from bs4 import BeautifulSoup
 
-from models import Document, DocumentRelation
+from models import Document, DocumentRelation, RecentDocument
 
 class DocumentRepository:
     def __init__(self, db):
         self.db = db
+
+    async def get_recent_list_by_user_id(self, user_id: str):
+        try:
+            stmt = (
+                select(
+                    RecentDocument.doucment_id,
+                    RecentDocument.accessed_at,
+                    Document.title,
+                    Document.extension,
+                    Document.file_path,
+                    Document.status
+                )
+                .join(Document, RecentDocument.document_id == Document.id)
+                .where(RecentDocument.user_id == user_id)
+                .order_by(desc(RecentDocument.accessed_at))
+                .limit(10)
+            )
+            result = await self.db.execute(stmt)
+
+            recent_documents = []
+            for row in result.all():
+                recent_documents.append({
+                    "document_id": row.document_id,
+                    "title": row.title,
+                    "extension": row.extension,
+                    "file_path": row.file_path,
+                    "status": row.status,
+                    "accessed_at": row.accessed_at
+                })
+            return recent_documents
+        except Exception:
+            raise
 
     async def get_file_path_and_team_info(self, document_id: int):
         try:
