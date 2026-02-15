@@ -1,9 +1,16 @@
-from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
 
-from core.exceptions import InvalidEmailCheck, UserNotFoundByEmail, NotMatchUserIdAndEmail, EmailSendError
-from schemas import *
 from core.config import settings
+from core.exceptions import EmailSendError, InvalidEmailCheck, NotMatchUserIdAndEmail, UserNotFoundByEmail
+from schemas.email_schema import (
+    EmailGenerateResponse,
+    EmailRequest,
+    EmailResponseData,
+    EmailVerificationResponse,
+    OnlyEmailMatchResponse,
+)
+from schemas.schema_base import ResponseStatus
 from service.oauth.email_html_body import get_html_data
 
 class MailService:
