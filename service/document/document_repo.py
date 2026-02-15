@@ -3,12 +3,13 @@ from sqlalchemy import select, delete, and_, update, desc
 from bs4 import BeautifulSoup
 
 from models import Document, DocumentRelation, RecentDocument
+from schemas import RecentDocumentData
 
 class DocumentRepository:
     def __init__(self, db):
         self.db = db
 
-    async def get_recent_list_by_user_id(self, user_id: str):
+    async def get_recent_list_by_user_id(self, user_id: str) -> list[RecentDocumentData]:
         try:
             stmt = (
                 select(
@@ -26,17 +27,8 @@ class DocumentRepository:
             )
             result = await self.db.execute(stmt)
 
-            recent_documents = []
-            for row in result.all():
-                recent_documents.append({
-                    "document_id": row.document_id,
-                    "title": row.title,
-                    "extension": row.extension,
-                    "file_path": row.file_path,
-                    "status": row.status,
-                    "accessed_at": row.accessed_at
-                })
-            return recent_documents
+            result_mapping_object = result.mappings().all()
+            return [RecentDocumentData(**item) for item in result_mapping_object]
         except Exception:
             raise
 

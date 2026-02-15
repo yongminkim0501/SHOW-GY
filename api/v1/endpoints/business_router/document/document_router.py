@@ -7,13 +7,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.v1.depends import get_current_user, get_db, get_document_service
 from core.document_path import get_pending_upload_path
 from models import ApproverPreference, Document, DocumentRelation, User
+from schemas import RecentDocumentResponse
 from schemas.document_schema import DocumentStatusUpdateRequest, DocumentTrashResponse
 from service.document.document_service import DocumentService
 from service.document.extraction import run_extraction_pipeline
 
 router = APIRouter()
 
-@router.post("/recent")
+@router.post("/recent", response_model = RecentDocumentResponse)
 async def get_recent_list(
     user: User = Depends(get_current_user),
     document_service : DocumentService = Depends(get_document_service)
