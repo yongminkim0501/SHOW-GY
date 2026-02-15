@@ -90,3 +90,13 @@ class ChatMessage(Base):
     role = Column(BOOLEAN, nullable=False)  # True => user, False => chatbot
     raw_content = Column(JSON, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+class RecentDocument(Base):
+    __tablename__ = "recent_document"
+    user_id = Column(VARCHAR(20), primary_key=True,nullable=False)
+    doucment_id = Column(VARCHAR(50), primary_key=True, nullable=True)
+    accessed_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now() # 접근 시간은 계속해서 업데이트
+    )
