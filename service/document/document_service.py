@@ -1,11 +1,22 @@
 from pathlib import Path
 
-from schemas import DocumentTrashResponse
+from schemas import DocumentTrashResponse, RecentDocumentResponse
 from core.document_path import move_published_to_trash
 
 class DocumentService:
     def __init__(self, repo):
         self.repo = repo
+
+    async def get_recent_list(self, user_id: str) -> RecentDocumentResponse | any:
+        try:
+            result_list = await self.repo.get_recent_list_by_user_id(user_id = user_id)
+            return RecentDocumentResponse(
+                status = "success",
+                data = result_list
+            )
+        except Exception:
+            raise
+
 
     async def parse_to_json_list(self, document_html: str):
         soup_object = await self.repo.get_soup_object(html_input=document_html)

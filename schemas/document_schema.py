@@ -63,3 +63,15 @@ class DocumentStatus:
 class DocumentStatusUpdateRequest(BaseModel):
     """편집 해제 시 허용 상태: pending 또는 approved"""
     status: Literal["pending", "approved"]
+
+class RecentDocumentData(BaseModel):
+    document_id : str
+    title: str
+    extension : str
+    file_path : str
+    status : str
+    access_at : datetime
+
+class RecentDocumentResponse(BaseModel):
+    status : str
+    data : list[RecentDocumentData]
