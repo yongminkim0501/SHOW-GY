@@ -1,22 +1,37 @@
 from pathlib import Path
 
 from schemas import DocumentTrashResponse, RecentDocumentResponse
-from core.document_path import move_published_to_trash
+from core.document_path import move_published_to_trash, create_user_directory
+
+def _team_ids_from_file_paths(file_paths: list[str]) -> set[str]:
+    """DB file_path 형식(…/teams/{team_id}/pending|published/…)에서 team_id 목록 추출."""
+    team_ids: set[str] = set()
+    for path in file_paths:
+        if not path or "teams/" not in path:
+            continue
+        parts = path.split("teams/", 1)[1].split("/")
+        if parts:
+            team_ids.add(parts[0])
+    return team_ids
+
 
 class DocumentService:
     def __init__(self, repo):
         self.repo = repo
 
     async def get_recent_list(self, user_id: str) -> RecentDocumentResponse | any:
+        """최신 문서함 목록 조회 + 해당 유저의 팀별 실제 폴더(members/{user_id}/drafts, trash) 보장."""
         try:
-            result_list = await self.repo.get_recent_list_by_user_id(user_id = user_id)
-            return RecentDocumentResponse(
-                status = "success",
-                data = result_list
-            )
+            result_list = await self.repo.get_recent_list_by_user_id(user_id=user_id)
+            file_paths = [item.file_path for item in result_list if getattr(item, "file_path", None)]
+            for team_id in _team_ids_from_file_paths(file_paths):
+                try:
+                    create_user_directory(team_id=team_id, user_id=user_id)
+                except Exception:
+                    pass
+            return RecentDocumentResponse(status="success", data=result_list)
         except Exception:
             raise
-
 
     async def parse_to_json_list(self, document_html: str):
         soup_object = await self.repo.get_soup_object(html_input=document_html)

@@ -17,6 +17,27 @@ class TeamService:
     def __init__(self, crud):
         self.crud = crud
 
+    async def get_team_code_by_team_name(self, team_name: str):
+        try:
+            team_code = await self.crud.get_team_code_by_team_name_repo(team_name=team_name)
+            return team_code
+        except Exception :
+            raise
+
+    async def get_leader_id_by_team_code(self, team_code : str):
+        try:
+            leader_id = self.get_leader_id_by_team_code(team_code = team_code)
+            return leader_id
+        except Exception:
+            raise
+
+    async def get_team_by_user_id(self, user_id : str):
+        try:
+            team_id = self.crud.find_team_by_user_id(user_id = user_id)
+            return team_id
+        except Exception:
+            raise
+
     async def member_edit(self, team_code : str, delete_member: list[str], user_id : str)->TeamMemberEditResponse:
         try:
             leader_check = await self.crud.check_is_leader(team_code = team_code, user_id = user_id)

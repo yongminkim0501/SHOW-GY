@@ -1,5 +1,5 @@
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, delete, and_
+from sqlalchemy import select, delete, and_, func
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from core.exceptions import TeamIntegrityError, TeamAlreadyHasLeader, InternalServerError
@@ -8,6 +8,21 @@ from models import UserTeam, Team
 class TeamCRUD:
     def __init__(self, db: AsyncSession):
         self.db = db
+
+    async def get_team_code_by_team_name_repo(self, team_name: str, threshold: float = 0.3):
+        stmt = (
+            select(Team)
+            .where(func.similarity(Team.team_name, team_name)>threshold)
+            .order_by(func.similarity(Team.team_name).desc())
+            .limit(1)
+        )
+        result = await self.db.execute(stmt)
+        return result.scalars().first()
+
+    async def find_team_by_user_id(self, user_id: str):
+        stmt = select(UserTeam.team_id).where(UserTeam.user_id == user_id)
+        result = await self.db.execute(stmt)
+        return result.scalars.first()
 
     async def find_team_by_team_code(self, team_code: str):
         stmt = select(Team).where(Team.team_id == team_code)
