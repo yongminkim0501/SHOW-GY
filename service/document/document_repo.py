@@ -3,14 +3,61 @@ from sqlalchemy import select, delete, and_, update, desc, cast
 from sqlalchemy.types import Integer
 from bs4 import BeautifulSoup
 
-from models import Document, DocumentRelation, RecentDocument
-from schemas import RecentDocumentData
+from models import Document, DocumentRelation, RecentDocument, AllTrashDocument
+from schemas import DocumentDataSchema
 
 class DocumentRepository:
     def __init__(self, db):
         self.db = db
 
-    async def get_recent_list_by_user_id(self, user_id: str) -> list[RecentDocumentData]:
+    async def delete_document_in_trash(self, user_id: str, list_document_id: list[str]):
+        try:
+            stmt_trash = delete(AllTrashDocument).where(
+                (AllTrashDocument.document_id.in_(list_document_id)) &
+                (AllTrashDocument.user_id == user_id)
+            )
+            stmt_document = delete(Document).where(
+                (Document.id.in_(list_document_id))
+            )
+            stmt_relation = delete(DocumentRelation).where(
+                (DocumentRelation.in_(list_document_id)) &
+                (DocumentRelation.creator_id == user_id)
+            )
+
+            self.db.execute(stmt_document)
+            self.db.execute(stmt_relation)
+            self.db.execute(stmt_trash)
+
+            await self.db.commit()
+            return True
+        except Exception:
+            self.db.rollback()
+            raise
+
+    async def register_trash_document(self, user_id : str, document_id: str):
+        try:
+            trash = AllTrashDocument(
+                user_id = user_id,
+                document_id = document_id
+            )
+            self.db.add(trash)
+
+            await self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+
+    async def get_trash_file_path(self, user_id : str) -> list[DocumentDataSchema]:
+        try:
+            stmt = (
+                select(
+
+                )
+            )
+        except Exception:
+            raise
+
+    async def get_recent_list_by_user_id(self, user_id: str) -> list[DocumentDataSchema]:
         """최신 문서함 목록 조회. RecentDocument는 doucment_id(VARCHAR) 사용, Document.id와는 cast로 조인."""
         try:
             stmt = (
@@ -32,7 +79,7 @@ class DocumentRepository:
             )
             result = await self.db.execute(stmt)
             result_mapping_object = result.mappings().all()
-            return [RecentDocumentData(**item) for item in result_mapping_object]
+            return [DocumentDataSchema(**item) for item in result_mapping_object]
         except Exception:
             raise
 

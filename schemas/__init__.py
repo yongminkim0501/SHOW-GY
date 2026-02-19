@@ -52,5 +52,9 @@ __all__ = [
     "TeamMemberEditResponse",
     "TeamUserQuitResponse",
     "TeamMemberDataResponse",
-    "DocumentTrashResponse"
+    "DocumentTrashResponse",
+    "DocumentDataSchema",
+    "GetAllDocumentResponse",
+    "GetTrashResponse",
+    "DeleteResponse"
 ]

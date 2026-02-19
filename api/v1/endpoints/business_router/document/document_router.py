@@ -7,13 +7,28 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.v1.depends import get_current_user, get_db, get_document_service, get_team_service
 from core.document_path import get_pending_upload_path
 from models import ApproverPreference, Document, DocumentRelation, User
-from schemas import RecentDocumentResponse
+from schemas import RecentDocumentResponse, GetTrashResponse, DeleteResponse
 from schemas.document_schema import DocumentStatusUpdateRequest, DocumentTrashResponse
 from service.document.document_service import DocumentService
 from service.document.extraction import run_extraction_pipeline
 from service.team.team_service import TeamService
 
 router = APIRouter()
+
+@router.delete("/trash", response_model = DeleteResponse)
+async def delete_trash_document(
+        document_id : list[str],
+        user: User = Depends(get_current_user),
+        document_service : DocumentService = Depends(get_document_service)
+):
+    return await document_service.delete_document_in_trash(user_id=user.user_id, document_id=document_id)
+
+@router.get("/trash", response_model=GetTrashResponse)
+async def get_trash_document_list(
+        user: User = Depends(get_current_user),
+        document_service: DocumentService = Depends(get_document_service)
+):
+    return await document_service.get_trash_list(user_id = user.user_id)
 
 @router.post("/recent", response_model = RecentDocumentResponse)
 async def get_recent_list(
@@ -127,10 +142,10 @@ async def get_approver_preference(approver_id: str, db: AsyncSession = Depends(g
 @router.patch("/{document_id}/trash", response_model=DocumentTrashResponse, status_code=status.HTTP_200_OK)
 async def move_to_trash_document(
     document_id: str,
-    service: DocumentService = Depends(get_document_service),
+    document_service: DocumentService = Depends(get_document_service),
     user: User = Depends(get_current_user),
 ):
-    return await service.move_to_trash(document_id=document_id, user_id=user.user_id)
+    return await document_service.move_to_trash(document_id=document_id, user_id=user.user_id)
 
 
 @router.patch("/{document_id}/start-editing")

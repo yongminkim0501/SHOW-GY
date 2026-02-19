@@ -6,7 +6,6 @@ from core.exceptions import DocumentPathError
 
 BASE_DIR = Path("/show-gy-backend/document")
 
-
 def get_pending_upload_path(team_id: str, original_filename: str) -> tuple[Path, str]:
     """
     팀 pending 디렉토리에 저장할 경로 생성. (절대 경로, DB 저장용 문자열)

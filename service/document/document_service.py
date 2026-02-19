@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from schemas import DocumentTrashResponse, RecentDocumentResponse
+from schemas import DocumentTrashResponse, RecentDocumentResponse, GetTrashResponse, DeleteResponse
 from core.document_path import move_published_to_trash, create_user_directory
 
 def _team_ids_from_file_paths(file_paths: list[str]) -> set[str]:
@@ -18,6 +18,22 @@ def _team_ids_from_file_paths(file_paths: list[str]) -> set[str]:
 class DocumentService:
     def __init__(self, repo):
         self.repo = repo
+
+    async def delete_document_in_trash(self, user_id: str, document_id: list[str])->DeleteResponse:
+        try:
+            check = await self.repo.delete_document_in_trash(user_id = user_id, document_id = document_id)
+            if check : return DeleteResponse(status="Success", message= "삭제에 성공하였습니다.")
+            return DeleteResponse(status="False", message="삭제에 실패하였습니다.")
+        except Exception:
+            raise
+
+    async def get_trash_list(self, user_id: str)-> GetTrashResponse | any:
+        try:
+            list_file_path = await self.repo.get_trash_file_path(user_id = user_id)
+
+
+        except Exception:
+            raise
 
     async def get_recent_list(self, user_id: str) -> RecentDocumentResponse | any:
         """최신 문서함 목록 조회 + 해당 유저의 팀별 실제 폴더(members/{user_id}/drafts, trash) 보장."""
@@ -49,6 +65,7 @@ class DocumentService:
             file_path, team_id = await self.repo.get_file_path_and_team_id(document_id=doc_id)
             file_name = Path(file_path).name
             move_published_to_trash(team_id=team_id, user_id=user_id, file_name=file_name)
+            await self.repo.register_trash_document(user_id = user_id, document_id = document_id)
             await self.repo.update_document_status(document_id=doc_id)
             return DocumentTrashResponse(document_id=document_id)
         except Exception:

@@ -92,6 +92,11 @@ class ChatMessage(Base):
     raw_content = Column(JSON, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
+class AllTrashDocument(Base):
+    __tablename__ = "trash_document"
+    user_id = Column(VARCHAR(20), primary_key=True,nullable=False)
+    document_id = Column(VARCHAR(50), primary_key=True, nullable=True)
+
 class RecentDocument(Base):
     __tablename__ = "recent_document"
     user_id = Column(VARCHAR(20), primary_key=True,nullable=False)
