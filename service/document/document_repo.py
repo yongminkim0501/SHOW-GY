@@ -47,14 +47,36 @@ class DocumentRepository:
             self.db.rollback()
             raise
 
-    async def get_trash_file_path(self, user_id : str) -> list[DocumentDataSchema]:
+    async def get_trash_file_path(self, user_id: str) -> list[DocumentDataSchema]:
+        """
+        사용자의 휴지통에 있는 모든 문서 정보를 반환합니다.
+        """
         try:
+            # 1. 쿼리 구성: AllTrashDocument와 Document 테이블 조인
             stmt = (
                 select(
-
+                    Document.id.label("document_id"),  # 스키마 필드명과 맞춤
+                    Document.title,
+                    Document.file_path,
+                    Document.extension,
+                    Document.status,
+                    Document.register_date
                 )
+                .join(
+                    AllTrashDocument,
+                    Document.id == AllTrashDocument.document_id
+                )
+                .where(AllTrashDocument.user_id == user_id)
             )
-        except Exception:
+
+            result = await self.db.execute(stmt)
+
+            rows = result.mappings().all()
+            return [DocumentDataSchema(**row) for row in rows]
+
+        except Exception as e:
+            # 로그 출력 후 예외 전파
+            print(f"Error fetching trash documents for user {user_id}: {e}")
             raise
 
     async def get_recent_list_by_user_id(self, user_id: str) -> list[DocumentDataSchema]:
