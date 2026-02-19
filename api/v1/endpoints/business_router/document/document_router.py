@@ -7,13 +7,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.v1.depends import get_current_user, get_db, get_document_service, get_team_service
 from core.document_path import get_pending_upload_path
 from models import ApproverPreference, Document, DocumentRelation, User
-from schemas import RecentDocumentResponse, GetTrashResponse, DeleteResponse
+from schemas import RecentDocumentResponse, GetTrashResponse, DeleteResponse, GetAllDocumentResponse
 from schemas.document_schema import DocumentStatusUpdateRequest, DocumentTrashResponse
 from service.document.document_service import DocumentService
 from service.document.extraction import run_extraction_pipeline
 from service.team.team_service import TeamService
 
 router = APIRouter()
+
+@router.post("/all", response_model = GetAllDocumentResponse)
+async def get_all_document(
+        user: User = Depends(get_current_user),
+        document_service : DocumentService = Depends(get_document_service)
+):
+    return await document_service.get_all_list(user_id = user.user_id)
+
 
 @router.delete("/trash", response_model = DeleteResponse)
 async def delete_trash_document(
