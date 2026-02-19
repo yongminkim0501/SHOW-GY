@@ -11,11 +11,22 @@ from schemas.team_schema import (
     TeamParticipateResponseData,
     TeamUserQuitResponse,
 )
+from schemas import UserTeamResponse, TeamResponseData
 
 
 class TeamService:
     def __init__(self, crud):
         self.crud = crud
+
+    async def get_all_team_name_by_user_id(self, user_id: str)->UserTeamResponse:
+        try:
+            find_all_team : TeamResponseData = self.crud.find_all_team_by_user_id(user_id = user_id)
+            return UserTeamResponse(
+                status = "success",
+                data = find_all_team
+            )
+        except Exception:
+            raise
 
     async def get_team_code_by_team_name(self, team_name: str):
         try:

@@ -56,5 +56,7 @@ __all__ = [
     "DocumentDataSchema",
     "GetAllDocumentResponse",
     "GetTrashResponse",
-    "DeleteResponse"
+    "DeleteResponse",
+    "TeamResponseData",
+    "UserTeamResponse"
 ]
