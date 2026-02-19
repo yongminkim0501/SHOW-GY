@@ -1,14 +1,52 @@
 import uuid
 from sqlalchemy import select, delete, and_, update, desc, cast
 from sqlalchemy.types import Integer
+from sqlalchemy.orm import aliased
 from bs4 import BeautifulSoup
 
-from models import Document, DocumentRelation, RecentDocument, AllTrashDocument
+from models import Document, DocumentRelation, RecentDocument, AllTrashDocument, UserTeam
 from schemas import DocumentDataSchema
 
 class DocumentRepository:
     def __init__(self, db):
         self.db = db
+
+    async def get_all_document_list(self, user_id: str):
+        try:
+            LeaderUser = aliased(UserTeam)
+            stmt = (
+                select(
+                    Document.title,
+                    Document.file_path,
+                    Document.register_date,
+                    RecentDocument.accessed_at,
+                    UserTeam.team_id,
+                    LeaderUser.user_id.label("leader_name")
+                )
+                .join(DocumentRelation, DocumentRelation.document_id == Document.document_id)
+                .join(RecentDocument,
+                      (RecentDocument.document_id == Document.document_id) & (RecentDocument.user_id == user_id))
+                .join(UserTeam, UserTeam.user_id == user_id)  # 현재 사용자의 팀 찾기
+                .join(LeaderUser, (LeaderUser.team_id == UserTeam.team_id) & (LeaderUser.leader == True))  # 그 팀의 리더 찾기
+                .where(DocumentRelation.user_id == user_id)
+            )
+
+            result = await self.db.execute(stmt)
+            rows = result.mappings().all()  # dict 형태처럼 접근 가능하게 변환
+
+            # 2. 리스트 컴프리헨션을 사용하여 스키마로 변환
+            return [
+                DocumentDataSchema(
+                    title=row["title"],
+                    file_path=row["file_path"],
+                    team_id=row["team_id"],
+                    team_leader=row["leader_name"],
+                    access_at=row["accessed_at"]
+                )
+                for row in rows
+            ]
+        except Exception:
+            raise
 
     async def delete_document_in_trash(self, user_id: str, list_document_id: list[str]):
         try:
@@ -52,57 +90,113 @@ class DocumentRepository:
         사용자의 휴지통에 있는 모든 문서 정보를 반환합니다.
         """
         try:
-            # 1. 쿼리 구성: AllTrashDocument와 Document 테이블 조인
+            # 리더 정보를 가져오기 위한 UserTeam 별칭(Alias) 설정
+            LeaderUser = aliased(UserTeam)
+
             stmt = (
                 select(
-                    Document.id.label("document_id"),  # 스키마 필드명과 맞춤
                     Document.title,
                     Document.file_path,
-                    Document.extension,
-                    Document.status,
-                    Document.register_date
+                    UserTeam.team_id,
+                    LeaderUser.user_id.label("team_leader"),  # 스키마 필드명에 맞춤
+                    RecentDocument.accessed_at.label("access_at")  # 스키마 필드명에 맞춤
                 )
                 .join(
                     AllTrashDocument,
                     Document.id == AllTrashDocument.document_id
                 )
+                # 최근 접근 기록은 없을 수도 있으므로 outerjoin 사용
+                .outerjoin(
+                    RecentDocument,
+                    (RecentDocument.document_id == Document.id) & (RecentDocument.user_id == user_id)
+                )
+                # 사용자의 팀 정보를 가져오기 위한 조인
+                .join(
+                    UserTeam,
+                    UserTeam.user_id == user_id
+                )
+                # 해당 팀의 리더 정보를 가져오기 위한 조인
+                .join(
+                    LeaderUser,
+                    (LeaderUser.team_id == UserTeam.team_id) & (LeaderUser.leader == True)
+                )
                 .where(AllTrashDocument.user_id == user_id)
             )
 
             result = await self.db.execute(stmt)
-
             rows = result.mappings().all()
-            return [DocumentDataSchema(**row) for row in rows]
+
+            # 동일한 양식의 스키마 리스트로 반환
+            return [
+                DocumentDataSchema(
+                    title=row["title"],
+                    file_path=row["file_path"],
+                    team_id=row["team_id"],
+                    team_leader=row["team_leader"],
+                    access_at=row["access_at"]
+                )
+                for row in rows
+            ]
 
         except Exception as e:
-            # 로그 출력 후 예외 전파
-            print(f"Error fetching trash documents for user {user_id}: {e}")
+            # 에러 핸들링 로직 (로그 출력 등)
+            print(f"Error fetching trash documents: {e}")
             raise
 
     async def get_recent_list_by_user_id(self, user_id: str) -> list[DocumentDataSchema]:
-        """최신 문서함 목록 조회. RecentDocument는 doucment_id(VARCHAR) 사용, Document.id와는 cast로 조인."""
+        """
+        최신 문서함 목록 조회 (팀 정보 및 리더 정보 포함).
+        RecentDocument의 document_id(VARCHAR)를 Document.id(Integer)와 cast 조인합니다.
+        """
         try:
+            # 리더 정보를 조회하기 위한 별칭 설정
+            LeaderUser = aliased(UserTeam)
+
             stmt = (
                 select(
-                    RecentDocument.doucment_id.label("document_id"),
-                    RecentDocument.accessed_at.label("access_at"),
                     Document.title,
-                    Document.extension,
                     Document.file_path,
-                    Document.status,
+                    UserTeam.team_id,
+                    LeaderUser.user_id.label("team_leader"),
+                    RecentDocument.accessed_at.label("access_at")
                 )
                 .join(
                     Document,
-                    Document.id == cast(RecentDocument.doucment_id, Integer),
+                    Document.id == cast(RecentDocument.doucment_id, Integer)  # 오타 주의: doucment_id
+                )
+                # 사용자의 팀 정보를 가져오기 위한 조인
+                .join(
+                    UserTeam,
+                    UserTeam.user_id == user_id
+                )
+                # 해당 팀의 리더 정보를 가져오기 위한 조인
+                .join(
+                    LeaderUser,
+                    (LeaderUser.team_id == UserTeam.team_id) & (LeaderUser.leader == True)
                 )
                 .where(RecentDocument.user_id == user_id)
                 .order_by(desc(RecentDocument.accessed_at))
                 .limit(10)
             )
+
             result = await self.db.execute(stmt)
-            result_mapping_object = result.mappings().all()
-            return [DocumentDataSchema(**item) for item in result_mapping_object]
-        except Exception:
+            rows = result.mappings().all()
+
+            # DocumentDataSchema 양식에 맞춰 리스트 반환
+            return [
+                DocumentDataSchema(
+                    title=row["title"],
+                    file_path=row["file_path"],
+                    team_id=row["team_id"],
+                    team_leader=row["team_leader"],
+                    access_at=row["access_at"]
+                )
+                for row in rows
+            ]
+
+        except Exception as e:
+            # 에러 로깅 추가 권장
+            print(f"Error in get_recent_list: {e}")
             raise
 
     async def get_file_path_and_team_info(self, document_id: int):

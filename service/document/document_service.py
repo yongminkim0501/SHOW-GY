@@ -1,6 +1,7 @@
 from pathlib import Path
 
-from schemas import DocumentTrashResponse, RecentDocumentResponse, GetTrashResponse, DeleteResponse, DocumentDataSchema
+from schemas import DocumentTrashResponse, RecentDocumentResponse, GetTrashResponse, DeleteResponse, DocumentDataSchema, \
+    GetAllDocumentResponse
 from core.document_path import move_published_to_trash, create_user_directory
 
 def _team_ids_from_file_paths(file_paths: list[str]) -> set[str]:
@@ -18,6 +19,17 @@ def _team_ids_from_file_paths(file_paths: list[str]) -> set[str]:
 class DocumentService:
     def __init__(self, repo):
         self.repo = repo
+
+    async def get_all_list(self, user_id: str)->GetAllDocumentResponse:
+        try:
+            list_data:list[DocumentDataSchema] = self.repo.get_all_document_list(user_id = user_id)
+
+            return GetAllDocumentResponse(
+                status = "success",
+                data = list_data
+            )
+        except Exception:
+            raise
 
     async def delete_document_in_trash(self, user_id: str, document_id: list[str])->DeleteResponse:
         try:
