@@ -1,9 +1,16 @@
-from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
 
-from core.exceptions import InvalidEmailCheck, UserNotFoundByEmail, NotMatchUserIdAndEmail, EmailSendError
-from schemas import *
 from core.config import settings
+from core.exceptions import EmailSendError, InvalidEmailCheck, NotMatchUserIdAndEmail, UserNotFoundByEmail
+from schemas.email_schema import (
+    EmailGenerateResponse,
+    EmailRequest,
+    EmailResponseData,
+    EmailVerificationResponse,
+    OnlyEmailMatchResponse,
+)
+from schemas.schema_base import ResponseStatus
 from service.oauth.email_html_body import get_html_data
 
 class MailService:
@@ -41,19 +48,29 @@ class MailService:
         return await self.__request_email_with_id(email=email, user_id=user_id)
 
     async def __request_email(self, email: str):
+        # 회원가입 단계: 유저가 없어도 True 반환
         user_by_email = await self.user_crud.get_by_email(email)
-        if not user_by_email:
-            raise UserNotFoundByEmail(email=email)
         return True
 
     async def __request_email_with_id(self, email: str, user_id: str):
         user_by_email = await self.user_crud.get_by_email(email)
-        if not user_by_email:
-            raise UserNotFoundByEmail(email=email)
-
-        if user_by_email.user_id != user_id:
-            raise NotMatchUserIdAndEmail()
+        if user_by_email:
+            if user_by_email.user_id != user_id:
+                raise NotMatchUserIdAndEmail()
+            return True
+        # 회원가입 단계(DB에 없음)도 True 반환
         return True
+
+    async def match_email(self, email: str, code: int):
+        check = await self.mail_repository.match_email(email=email, code=code)
+        if check is False:
+            raise InvalidEmailCheck()
+        check_user = await self.user_crud.get_by_email(email=email)
+        user_id = check_user.user_id if check_user else None
+        return EmailVerificationResponse(
+            status=ResponseStatus.SUCCESS,
+            data=EmailResponseData(user_id=user_id) if user_id else None
+        )
 
     def __generate_msg(self, verify_num: int, email: str):
         msg = MIMEMultipart()
@@ -68,7 +85,7 @@ class MailService:
     async def send_verfification(self, email: str):
         verify_nm = await self.mail_repository.send_verification_nm(email=email)
         msg = self.__generate_msg(verify_num=verify_nm, email=email)
-        
+
         check = await self.sender.send_email(msg, email=email)
         if check is True:
             return check

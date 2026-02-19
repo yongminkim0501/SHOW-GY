@@ -36,7 +36,8 @@ class Document(Base):
     extension = Column(VARCHAR(10), nullable=False)
     # status: pending -> extracted -> approved
     status = Column(VARCHAR(20), default="pending")  
-    extracted_data = Column(JSON, nullable=True) 
+    extracted_data = Column(JSON, nullable=True)
+    is_delete = Column(BOOLEAN, nullable=False)
     register_date = Column(TIMESTAMP, nullable=False, default=datetime.utcnow)
 
 # 관계 정의 테이블 
@@ -76,9 +77,9 @@ class BanContext(Base):
 
 class ChatbotSession(Base):
     __tablename__ = "chatbot_session"
-    id = Column(VARCHAR(20), primary_key=True, nullable=False)
+    id = Column(VARCHAR(255), primary_key=True, nullable=False)  # thread_id (u:...|d:...|s:...)
     user_id = Column(VARCHAR(20), nullable=False)
-    doucment_id = Column(INTEGER(unsigned=True), primary_key=True, autoincrement=True) # 임시로 document의 PK로 맞춰놨지만, VARCHAR로 바꿔야 함
+    doucment_id = Column(VARCHAR(50), nullable=True)  # document_id (예: temp_doc). SQLite 호환으로 PK/autoincrement 제거
     title = Column(VARCHAR(50), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
@@ -86,7 +87,22 @@ class ChatbotSession(Base):
 class ChatMessage(Base):
     __tablename__ = "chatbot_message"
     id = Column(INTEGER(unsigned=True), primary_key=True, autoincrement=True)
-    session_id = Column(VARCHAR(20), primary_key=True, nullable=False) # Chatbot Session의 id를 의미
-    role = Column(BOOLEAN, nullable=False) # True => user, False => chatbot
-    raw_content = Column(JSON, nullable=False) # 응답 값, 혹은 요청 값과 동일하게 저장
+    session_id = Column(VARCHAR(255), nullable=False, index=True)  # ChatbotSession.id. SQLite 호환으로 PK에서 제거
+    role = Column(BOOLEAN, nullable=False)  # True => user, False => chatbot
+    raw_content = Column(JSON, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+class AllTrashDocument(Base):
+    __tablename__ = "trash_document"
+    user_id = Column(VARCHAR(20), primary_key=True,nullable=False)
+    document_id = Column(VARCHAR(50), primary_key=True, nullable=True)
+
+class RecentDocument(Base):
+    __tablename__ = "recent_document"
+    user_id = Column(VARCHAR(20), primary_key=True,nullable=False)
+    doucment_id = Column(VARCHAR(50), primary_key=True, nullable=True)
+    accessed_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now() # 접근 시간은 계속해서 업데이트
+    )

@@ -1,62 +1,95 @@
-import os
 from datetime import datetime
-from fastapi import APIRouter, Depends, File, UploadFile, HTTPException
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
 
-from api.v1.depends import get_db
-from models import Document, DocumentRelation, ApproverPreference
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from api.v1.depends import get_current_user, get_db, get_document_service, get_team_service
+from core.document_path import get_pending_upload_path
+from models import ApproverPreference, Document, DocumentRelation, User
+from schemas import RecentDocumentResponse, GetTrashResponse, DeleteResponse, GetAllDocumentResponse
+from schemas.document_schema import DocumentStatusUpdateRequest, DocumentTrashResponse
+from service.document.document_service import DocumentService
 from service.document.extraction import run_extraction_pipeline
+from service.team.team_service import TeamService
 
 router = APIRouter()
 
+@router.post("/all", response_model = GetAllDocumentResponse)
+async def get_all_document(
+        user: User = Depends(get_current_user),
+        document_service : DocumentService = Depends(get_document_service)
+):
+    return await document_service.get_all_list(user_id = user.user_id)
+
+
+@router.delete("/trash", response_model = DeleteResponse)
+async def delete_trash_document(
+        document_id : list[str],
+        user: User = Depends(get_current_user),
+        document_service : DocumentService = Depends(get_document_service)
+):
+    return await document_service.delete_document_in_trash(user_id=user.user_id, document_id=document_id)
+
+@router.get("/trash", response_model=GetTrashResponse)
+async def get_trash_document_list(
+        user: User = Depends(get_current_user),
+        document_service: DocumentService = Depends(get_document_service)
+):
+    return await document_service.get_trash_list(user_id = user.user_id)
+
+@router.post("/recent", response_model = RecentDocumentResponse)
+async def get_recent_list(
+    user: User = Depends(get_current_user),
+    document_service : DocumentService = Depends(get_document_service)
+):
+    return await document_service.get_recent_list(user_id = user.user_id)
+
 @router.post("/upload")
 async def upload_document(
-    team_id: str,
-    approver_id: str,
-    creator_id: str,
+    #team_id: str,
+    #approver_id: str,
+    #creator_id: str,
+    team_name : str,
     file: UploadFile = File(...),
+    team_service: TeamService = Depends(get_team_service),
+    user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    upload_dir = "media"
-    os.makedirs(upload_dir, exist_ok=True)
-    file_path = os.path.join(upload_dir, file.filename)
-    
-    # 비동기 파일 읽기/쓰기
+    creator_id = user.user_id
+    #team_id = await team_service.get_team_by_user_id(user_id = creator_id)
+    team_id = await team_service.get_team_code_by_team_name(team_name = team_name)
+    save_path, path_for_db = get_pending_upload_path(team_id=team_id, original_filename=file.filename or "file")
+    approver_id = await team_service.get_leader_id_by_team_code(team_code = team_id)
     content = await file.read()
-    with open(file_path, "wb") as buffer:
-        buffer.write(content)
+    save_path.parent.mkdir(parents=True, exist_ok=True)
+    save_path.write_bytes(content)
 
-    # 1. 문서 레코드 생성
     new_doc = Document(
-        title=file.filename,
-        file_path=file_path,
-        extension=file.filename.split(".")[-1],
-        status="pending"
+        title=file.filename or "file",
+        file_path=path_for_db,
+        extension=(file.filename or "").split(".")[-1] if file.filename else "",
+        status="pending",
     )
     db.add(new_doc)
-    
-    # [await] 커밋 및 리프레시
     await db.commit()
     await db.refresh(new_doc)
 
-    # 2. 관계 정의 테이블 생성
     relation = DocumentRelation(
         document_id=new_doc.id,
         team_id=team_id,
         creator_id=creator_id,
-        approver_id=approver_id
+        approver_id=approver_id,
     )
     db.add(relation)
     await db.commit()
 
-    # 3. 추출 파이프라인 호출 
     await run_extraction_pipeline(db, new_doc.id)
-    
     return new_doc
 
-@router.post("/approve/{doc_id}")
-async def approve_document(doc_id: int, db: AsyncSession = Depends(get_db)):
+@router.post("/approve/{document_id}")
+async def approve_document(document_id: str, db: AsyncSession = Depends(get_db)):
+    doc_id = int(document_id)
     stmt = select(Document).where(Document.id == doc_id)
     result = await db.execute(stmt)
     doc = result.scalars().first()
@@ -113,3 +146,34 @@ async def get_approver_preference(approver_id: str, db: AsyncSession = Depends(g
         raise HTTPException(status_code=404, detail="누적된 승인 데이터가 없습니다.")
         
     return preference.accumulated_data
+
+@router.patch("/{document_id}/trash", response_model=DocumentTrashResponse, status_code=status.HTTP_200_OK)
+async def move_to_trash_document(
+    document_id: str,
+    document_service: DocumentService = Depends(get_document_service),
+    user: User = Depends(get_current_user),
+):
+    return await document_service.move_to_trash(document_id=document_id, user_id=user.user_id)
+
+
+@router.patch("/{document_id}/start-editing")
+async def start_editing(
+    document_id: str,
+    service: DocumentService = Depends(get_document_service),
+    user: User = Depends(get_current_user),
+):
+    await service.start_editing(document_id=document_id, user_id=user.user_id)
+    return {"status": "success", "message": "문서가 편집 중 상태로 변경되었습니다."}
+
+
+@router.patch("/{document_id}/status")
+async def release_editing_status(
+    document_id: str,
+    body: DocumentStatusUpdateRequest,
+    service: DocumentService = Depends(get_document_service),
+    user: User = Depends(get_current_user),
+):
+    await service.release_editing(
+        document_id=document_id, user_id=user.user_id, new_status=body.status
+    )
+    return {"status": "success"}

@@ -1,9 +1,15 @@
 import traceback
+
 from fastapi import HTTPException, status
 
-from core.security import verify_access_token, create_jwt_token
-from schemas import *
-from core.exceptions import *
+from core.exceptions import AlreadyLogoutToken, UserLogoutFail
+from core.security import create_jwt_token, verify_access_token
+from schemas.schema_base import ResponseStatus
+from schemas import (
+    RefreshAccessTokenResponse,
+    RefreshAccessTokenResponseData,
+    UserLogoutResponse,
+)
 from service.jwt.token_redis_repository import JwtRepository
 from service.user.user_repository import UserCRUD
 

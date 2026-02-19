@@ -4,7 +4,7 @@ PDF의 정보가 JSON 형태로 저장되어 있다고 가정했을 때
 '''
 from pydantic import BaseModel
 from datetime import datetime
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any, List, Literal
 
 # 1. 페이지별 상세 구조 (여백, 폰트 등)
 class PageLayoutSchema(BaseModel):
@@ -46,3 +46,41 @@ class DocumentResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+class DocumentTrashResponse(BaseModel):
+    status: str = "success"
+    document_id: str
+
+class DocumentStatus:
+    """문서 워크플로우 상태 상수"""
+    PENDING = "pending"
+    EDITING = "editing"
+    PENDING_APPROVAL = "pending_approval"
+    APPROVED = "approved"
+
+class DocumentStatusUpdateRequest(BaseModel):
+    """편집 해제 시 허용 상태: pending 또는 approved"""
+    status: Literal["pending", "approved"]
+
+class DocumentDataSchema(BaseModel):
+    title: str
+    file_path : str
+    team_id : str
+    team_leader : str
+    access_at : datetime
+
+class RecentDocumentResponse(BaseModel):
+    status : str
+    data : list[DocumentDataSchema]
+
+class DeleteResponse(BaseModel):
+    status: str
+    message : str
+
+class GetTrashResponse(BaseModel):
+    status : str
+    data : list[DocumentDataSchema]
+
+class GetAllDocumentResponse(BaseModel):
+    status: str
+    data : list[DocumentDataSchema]

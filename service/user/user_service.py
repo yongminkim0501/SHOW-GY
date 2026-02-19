@@ -1,7 +1,15 @@
-from core.exceptions import UserAlradyExistsByUserID, UserNotFound, InvalidPassword
+from core.exceptions import InvalidPassword, UserAlradyExistsByUserID, UserNotFound
+from core.security import create_jwt_token, hash_password, verify_password
 from models import User
-from schemas import *
-from core.security import hash_password, verify_password, create_jwt_token
+from schemas.schema_base import ResponseStatus
+from schemas.user_schema import (
+    UserCreate,
+    UserCreateResponse,
+    UserIDCheckResponse,
+    UserLoginResponse,
+    UserLoginResponseData,
+    UserUpdate,
+)
 
 
 class UserService:
@@ -75,4 +83,6 @@ class UserService:
 
     async def register_re_password(self, user_id: str, user_pw: str):
         cur_user = await self.crud.get_by_user_id(user_id=user_id)
+        if not cur_user:
+            raise UserNotFound()
         return await self.crud.re_password_edit(user=cur_user, user_pw=user_pw)

@@ -37,7 +37,7 @@ def verify_access_token(token: str) -> TokenPayload | None:
         payload = jwt_decode(token = token)
         user_id: str = payload.get("sub")
         if user_id is None:
-            raise UserNotFound
+            raise UserNotFound()
         return TokenPayload(**payload)
     except Exception as e:
         raise UnexpectedReason(e=str(e))
