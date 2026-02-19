@@ -27,6 +27,14 @@ class TeamParticipateResponse(BaseModel):
     message : str = "팀 참가에 성공했습니다."
     data : TeamParticipateResponseData | None = None
 
+class TeamResponseData(BaseModel):
+    team_name : str
+    team_id : str
+
+class UserTeamResponse(BaseModel):
+    status: str
+    data : TeamResponseData
+
 class TeamUserQuitResponse(BaseModel):
     status: str
     message : str = "팀 탈퇴에 성공하였습니다."

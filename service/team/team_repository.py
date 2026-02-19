@@ -4,6 +4,8 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from core.exceptions import TeamIntegrityError, TeamAlreadyHasLeader, InternalServerError
 from models import UserTeam, Team
+from schemas import TeamResponseData
+
 
 class TeamCRUD:
     def __init__(self, db: AsyncSession):
@@ -18,6 +20,14 @@ class TeamCRUD:
         )
         result = await self.db.execute(stmt)
         return result.scalars().first()
+
+    async def find_all_team_by_user_id(self, user_id: str)->list[TeamResponseData]:
+        stmt = select(UserTeam.team_id).where(UserTeam.user_id == user_id)
+        result = await self.db.execute(stmt)
+        stmt = select(Team.team_name, Team.team_id).where(Team.team_id.in_(result))
+        final_result = await self.db.execute(stmt)
+        data = final_result.mappings().all()
+        return [TeamResponseData(**item) for item in data]
 
     async def find_team_by_user_id(self, user_id: str):
         stmt = select(UserTeam.team_id).where(UserTeam.user_id == user_id)

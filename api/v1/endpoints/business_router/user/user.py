@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, status
 
-from api.v1.depends import get_current_user, get_user_service
+from api.v1.depends import get_current_user, get_user_service, get_team_service
 from models import User
 from schemas import (
     UserCreate,
@@ -10,10 +10,19 @@ from schemas import (
     UserRePasswordRequest,
     UserUpdate,
     UserUpdateResponse,
+    UserTeamResponse
 )
+from service.team.team_service import TeamService
 from service.user.user_service import UserService
 
 router = APIRouter()
+
+@router.get("/team", response_model=UserTeamResponse)
+async def all_team_list(
+        user: User = Depends(get_current_user),
+        team_service: TeamService = Depends(get_team_service)
+):
+    return await team_service.get_all_team_name_by_user_id(user_id = user.user_id)
 
 @router.post("/", response_model=UserCreateResponse, status_code=status.HTTP_201_CREATED)
 async def create_user(
