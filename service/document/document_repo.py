@@ -1,5 +1,6 @@
 import uuid
-from sqlalchemy import select, delete, and_, update, desc
+from sqlalchemy import select, delete, and_, update, desc, cast
+from sqlalchemy.types import Integer
 from bs4 import BeautifulSoup
 
 from models import Document, DocumentRelation, RecentDocument
@@ -10,23 +11,26 @@ class DocumentRepository:
         self.db = db
 
     async def get_recent_list_by_user_id(self, user_id: str) -> list[RecentDocumentData]:
+        """최신 문서함 목록 조회. RecentDocument는 doucment_id(VARCHAR) 사용, Document.id와는 cast로 조인."""
         try:
             stmt = (
                 select(
-                    RecentDocument.doucment_id,
-                    RecentDocument.accessed_at,
+                    RecentDocument.doucment_id.label("document_id"),
+                    RecentDocument.accessed_at.label("access_at"),
                     Document.title,
                     Document.extension,
                     Document.file_path,
-                    Document.status
+                    Document.status,
                 )
-                .join(Document, RecentDocument.document_id == Document.id)
+                .join(
+                    Document,
+                    Document.id == cast(RecentDocument.doucment_id, Integer),
+                )
                 .where(RecentDocument.user_id == user_id)
                 .order_by(desc(RecentDocument.accessed_at))
                 .limit(10)
             )
             result = await self.db.execute(stmt)
-
             result_mapping_object = result.mappings().all()
             return [RecentDocumentData(**item) for item in result_mapping_object]
         except Exception:
@@ -77,7 +81,7 @@ class DocumentRepository:
                 )
             )
             result = await self.db.execute(stmt)
-            return result.scalars().first() is True
+            return result.scalars().first() is not None
         except Exception:
             raise
 
