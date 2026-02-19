@@ -51,7 +51,6 @@ class DocumentTrashResponse(BaseModel):
     status: str = "success"
     document_id: str
 
-
 class DocumentStatus:
     """문서 워크플로우 상태 상수"""
     PENDING = "pending"
@@ -59,12 +58,11 @@ class DocumentStatus:
     PENDING_APPROVAL = "pending_approval"
     APPROVED = "approved"
 
-
 class DocumentStatusUpdateRequest(BaseModel):
     """편집 해제 시 허용 상태: pending 또는 approved"""
     status: Literal["pending", "approved"]
 
-class RecentDocumentData(BaseModel):
+class DocumentDataSchema(BaseModel):
     document_id : str
     title: str
     extension : str
@@ -74,4 +72,16 @@ class RecentDocumentData(BaseModel):
 
 class RecentDocumentResponse(BaseModel):
     status : str
-    data : list[RecentDocumentData]
+    data : list[DocumentDataSchema]
+
+class DeleteResponse(BaseModel):
+    status: str
+    message : str
+
+class GetTrashResponse(BaseModel):
+    status : str
+    data : list[DocumentDataSchema]
+
+class GetAllDocumentResponse(BaseModel):
+    status: str
+    data : list[DocumentDataSchema]
