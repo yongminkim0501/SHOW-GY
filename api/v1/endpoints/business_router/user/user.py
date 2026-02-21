@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, status, UploadFile, File
 
 from api.v1.depends import get_current_user, get_user_service, get_team_service
 from models import User
@@ -22,9 +22,9 @@ router = APIRouter()
 
 @router.post("/temp_profile", response_model=TempProfileImageResponse)
 async def temp_profile(
-    file_content,
     temp_name,
-    user: User = Depends(get_current_user),
+    file_content: UploadFile = File(...),
+    user: User = Depends(get_current_user), # 사용하지는 않지만 보안 용도
     user_service : UserService = Depends(get_user_service)
 ):
     '''
@@ -34,9 +34,9 @@ async def temp_profile(
 
 @router.post("/profile_image", response_model=SaveProfileImageResponse)
 async def user_profile_image(
-    file_content,
     file_name,
     before_file_path,
+    file_content: UploadFile = File(...),
     user: User = Depends(get_current_user),
     user_service : UserService = Depends(get_user_service)
 ):
