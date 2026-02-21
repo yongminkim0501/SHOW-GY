@@ -29,6 +29,9 @@ from schemas import (
     UserIDCheckResponse,
     UserLoginResponse,
     UserLogoutResponse,
+    TeamMemberEditResponse,
+    TeamUserQuitResponse,
+    TeamEdit
 )
 from service.jwt.token_service import JwtAuthService
 from service.oauth.mail_service import MailService
@@ -102,7 +105,7 @@ async def participate_team(
         user_id=current_user.user_id
     )
 
-@router.delete("/auth/team/{team_code}/quit", response_model=TeamUserQuitResponse, status_code = status.HTTP_200_OK)
+@router.delete("/team/{team_code}/quit", response_model=TeamUserQuitResponse, status_code = status.HTTP_200_OK)
 async def quit_team(
         team_code:str,
         team_service: TeamService = Depends(get_team_service),
@@ -113,7 +116,7 @@ async def quit_team(
         user_id = current_user.user_id
     )
 
-@router.patch("/auth/team", response_model=TeamMemberEditResponse, status_code = status.HTTP_200_OK)
+@router.patch("/team", response_model=TeamMemberEditResponse, status_code = status.HTTP_200_OK)
 async def edit_team_member(
         team: TeamEdit,
         team_service: TeamService = Depends(get_team_service),
