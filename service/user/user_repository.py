@@ -4,13 +4,13 @@ from typing import Optional
 
 from core.exceptions import (
     DatabaseIntegrityError,
-    InternalServerError,
     UserFailDelete,
     UserFailUpdate,
     UserRePasswordFail,
 )
+from core.profile_path import delete_file, delete_temp_file, save_profile_image, save_temp_image
 from core.security import hash_password
-from models import User
+from models import User, ProfileImage
 from schemas.schema_base import ResponseStatus
 from schemas.user_schema import (
     UserCreateResponse,
@@ -23,6 +23,44 @@ from schemas.user_schema import (
 class UserCRUD:
     def __init__(self, db: AsyncSession):
         self.db = db
+
+    async def temp_profile(self, file_content, temp_name):
+        try:
+            temp_path = save_temp_image(file_content = file_content, file_name = temp_name)
+            return temp_path
+        except Exception:
+            raise
+
+    async def save_profile_image_path(self, file_content, file_name: str, user_id: str, before_file_path: str):
+        try:
+            file_path = save_profile_image(file_content=file_content, user_id=user_id, file_name=file_name)
+            result = await self.db.execute(
+                select(ProfileImage).where(ProfileImage.user_id == user_id)
+            )
+            existing_profile = result.scalars().first()
+            if existing_profile:
+                existing_profile.file_path = file_path
+            else:
+                new_profile_image = ProfileImage(
+                    user_id=user_id,
+                    file_path=file_path
+                )
+                self.db.add(new_profile_image)
+
+            await self.db.commit()
+            if existing_profile and before_file_path:
+                delete_file(before_file_path)
+            delete_temp_file(file_name=file_name)
+            return file_path
+
+        except Exception as e:
+            await self.db.rollback()
+            raise e
+
+    async def get_profile_image_path(self, user_id: str)->str:
+        stmt = select(ProfileImage.profile_file_path).where(ProfileImage.user_id == user_id)
+        result = await self.db.execute(stmt)
+        return result.scalars().first()
 
     async def get_by_email(self, email: str) -> Optional[User]:
         stmt = select(User).where(User.email == email)

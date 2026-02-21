@@ -59,4 +59,7 @@ __all__ = [
     "DeleteResponse",
     "TeamResponseData",
     "UserTeamResponse",
+    "TempProfileImageResponse",
+    "GetProfileImageResponse",
+    "SaveProfileImageResponse"
 ]
