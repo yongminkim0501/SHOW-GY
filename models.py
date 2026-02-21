@@ -106,3 +106,8 @@ class RecentDocument(Base):
         server_default=func.now(),
         onupdate=func.now() # 접근 시간은 계속해서 업데이트
     )
+
+class ProfileImage(Base):
+    __tablename__ = "profile_image"
+    user_id = Column(VARCHAR(20), primary_key=True,nullable=False)
+    profile_file_path = Column(VARCHAR(50), primary_key=True, nullable=True)
