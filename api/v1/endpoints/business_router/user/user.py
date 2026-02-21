@@ -10,12 +10,42 @@ from schemas import (
     UserRePasswordRequest,
     UserUpdate,
     UserUpdateResponse,
-    UserTeamResponse
+    UserTeamResponse,
+    TempProfileImageResponse,
+    SaveProfileImageResponse,
+    GetProfileImageResponse
 )
 from service.team.team_service import TeamService
 from service.user.user_service import UserService
 
 router = APIRouter()
+
+@router.post("/temp_profile", response_model=TempProfileImageResponse)
+async def temp_profile(
+
+):
+    '''
+    프로필 사진 임시 적용 시, 주소 리턴
+    '''
+    return TempProfileImageResponse()
+
+@router.post("/profile_image", response_model=SaveProfileImageResponse)
+async def user_profile_image(
+
+):
+    '''
+    프로필 사진 저장
+    '''
+    return SaveProfileImageResponse()
+
+@router.get("/profile_image/{profile_image_path}", response_model=GetProfileImageResponse)
+async def get_user_profile_image(
+
+):
+    '''
+    유저 프로필 조회 시, call 할 함수 (저장된 이미지 호출 용)
+    '''
+    return GetProfileImageResponse()
 
 @router.get("/team", response_model=UserTeamResponse)
 async def all_team_list(
