@@ -20,15 +20,20 @@ class UserService:
         self.crud = crud
         self.token_repository = token_repository
 
-    async def temp_profile(self, temp_path: str) -> TempProfileImageResponse:
-        path = await self.crud.temp_profile(temp_path = temp_path)
+    async def temp_profile(self, file_content, temp_name: str) -> TempProfileImageResponse:
+        path = await self.crud.temp_profile(file_content = file_content, temp_name = temp_name)
         return TempProfileImageResponse(
             status = "success",
             profile_path= path
         )
 
-    async def save_profile_image(self, user_id:str, file_path: str) -> SaveProfileImageResponse:
-        path = await self.crud.save_profile_image_path(user_id = user_id, file_path = file_path)
+    async def save_profile_image(self, file_content, user_id:str, file_name: str, before_file_path) -> SaveProfileImageResponse:
+        path = await self.crud.save_profile_image_path(
+            file_content = file_content,
+            user_id = user_id,
+            file_name = file_name,
+            before_file_path = before_file_path
+        )
         return SaveProfileImageResponse(
             status = "success",
             profile_path= path
