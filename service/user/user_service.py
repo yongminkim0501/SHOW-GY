@@ -9,6 +9,9 @@ from schemas.user_schema import (
     UserLoginResponse,
     UserLoginResponseData,
     UserUpdate,
+    TempProfileImageResponse,
+    SaveProfileImageResponse,
+    GetProfileImageResponse
 )
 
 
@@ -16,6 +19,32 @@ class UserService:
     def __init__(self, crud, token_repository=None):
         self.crud = crud
         self.token_repository = token_repository
+
+    async def temp_profile(self, file_content, temp_name: str) -> TempProfileImageResponse:
+        path = await self.crud.temp_profile(file_content = file_content, temp_name = temp_name)
+        return TempProfileImageResponse(
+            status = "success",
+            profile_path= path
+        )
+
+    async def save_profile_image(self, file_content, user_id:str, file_name: str, before_file_path) -> SaveProfileImageResponse:
+        path = await self.crud.save_profile_image_path(
+            file_content = file_content,
+            user_id = user_id,
+            file_name = file_name,
+            before_file_path = before_file_path
+        )
+        return SaveProfileImageResponse(
+            status = "success",
+            profile_path= path
+        )
+
+    async def get_profile_image(self, user_id : str) -> GetProfileImageResponse:
+        path = await self.crud.get_profile_image_path(user_id = user_id)
+        return GetProfileImageResponse(
+            status = "success",
+            profile_path= path
+        )
 
     async def check_id(self, user_id: str) -> UserIDCheckResponse:
         check = await self.crud.get_by_user_id(user_id)
