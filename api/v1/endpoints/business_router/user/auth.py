@@ -40,14 +40,14 @@ from service.user.user_service import UserService
 
 router = APIRouter()
 
-@router.post("/auth/checking_user_id", response_model=UserIDCheckResponse, status_code=status.HTTP_200_OK)
+@router.post("/checking_user_id", response_model=UserIDCheckResponse, status_code=status.HTTP_200_OK)
 async def check_user_id(
     id_verification_form: IdVerificationRequest,
     user_service: UserService = Depends(get_not_login_user_service)
 ):
     return await user_service.check_id(user_id=id_verification_form.user_id)
 
-@router.post("/auth/refresh", response_model=RefreshAccessTokenResponse, status_code=status.HTTP_200_OK)
+@router.post("/refresh", response_model=RefreshAccessTokenResponse, status_code=status.HTTP_200_OK)
 async def refresh_access_token(
     token: str = Depends(oauth2_scheme),
     jwt_service: JwtAuthService = Depends(get_JwtAuthService)
@@ -128,7 +128,7 @@ async def edit_team_member(
         user_id = current_user.user_id
     )
 
-@router.post("/auth/first_email", response_model=OnlyEmailMatchResponse, status_code=status.HTTP_200_OK)
+@router.post("/first_email", response_model=OnlyEmailMatchResponse, status_code=status.HTTP_200_OK)
 async def verify_first_email(
     email_data: FirstVerificationEmailRequest,
     email_service: MailService = Depends(get_not_login_mail_service)

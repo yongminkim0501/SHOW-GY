@@ -5,6 +5,7 @@ from schemas.email_schema import *
 from schemas.schema_base import *
 from schemas.ban_schema import *
 from schemas.document_schema import *
+from schemas.chatbot_schema import *
 
 __all__ = [
     "RefreshAccessTokenResponse",
@@ -59,4 +60,6 @@ __all__ = [
     "DeleteResponse",
     "TeamResponseData",
     "UserTeamResponse",
+    "ChatbotCallRequest",
+    "FollowUpCallRequest"
 ]
