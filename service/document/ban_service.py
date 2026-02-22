@@ -47,7 +47,7 @@ class BanService:
             updated_data = await self.ban_repo.update_ban_word(approver_id=user.user_id, ban_word=request.ban_word_list)
             return BanWordUpdateResponse(
                 success=True,
-                update_ban_word=updated_data.ban_word
+                update_ban_word=updated_data.ban_word_list
             )
         else:
             raise NotMatchTeamLeader()

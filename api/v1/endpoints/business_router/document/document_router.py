@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.v1.depends import get_current_user, get_db, get_document_service, get_team_service
-from core.document_path import get_pending_upload_path
+from core.document_path import get_user_draft_upload_path
 from models import ApproverPreference, Document, DocumentRelation, User
 from schemas import RecentDocumentResponse, GetTrashResponse, DeleteResponse, GetAllDocumentResponse
 from schemas.document_schema import DocumentStatusUpdateRequest, DocumentTrashResponse
@@ -55,8 +55,10 @@ async def upload_document(
 ):
     creator_id = user.user_id
     team = await team_service.get_team_code_by_team_name(team_name = team_name)
+    if not team:
+        raise HTTPException(status_code=404, detail="팀을 찾을 수 없습니다.")
     team_id = team.team_id
-    save_path, path_for_db = get_pending_upload_path(team_id=team_id, original_filename=file.filename or "file")
+    save_path, path_for_db = get_user_draft_upload_path(team_id=team_id, user_id=creator_id, original_filename=file.filename or "file")
     approver_id = await team_service.get_leader_id_by_team_code(team_code = team_id)
     content = await file.read()
     save_path.parent.mkdir(parents=True, exist_ok=True)
@@ -85,8 +87,8 @@ async def upload_document(
     return new_doc
 
 @router.post("/approve/{document_id}")
-async def approve_document(document_id: str, db: AsyncSession = Depends(get_db)):
-    doc_id = int(document_id)
+async def approve_document(document_id: int, db: AsyncSession = Depends(get_db)):
+    doc_id = document_id
     stmt = select(Document).where(Document.id == doc_id)
     result = await db.execute(stmt)
     doc = result.scalars().first()
@@ -146,31 +148,31 @@ async def get_approver_preference(approver_id: str, db: AsyncSession = Depends(g
 
 @router.patch("/{document_id}/trash", response_model=DocumentTrashResponse, status_code=status.HTTP_200_OK)
 async def move_to_trash_document(
-    document_id: str,
+    document_id: int,
     document_service: DocumentService = Depends(get_document_service),
     user: User = Depends(get_current_user),
 ):
-    return await document_service.move_to_trash(document_id=document_id, user_id=user.user_id)
+    return await document_service.move_to_trash(document_id=str(document_id), user_id=user.user_id)
 
 
 @router.patch("/{document_id}/start-editing")
 async def start_editing(
-    document_id: str,
+    document_id: int,
     service: DocumentService = Depends(get_document_service),
     user: User = Depends(get_current_user),
 ):
-    await service.start_editing(document_id=document_id, user_id=user.user_id)
+    await service.start_editing(document_id=str(document_id), user_id=user.user_id)
     return {"status": "success", "message": "문서가 편집 중 상태로 변경되었습니다."}
 
 
 @router.patch("/{document_id}/status")
 async def release_editing_status(
-    document_id: str,
+    document_id: int,
     body: DocumentStatusUpdateRequest,
     service: DocumentService = Depends(get_document_service),
     user: User = Depends(get_current_user),
 ):
     await service.release_editing(
-        document_id=document_id, user_id=user.user_id, new_status=body.status
+        document_id=str(document_id), user_id=user.user_id, new_status=body.status
     )
     return {"status": "success"}

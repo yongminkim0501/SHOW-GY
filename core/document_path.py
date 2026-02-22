@@ -17,6 +17,18 @@ def get_pending_upload_path(team_id: str, original_filename: str) -> tuple[Path,
     save_path = pending_dir / unique_name
     return save_path, str(save_path)
 
+
+def get_user_draft_upload_path(team_id: str, user_id: str, original_filename: str) -> tuple[Path, str]:
+    """
+    개인 drafts 디렉토리에 저장할 경로 생성.
+    경로: document/teams/{team_id}/members/{user_id}/drafts/{uuid}_{original_filename}
+    """
+    draft_dir = BASE_DIR / "teams" / team_id / "members" / user_id / "drafts"
+    draft_dir.mkdir(parents=True, exist_ok=True)
+    unique_name = f"{uuid.uuid4().hex}_{original_filename}"
+    save_path = draft_dir / unique_name
+    return save_path, str(save_path)
+
 def create_team_directory(team_id: str, team_leader_id: str):
     """
     pending : 승인 대기 문서 -> 팀장과 작성자 접근 가능 (팀장은 반려 및 승인 가능, 작성자는 승인 대기 취소 가능)
@@ -69,6 +81,26 @@ def move_file_to_trash_by_name(team_id: str, user_id: str, file_name: str):
     # 5. 파일 이동
     try:
         shutil.move(str(src_path), str(dest_path))
+    except Exception as e:
+        raise DocumentPathError(detail=f"파일 이동 중 오류 발생: {str(e)}")
+
+
+def move_file_to_user_trash(source_path: str, team_id: str, user_id: str) -> str:
+    """
+    문서의 현재 위치에서 사용자 trash 폴더로 이동.
+    반환값은 이동된 파일의 절대 경로 문자열.
+    """
+    src = Path(source_path)
+    if not src.exists():
+        raise DocumentPathError(detail=f"원본 파일이 존재하지 않습니다: {source_path}")
+
+    trash_dir = BASE_DIR / "teams" / team_id / "members" / user_id / "trash"
+    trash_dir.mkdir(parents=True, exist_ok=True)
+    dest = trash_dir / src.name
+
+    try:
+        shutil.move(str(src), str(dest))
+        return str(dest)
     except Exception as e:
         raise DocumentPathError(detail=f"파일 이동 중 오류 발생: {str(e)}")
 

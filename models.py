@@ -100,7 +100,8 @@ class AllTrashDocument(Base):
 class RecentDocument(Base):
     __tablename__ = "recent_document"
     user_id = Column(VARCHAR(20), primary_key=True,nullable=False)
-    document_id = Column(VARCHAR(50), primary_key=True, nullable=True)
+    # DB에는 과거 오타 컬럼명(doucment_id)으로 생성되어 있어 실제 컬럼명을 맞춘다.
+    document_id = Column("doucment_id", VARCHAR(50), primary_key=True, nullable=True)
     accessed_at = Column(
         DateTime(timezone=True),
         server_default=func.now(),

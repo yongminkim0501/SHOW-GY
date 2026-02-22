@@ -24,7 +24,10 @@ class TeamCRUD:
     async def find_all_team_by_user_id(self, user_id: str)->list[TeamResponseData]:
         stmt = select(UserTeam.team_id).where(UserTeam.user_id == user_id)
         result = await self.db.execute(stmt)
-        stmt = select(Team.team_name, Team.team_id).where(Team.team_id.in_(result))
+        team_ids = result.scalars().all()
+        if not team_ids:
+            return []
+        stmt = select(Team.team_name, Team.team_id).where(Team.team_id.in_(team_ids))
         final_result = await self.db.execute(stmt)
         data = final_result.mappings().all()
         return [TeamResponseData(**item) for item in data]

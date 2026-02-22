@@ -1,9 +1,10 @@
 from pathlib import Path
 from typing import Any
 
+from core.exceptions import DocumentAccessDenied, DocumentPathError
 from schemas import DocumentTrashResponse, RecentDocumentResponse, GetTrashResponse, DeleteResponse, DocumentDataSchema, \
     GetAllDocumentResponse
-from core.document_path import move_file_to_trash_by_name, create_user_directory, BASE_DIR
+from core.document_path import move_file_to_user_trash, create_user_directory
 
 def _team_ids_from_file_paths(file_paths: list[str]) -> set[str]:
     """DB file_path 형식(…/teams/{team_id}/pending|published/…)에서 team_id 목록 추출."""
@@ -23,7 +24,7 @@ class DocumentService:
 
     async def get_all_list(self, user_id: str)->GetAllDocumentResponse:
         try:
-            list_data:list[DocumentDataSchema] = self.repo.get_all_document_list(user_id = user_id)
+            list_data:list[DocumentDataSchema] = await self.repo.get_all_document_list(user_id=user_id)
 
             return GetAllDocumentResponse(
                 status = "success",
@@ -76,14 +77,15 @@ class DocumentService:
         try:
             check = await self.repo.check_document_writer(user_id=user_id, document_id=doc_id)
             if not check:
-                raise
+                raise DocumentAccessDenied()
 
-            file_path, team_id = await self.repo.get_file_path_and_team_id(document_id=doc_id)
-            file_name = Path(file_path).name
-            move_file_to_trash_by_name(team_id=team_id, user_id=user_id, file_name=file_name)
-            new_trash_path = str(BASE_DIR / "teams" / team_id / "members" / user_id / "trash" / file_name)
+            file_team_info = await self.repo.get_file_path_and_team_id(document_id=doc_id)
+            if not file_team_info:
+                raise DocumentPathError(detail="문서 경로 또는 팀 정보를 찾을 수 없습니다.")
+            file_path, team_id = file_team_info
+            new_trash_path = move_file_to_user_trash(source_path=file_path, team_id=team_id, user_id=user_id)
             await self.repo.update_document_path(document_id=doc_id, new_path=new_trash_path)
-            await self.repo.register_trash_document(user_id = user_id, document_id = document_id)
+            await self.repo.register_trash_document(user_id=user_id, document_id=doc_id)
             await self.repo.update_document_status(document_id=doc_id)
             return DocumentTrashResponse(document_id=document_id)
         except Exception:

@@ -26,7 +26,7 @@ async def global_exception_handler(request: Request, exc: Exception): # ✅ Base
         status_code=500,
         content={
             "error_code": "UnhandledException",
-            "message": str(exc),
+            "message": "예상치 못한 서버 오류가 발생했습니다.",
             "path": request.url.path
         }
     )

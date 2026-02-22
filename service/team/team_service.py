@@ -59,11 +59,12 @@ class TeamService:
             await self.crud.delete_team_member(team_code = team_code, delete_member = delete_member)
 
             data = await self.crud.find_all_team_member(team_code = team_code)
+            member_ids = [member.user_id for member in data]
 
             return TeamMemberEditResponse(
                 status = "success", #-> 이 부분 좀 정제
                 team_data = TeamMemberDataResponse(
-                    data = data
+                    data = member_ids
                 ),
             )
 
