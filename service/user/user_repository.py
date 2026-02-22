@@ -1,9 +1,10 @@
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, delete
+from sqlalchemy import select, delete, text
 from typing import Optional
 
 from core.exceptions import (
     DatabaseIntegrityError,
+    ProfileImageNotFound,
     UserFailDelete,
     UserFailUpdate,
     UserRePasswordFail,
@@ -24,43 +25,79 @@ class UserCRUD:
     def __init__(self, db: AsyncSession):
         self.db = db
 
+    async def _ensure_profile_image_table(self):
+        # 로컬 SQLite처럼 마이그레이션이 누락된 환경에서도 프로필 API가 바로 동작하도록 보장한다.
+        await self.db.execute(
+            text(
+                """
+                CREATE TABLE IF NOT EXISTS profile_image (
+                    user_id VARCHAR(20) PRIMARY KEY,
+                    profile_file_path VARCHAR(500)
+                )
+                """
+            )
+        )
+        await self.db.commit()
+
+    async def _read_file_bytes(self, file_content) -> bytes:
+        if isinstance(file_content, bytes):
+            return file_content
+        if hasattr(file_content, "read"):
+            return await file_content.read()
+        return bytes(file_content)
+
     async def temp_profile(self, file_content, temp_name):
         try:
-            temp_path = save_temp_image(file_content = file_content, file_name = temp_name)
-            return temp_path
+            file_bytes = await self._read_file_bytes(file_content)
+            temp_path = save_temp_image(file_content=file_bytes, file_name=temp_name)
+            return str(temp_path)
         except Exception:
             raise
 
-    async def save_profile_image_path(self, file_content, file_name: str, user_id: str, before_file_path: str):
+    async def save_profile_image_path(
+        self,
+        file_content,
+        file_name: str,
+        user_id: str,
+        before_file_path: str | None,
+        temp_file_path: str | None,
+    ):
         try:
-            file_path = save_profile_image(file_content=file_content, user_id=user_id, file_name=file_name)
+            await self._ensure_profile_image_table()
+            file_bytes = await self._read_file_bytes(file_content)
+            file_path = save_profile_image(file_content=file_bytes, user_id=user_id, file_name=file_name)
             result = await self.db.execute(
                 select(ProfileImage).where(ProfileImage.user_id == user_id)
             )
             existing_profile = result.scalars().first()
             if existing_profile:
-                existing_profile.file_path = file_path
+                existing_profile.profile_file_path = str(file_path)
             else:
                 new_profile_image = ProfileImage(
                     user_id=user_id,
-                    file_path=file_path
+                    profile_file_path=str(file_path)
                 )
                 self.db.add(new_profile_image)
 
             await self.db.commit()
             if existing_profile and before_file_path:
                 delete_file(before_file_path)
-            delete_temp_file(file_name=file_name)
-            return file_path
+            if temp_file_path:
+                delete_temp_file(file_path=temp_file_path)
+            return str(file_path)
 
         except Exception as e:
             await self.db.rollback()
             raise e
 
     async def get_profile_image_path(self, user_id: str)->str:
+        await self._ensure_profile_image_table()
         stmt = select(ProfileImage.profile_file_path).where(ProfileImage.user_id == user_id)
         result = await self.db.execute(stmt)
-        return result.scalars().first()
+        profile_path = result.scalars().first()
+        if not profile_path:
+            raise ProfileImageNotFound()
+        return profile_path
 
     async def get_by_email(self, email: str) -> Optional[User]:
         stmt = select(User).where(User.email == email)

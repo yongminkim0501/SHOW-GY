@@ -22,7 +22,7 @@ router = APIRouter()
 
 @router.post("/temp_profile", response_model=TempProfileImageResponse)
 async def temp_profile(
-    temp_name,
+    temp_name: str,
     file_content: UploadFile = File(...),
     user: User = Depends(get_current_user), # 사용하지는 않지만 보안 용도
     user_service : UserService = Depends(get_user_service)
@@ -34,8 +34,9 @@ async def temp_profile(
 
 @router.post("/profile_image", response_model=SaveProfileImageResponse)
 async def user_profile_image(
-    file_name,
-    before_file_path,
+    file_name: str,
+    before_file_path: str | None = None,
+    temp_file_path: str | None = None,
     file_content: UploadFile = File(...),
     user: User = Depends(get_current_user),
     user_service : UserService = Depends(get_user_service)
@@ -43,16 +44,24 @@ async def user_profile_image(
     '''
     프로필 사진 저장
     '''
-    return await user_service.save_profile_image(file_content=file_content, user_id = user.user_id, file_name = file_name, before_file_path=before_file_path)
+    return await user_service.save_profile_image(
+        file_content=file_content,
+        user_id=user.user_id,
+        file_name=file_name,
+        before_file_path=before_file_path,
+        temp_file_path=temp_file_path,
+    )
 
 @router.get("/profile_image/{profile_image_path}", response_model=GetProfileImageResponse)
 async def get_user_profile_image(
+    profile_image_path: str,
     user: User = Depends(get_current_user),
     user_service : UserService = Depends(get_user_service)
 ):
     '''
     유저 프로필 조회 시, call 할 함수 (저장된 이미지 호출 용)
     '''
+    _ = profile_image_path
     return await user_service.get_profile_image(user_id = user.user_id)
 
 @router.get("/team", response_model=UserTeamResponse)
