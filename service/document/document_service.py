@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Any
 
 from schemas import DocumentTrashResponse, RecentDocumentResponse, GetTrashResponse, DeleteResponse, DocumentDataSchema, \
     GetAllDocumentResponse
@@ -39,7 +40,7 @@ class DocumentService:
         except Exception:
             raise
 
-    async def get_trash_list(self, user_id: str)-> GetTrashResponse | any:
+    async def get_trash_list(self, user_id: str)-> GetTrashResponse | Any:
         try:
             data_list : list[DocumentDataSchema] = await self.repo.get_trash_file_path(user_id = user_id)
             return GetTrashResponse(
@@ -50,7 +51,7 @@ class DocumentService:
         except Exception:
             raise
 
-    async def get_recent_list(self, user_id: str) -> RecentDocumentResponse | any:
+    async def get_recent_list(self, user_id: str) -> RecentDocumentResponse | Any:
         """최신 문서함 목록 조회 + 해당 유저의 팀별 실제 폴더(members/{user_id}/drafts, trash) 보장."""
         try:
             result_list = await self.repo.get_recent_list_by_user_id(user_id=user_id)

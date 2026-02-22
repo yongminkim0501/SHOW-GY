@@ -47,9 +47,6 @@ async def get_recent_list(
 
 @router.post("/upload")
 async def upload_document(
-    #team_id: str,
-    #approver_id: str,
-    #creator_id: str,
     team_name : str,
     file: UploadFile = File(...),
     team_service: TeamService = Depends(get_team_service),
@@ -57,7 +54,6 @@ async def upload_document(
     db: AsyncSession = Depends(get_db)
 ):
     creator_id = user.user_id
-    #team_id = await team_service.get_team_by_user_id(user_id = creator_id)
     team_id = await team_service.get_team_code_by_team_name(team_name = team_name)
     save_path, path_for_db = get_pending_upload_path(team_id=team_id, original_filename=file.filename or "file")
     approver_id = await team_service.get_leader_id_by_team_code(team_code = team_id)

@@ -63,9 +63,6 @@ class UserLogin(BaseModel):
     user_pw : str = Field(..., max_length=72, description="로그인 pw")
 
 class UserLoginResponseData(BaseModel):
-    access_token: str
-    refresh_token: str
-    token_type: str
     user_id : str = Field(..., max_length=20, description="유저 ID")
     nickname : str = Field(None, max_length=20, description="유저 닉네임")
     last_name : str = Field(..., max_length = 8, description="이용자 실제 이름(성)")
@@ -75,14 +72,8 @@ class UserLoginResponseData(BaseModel):
 
 
 class UserLoginResponse(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
-    refresh_token: str
-
     status: str
     data: UserLoginResponseData | None = None
-
-    user_id: str
 
 class UserLogoutResponse(BaseModel):
     status : str

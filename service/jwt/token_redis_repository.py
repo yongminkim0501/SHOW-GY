@@ -23,8 +23,10 @@ class JwtRepository:
         if payload["sub"] != cur_user_id:
             raise HTTPException(403, "토큰이 현재 사용자와 맞지 않습니다.")
 
-    async def decode_jwt(self, token: str):
+    async def decode_jwt(self, token: str | bytes):
         try:
+            if isinstance(token, str):
+                token = token.encode("utf-8")
             return jwt_decode(token=token)
         except Exception as e:
             logger.warning("JWT decode 실패: %s", e)
