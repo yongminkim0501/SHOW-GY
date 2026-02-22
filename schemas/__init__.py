@@ -62,7 +62,8 @@ __all__ = [
     "UserTeamResponse",
     "ChatbotCallRequest",
     "FollowUpCallRequest",
-    "RecentDocumentResponse"
+    "TempProfileImageResponse",
+    "RecentDocumentResponse",
     "TempProfileImageResponse",
     "GetProfileImageResponse",
     "SaveProfileImageResponse"
