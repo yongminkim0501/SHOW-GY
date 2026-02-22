@@ -33,7 +33,7 @@ class TeamResponseData(BaseModel):
 
 class UserTeamResponse(BaseModel):
     status: str
-    data : TeamResponseData
+    data : list[TeamResponseData]
 
 class TeamUserQuitResponse(BaseModel):
     status: str
@@ -47,5 +47,5 @@ class TeamMemberEditResponse(BaseModel):
     team_data : TeamMemberDataResponse
 
 class TeamEdit(BaseModel):
-    status: str
-    data : list[dict]
+    team_code: str
+    delete_member: list[str]

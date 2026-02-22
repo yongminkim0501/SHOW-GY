@@ -20,7 +20,7 @@ class TeamService:
 
     async def get_all_team_name_by_user_id(self, user_id: str)->UserTeamResponse:
         try:
-            find_all_team : TeamResponseData = self.crud.find_all_team_by_user_id(user_id = user_id)
+            find_all_team : TeamResponseData = await self.crud.find_all_team_by_user_id(user_id = user_id)
             return UserTeamResponse(
                 status = "success",
                 data = find_all_team
@@ -37,14 +37,14 @@ class TeamService:
 
     async def get_leader_id_by_team_code(self, team_code : str):
         try:
-            leader_id = self.get_leader_id_by_team_code(team_code = team_code)
-            return leader_id
+            leader_obj = await self.crud.get_leader_by_team_code(team_code = team_code)
+            return leader_obj.user_id
         except Exception:
             raise
 
     async def get_team_by_user_id(self, user_id : str):
         try:
-            team_id = self.crud.find_team_by_user_id(user_id = user_id)
+            team_id = await self.crud.find_team_by_user_id(user_id = user_id)
             return team_id
         except Exception:
             raise
@@ -59,11 +59,12 @@ class TeamService:
             await self.crud.delete_team_member(team_code = team_code, delete_member = delete_member)
 
             data = await self.crud.find_all_team_member(team_code = team_code)
+            member_ids = [member.user_id for member in data]
 
             return TeamMemberEditResponse(
                 status = "success", #-> 이 부분 좀 정제
                 team_data = TeamMemberDataResponse(
-                    data = data
+                    data = member_ids
                 ),
             )
 

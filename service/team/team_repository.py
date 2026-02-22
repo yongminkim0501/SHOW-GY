@@ -11,20 +11,23 @@ class TeamCRUD:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def get_team_code_by_team_name_repo(self, team_name: str, threshold: float = 0.3):
+    async def get_team_code_by_team_name_repo(self, team_name: str):
         stmt = (
             select(Team)
-            .where(func.similarity(Team.team_name, team_name)>threshold)
-            .order_by(func.similarity(Team.team_name).desc())
+            .where(Team.team_name.contains(team_name))
             .limit(1)
         )
+
         result = await self.db.execute(stmt)
         return result.scalars().first()
 
     async def find_all_team_by_user_id(self, user_id: str)->list[TeamResponseData]:
         stmt = select(UserTeam.team_id).where(UserTeam.user_id == user_id)
         result = await self.db.execute(stmt)
-        stmt = select(Team.team_name, Team.team_id).where(Team.team_id.in_(result))
+        team_ids = result.scalars().all()
+        if not team_ids:
+            return []
+        stmt = select(Team.team_name, Team.team_id).where(Team.team_id.in_(team_ids))
         final_result = await self.db.execute(stmt)
         data = final_result.mappings().all()
         return [TeamResponseData(**item) for item in data]

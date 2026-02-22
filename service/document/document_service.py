@@ -1,8 +1,10 @@
 from pathlib import Path
+from typing import Any
 
+from core.exceptions import DocumentAccessDenied, DocumentPathError
 from schemas import DocumentTrashResponse, RecentDocumentResponse, GetTrashResponse, DeleteResponse, DocumentDataSchema, \
     GetAllDocumentResponse
-from core.document_path import move_published_to_trash, create_user_directory
+from core.document_path import move_file_to_user_trash, create_user_directory
 
 def _team_ids_from_file_paths(file_paths: list[str]) -> set[str]:
     """DB file_path 형식(…/teams/{team_id}/pending|published/…)에서 team_id 목록 추출."""
@@ -22,7 +24,7 @@ class DocumentService:
 
     async def get_all_list(self, user_id: str)->GetAllDocumentResponse:
         try:
-            list_data:list[DocumentDataSchema] = self.repo.get_all_document_list(user_id = user_id)
+            list_data:list[DocumentDataSchema] = await self.repo.get_all_document_list(user_id=user_id)
 
             return GetAllDocumentResponse(
                 status = "success",
@@ -33,13 +35,13 @@ class DocumentService:
 
     async def delete_document_in_trash(self, user_id: str, document_id: list[str])->DeleteResponse:
         try:
-            check = await self.repo.delete_document_in_trash(user_id = user_id, document_id = document_id)
+            check = await self.repo.delete_document_in_trash(user_id = user_id, list_document_id = document_id)
             if check : return DeleteResponse(status="Success", message= "삭제에 성공하였습니다.")
             return DeleteResponse(status="False", message="삭제에 실패하였습니다.")
         except Exception:
             raise
 
-    async def get_trash_list(self, user_id: str)-> GetTrashResponse | any:
+    async def get_trash_list(self, user_id: str)-> GetTrashResponse | Any:
         try:
             data_list : list[DocumentDataSchema] = await self.repo.get_trash_file_path(user_id = user_id)
             return GetTrashResponse(
@@ -50,7 +52,7 @@ class DocumentService:
         except Exception:
             raise
 
-    async def get_recent_list(self, user_id: str) -> RecentDocumentResponse | any:
+    async def get_recent_list(self, user_id: str) -> RecentDocumentResponse | Any:
         """최신 문서함 목록 조회 + 해당 유저의 팀별 실제 폴더(members/{user_id}/drafts, trash) 보장."""
         try:
             result_list = await self.repo.get_recent_list_by_user_id(user_id=user_id)
@@ -75,12 +77,15 @@ class DocumentService:
         try:
             check = await self.repo.check_document_writer(user_id=user_id, document_id=doc_id)
             if not check:
-                raise
+                raise DocumentAccessDenied()
 
-            file_path, team_id = await self.repo.get_file_path_and_team_id(document_id=doc_id)
-            file_name = Path(file_path).name
-            move_published_to_trash(team_id=team_id, user_id=user_id, file_name=file_name)
-            await self.repo.register_trash_document(user_id = user_id, document_id = document_id)
+            file_team_info = await self.repo.get_file_path_and_team_id(document_id=doc_id)
+            if not file_team_info:
+                raise DocumentPathError(detail="문서 경로 또는 팀 정보를 찾을 수 없습니다.")
+            file_path, team_id = file_team_info
+            new_trash_path = move_file_to_user_trash(source_path=file_path, team_id=team_id, user_id=user_id)
+            await self.repo.update_document_path(document_id=doc_id, new_path=new_trash_path)
+            await self.repo.register_trash_document(user_id=user_id, document_id=doc_id)
             await self.repo.update_document_status(document_id=doc_id)
             return DocumentTrashResponse(document_id=document_id)
         except Exception:

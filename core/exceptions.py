@@ -61,7 +61,7 @@ class InvalidPassword(BaseCustomException):
 
 class EmailConnectionFail(BaseCustomException):
     def __init__(self):
-        super().__init__(status_code=401, message="이메일 서버 연결에 실패하였습니다.")
+        super().__init__(status_code=503, message="이메일 서버 연결에 실패하였습니다.")
 
 class EmailSendError(BaseCustomException):
     def __init__(self, detail: str | None = None):
@@ -100,15 +100,15 @@ class AlreadyLogoutToken(BaseCustomException):
 
 class RedisTokenDeleteFail(BaseCustomException):
     def __init__(self, detail: str):
-        super().__init__(status_code=401, message=f"토큰 삭제에 실패했습니다. {detail}")
+        super().__init__(status_code=500, message=f"토큰 삭제에 실패했습니다. {detail}")
 
 class RedisCodeIsDone(BaseCustomException):
     def __init__(self):
-        super().__init__(status_code=401, message="인증번호가 만료되었거나 존재하지 않습니다.")
+        super().__init__(status_code=410, message="인증번호가 만료되었거나 존재하지 않습니다.")
 
 class NotMatchTeamLeader(BaseCustomException):
     def __init__(self):
-        super().__init__(status_code=404, message="팀 리더가 존재하지 않습니다.")
+        super().__init__(status_code=403, message="팀 리더 권한이 없습니다.")
 
 
 class DocumentAccessDenied(BaseCustomException):
