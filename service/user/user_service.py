@@ -38,6 +38,8 @@ class UserService:
         access_token = create_jwt_token(user_id=user_id, type="access")
         refresh_token = create_jwt_token(user_id=user_id, type="refresh")
 
+        await self.token_repository.save_token(token=refresh_token, user_id=user_id)
+
         response.set_cookie(
             key="access_token",
             value=access_token,

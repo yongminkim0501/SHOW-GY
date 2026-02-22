@@ -49,10 +49,10 @@ async def check_user_id(
 @router.post("/refresh", response_model=RefreshAccessTokenResponse, status_code=status.HTTP_200_OK)
 async def refresh_access_token(
     response: Response,
-    access_token: str|None = Cookie(None),
+    refresh_token: str|None = Cookie(None),
     jwt_service: JwtAuthService = Depends(get_JwtAuthService)
 ):
-    return await jwt_service.refresh_access_token(response = response,token=access_token)
+    return await jwt_service.refresh_access_token(response = response,token=refresh_token)
 
 @router.post("/login", response_model=UserLoginResponse, status_code=status.HTTP_200_OK)
 async def login_user(

@@ -3,7 +3,7 @@ from typing import Any
 
 from schemas import DocumentTrashResponse, RecentDocumentResponse, GetTrashResponse, DeleteResponse, DocumentDataSchema, \
     GetAllDocumentResponse
-from core.document_path import move_published_to_trash, create_user_directory
+from core.document_path import move_file_to_trash_by_name, create_user_directory, BASE_DIR
 
 def _team_ids_from_file_paths(file_paths: list[str]) -> set[str]:
     """DB file_path 형식(…/teams/{team_id}/pending|published/…)에서 team_id 목록 추출."""
@@ -34,7 +34,7 @@ class DocumentService:
 
     async def delete_document_in_trash(self, user_id: str, document_id: list[str])->DeleteResponse:
         try:
-            check = await self.repo.delete_document_in_trash(user_id = user_id, document_id = document_id)
+            check = await self.repo.delete_document_in_trash(user_id = user_id, list_document_id = document_id)
             if check : return DeleteResponse(status="Success", message= "삭제에 성공하였습니다.")
             return DeleteResponse(status="False", message="삭제에 실패하였습니다.")
         except Exception:
@@ -80,7 +80,9 @@ class DocumentService:
 
             file_path, team_id = await self.repo.get_file_path_and_team_id(document_id=doc_id)
             file_name = Path(file_path).name
-            move_published_to_trash(team_id=team_id, user_id=user_id, file_name=file_name)
+            move_file_to_trash_by_name(team_id=team_id, user_id=user_id, file_name=file_name)
+            new_trash_path = str(BASE_DIR / "teams" / team_id / "members" / user_id / "trash" / file_name)
+            await self.repo.update_document_path(document_id=doc_id, new_path=new_trash_path)
             await self.repo.register_trash_document(user_id = user_id, document_id = document_id)
             await self.repo.update_document_status(document_id=doc_id)
             return DocumentTrashResponse(document_id=document_id)

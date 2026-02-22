@@ -37,7 +37,7 @@ class Document(Base):
     # status: pending -> extracted -> approved
     status = Column(VARCHAR(20), default="pending")  
     extracted_data = Column(JSON, nullable=True)
-    is_delete = Column(BOOLEAN, nullable=False)
+    is_delete = Column(BOOLEAN, nullable=False, default=False)
     register_date = Column(TIMESTAMP, nullable=False, default=datetime.utcnow)
 
 # 관계 정의 테이블 
@@ -79,7 +79,7 @@ class ChatbotSession(Base):
     __tablename__ = "chatbot_session"
     id = Column(VARCHAR(255), primary_key=True, nullable=False)  # thread_id (u:...|d:...|s:...)
     user_id = Column(VARCHAR(20), nullable=False)
-    doucment_id = Column(VARCHAR(50), nullable=True)  # document_id (예: temp_doc). SQLite 호환으로 PK/autoincrement 제거
+    document_id = Column(VARCHAR(50), nullable=True)  # document_id (예: temp_doc). SQLite 호환으로 PK/autoincrement 제거
     title = Column(VARCHAR(50), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
@@ -100,7 +100,7 @@ class AllTrashDocument(Base):
 class RecentDocument(Base):
     __tablename__ = "recent_document"
     user_id = Column(VARCHAR(20), primary_key=True,nullable=False)
-    doucment_id = Column(VARCHAR(50), primary_key=True, nullable=True)
+    document_id = Column(VARCHAR(50), primary_key=True, nullable=True)
     accessed_at = Column(
         DateTime(timezone=True),
         server_default=func.now(),

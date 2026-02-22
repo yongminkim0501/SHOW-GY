@@ -54,7 +54,8 @@ async def upload_document(
     db: AsyncSession = Depends(get_db)
 ):
     creator_id = user.user_id
-    team_id = await team_service.get_team_code_by_team_name(team_name = team_name)
+    team = await team_service.get_team_code_by_team_name(team_name = team_name)
+    team_id = team.team_id
     save_path, path_for_db = get_pending_upload_path(team_id=team_id, original_filename=file.filename or "file")
     approver_id = await team_service.get_leader_id_by_team_code(team_code = team_id)
     content = await file.read()

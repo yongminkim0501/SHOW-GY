@@ -41,8 +41,8 @@ class JwtAuthService:
     async def refresh_access_token(self, response: Response, token: str):  # response 인자 추가
         payload_dict = verify_access_token(token=token)
 
-        if not await self.jwt_redis.check_blacklist(token=token):
-            raise AlreadyLogoutToken()
+        if not await self.jwt_redis.is_valid_token(token):
+            raise HTTPException(status_code=401, detail="유효하지 않거나 로그아웃된 세션입니다.")
 
         if not payload_dict or payload_dict.type != "refresh":
             raise self.credentials_exception
@@ -64,16 +64,16 @@ class JwtAuthService:
             status=ResponseStatus.SUCCESS,
             data=None
         )
+
     async def logout(self, response: Response, token: str):
         try:
             payload = await self.jwt_redis.decode_jwt(token=token)
-            if not payload or "sub" not in payload:
+            if not payload:
                 raise self.credentials_exception
 
-            user_id = payload.get("sub")
-            await self.jwt_redis.check_current_user(payload=payload, cur_user_id=user_id)
-            await self.jwt_redis.set_redis_refresh_token(token=token, user_id=user_id)
+            await self.jwt_redis.delete_token(token=token)
 
+            # 브라우저 쿠키 삭제 명령
             response.delete_cookie(key="access_token")
             response.delete_cookie(key="refresh_token")
 

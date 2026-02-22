@@ -11,13 +11,13 @@ class TeamCRUD:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def get_team_code_by_team_name_repo(self, team_name: str, threshold: float = 0.3):
+    async def get_team_code_by_team_name_repo(self, team_name: str):
         stmt = (
             select(Team)
-            .where(func.similarity(Team.team_name, team_name)>threshold)
-            .order_by(func.similarity(Team.team_name).desc())
+            .where(Team.team_name.contains(team_name))
             .limit(1)
         )
+
         result = await self.db.execute(stmt)
         return result.scalars().first()
 
