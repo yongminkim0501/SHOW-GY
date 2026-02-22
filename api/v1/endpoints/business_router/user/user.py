@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, status, UploadFile, File
 
 from api.v1.depends import get_current_user, get_user_service, get_team_service
 from models import User
@@ -10,12 +10,50 @@ from schemas import (
     UserRePasswordRequest,
     UserUpdate,
     UserUpdateResponse,
-    UserTeamResponse
+    UserTeamResponse,
+    TempProfileImageResponse,
+    SaveProfileImageResponse,
+    GetProfileImageResponse
 )
 from service.team.team_service import TeamService
 from service.user.user_service import UserService
 
 router = APIRouter()
+
+@router.post("/temp_profile", response_model=TempProfileImageResponse)
+async def temp_profile(
+    temp_name,
+    file_content: UploadFile = File(...),
+    user: User = Depends(get_current_user), # 사용하지는 않지만 보안 용도
+    user_service : UserService = Depends(get_user_service)
+):
+    '''
+    프로필 사진 임시 적용 시, 주소 리턴
+    '''
+    return await user_service.temp_profile(file_content = file_content, temp_name=temp_name)
+
+@router.post("/profile_image", response_model=SaveProfileImageResponse)
+async def user_profile_image(
+    file_name,
+    before_file_path,
+    file_content: UploadFile = File(...),
+    user: User = Depends(get_current_user),
+    user_service : UserService = Depends(get_user_service)
+):
+    '''
+    프로필 사진 저장
+    '''
+    return await user_service.save_profile_image(file_content=file_content, user_id = user.user_id, file_name = file_name, before_file_path=before_file_path)
+
+@router.get("/profile_image/{profile_image_path}", response_model=GetProfileImageResponse)
+async def get_user_profile_image(
+    user: User = Depends(get_current_user),
+    user_service : UserService = Depends(get_user_service)
+):
+    '''
+    유저 프로필 조회 시, call 할 함수 (저장된 이미지 호출 용)
+    '''
+    return await user_service.get_profile_image(user_id = user.user_id)
 
 @router.get("/team", response_model=UserTeamResponse)
 async def all_team_list(

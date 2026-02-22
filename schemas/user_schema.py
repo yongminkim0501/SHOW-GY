@@ -92,3 +92,15 @@ class UserIDCheckResponse(BaseModel):
 
 class IdVerificationRequest(BaseModel):
     user_id : str
+
+class TempProfileImageResponse(BaseModel):
+    status : str
+    profile_path : str
+
+class SaveProfileImageResponse(BaseModel):
+    status: str
+    profile_path : str
+
+class GetProfileImageResponse(BaseModel):
+    status: str
+    profile_path: str
