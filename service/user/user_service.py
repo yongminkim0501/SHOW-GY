@@ -28,12 +28,20 @@ class UserService:
             profile_path= path
         )
 
-    async def save_profile_image(self, file_content, user_id:str, file_name: str, before_file_path) -> SaveProfileImageResponse:
+    async def save_profile_image(
+        self,
+        file_content,
+        user_id: str,
+        file_name: str,
+        before_file_path: str | None,
+        temp_file_path: str | None,
+    ) -> SaveProfileImageResponse:
         path = await self.crud.save_profile_image_path(
             file_content = file_content,
             user_id = user_id,
             file_name = file_name,
-            before_file_path = before_file_path
+            before_file_path = before_file_path,
+            temp_file_path = temp_file_path,
         )
         return SaveProfileImageResponse(
             status = "success",

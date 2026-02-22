@@ -111,4 +111,4 @@ class RecentDocument(Base):
 class ProfileImage(Base):
     __tablename__ = "profile_image"
     user_id = Column(VARCHAR(20), primary_key=True,nullable=False)
-    profile_file_path = Column(VARCHAR(50), primary_key=True, nullable=True)
+    profile_file_path = Column(VARCHAR(500), nullable=True)
