@@ -1,3 +1,5 @@
+from fastapi import Response
+
 from core.exceptions import InvalidPassword, UserAlradyExistsByUserID, UserNotFound
 from core.security import create_jwt_token, hash_password, verify_password
 from models import User
@@ -13,7 +15,6 @@ from schemas.user_schema import (
     SaveProfileImageResponse,
     GetProfileImageResponse
 )
-
 
 class UserService:
     def __init__(self, crud, token_repository=None):
@@ -54,7 +55,7 @@ class UserService:
 
         return UserIDCheckResponse(message="이미 가입되어 있는 ID 입니다.")
 
-    async def login_user(self, user_id: str, user_pw: str) -> UserLoginResponse:
+    async def login_user(self, response: Response, user_id: str, user_pw: str) -> UserLoginResponse:
         current_user = await self.crud.get_by_user_id(user_id)
 
         if not current_user:
@@ -66,19 +67,28 @@ class UserService:
         access_token = create_jwt_token(user_id=user_id, type="access")
         refresh_token = create_jwt_token(user_id=user_id, type="refresh")
 
-        return UserLoginResponse(
-            # Swagger/OAuth2를 위한 최상위 필드
-            access_token=access_token,
-            refresh_token=refresh_token,
-            token_type="bearer",
-            user_id=current_user.user_id,
+        await self.token_repository.save_token(token=refresh_token, user_id=user_id)
 
-            # 프론트엔드 기존 로직을 위한 data 필드
+        response.set_cookie(
+            key="access_token",
+            value=access_token,
+            httponly=True,
+            secure=True,
+            samesite="lax",
+            max_age=3600 # 예: 1시간
+        )
+        response.set_cookie(
+            key="refresh_token",
+            value=refresh_token,
+            httponly=True,
+            secure=True,
+            samesite="lax",
+            max_age=86400 * 7 # 7일
+        )
+
+        return UserLoginResponse(
             status=ResponseStatus.SUCCESS,
             data=UserLoginResponseData(
-                access_token=access_token,
-                refresh_token=refresh_token,
-                token_type="bearer",
                 user_id=current_user.user_id,
                 nickname=current_user.nickname,
                 last_name=current_user.last_name,

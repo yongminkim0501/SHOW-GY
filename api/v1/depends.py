@@ -1,7 +1,6 @@
 from redis import Redis
 from sqlalchemy.ext.asyncio import AsyncSession  
-from fastapi import Depends
-from fastapi.security import OAuth2PasswordBearer
+from fastapi import Depends, Cookie, HTTPException
 
 from models import User
 from service.chatbot.chatbot_db import ChatbotRepository
@@ -69,15 +68,14 @@ def get_mail_service(
 ) -> MailService:
     return MailService(mail_crud=mail_crud, user_crud=user_crud, sender=mail_sender)
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
-
-#
 async def get_current_user(
-        token: str = Depends(oauth2_scheme),
+        access_token: str | None = Cookie(None),
         jwt_service: JwtAuthService = Depends(get_JwtAuthService)
 ) -> User:
+    if not access_token:
+        raise HTTPException(status_code=401, detail="로그인이 필요합니다.")
 
-    return await jwt_service.verify_token_and_get_user(token)
+    return await jwt_service.verify_token_and_get_user(access_token)
 
 async def get_team_crud(db: AsyncSession = Depends(get_db)) -> TeamCRUD:
     return TeamCRUD(db)

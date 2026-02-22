@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, status, Response, Cookie
 from fastapi.security import OAuth2PasswordRequestForm
 
 from api.v1.depends import (
@@ -9,7 +9,6 @@ from api.v1.depends import (
     get_not_login_user_service,
     get_team_service,
     get_user_service,
-    oauth2_scheme,
 )
 from models import User
 from schemas import (
@@ -40,33 +39,36 @@ from service.user.user_service import UserService
 
 router = APIRouter()
 
-@router.post("/auth/checking_user_id", response_model=UserIDCheckResponse, status_code=status.HTTP_200_OK)
+@router.post("/checking_user_id", response_model=UserIDCheckResponse, status_code=status.HTTP_200_OK)
 async def check_user_id(
     id_verification_form: IdVerificationRequest,
     user_service: UserService = Depends(get_not_login_user_service)
 ):
     return await user_service.check_id(user_id=id_verification_form.user_id)
 
-@router.post("/auth/refresh", response_model=RefreshAccessTokenResponse, status_code=status.HTTP_200_OK)
+@router.post("/refresh", response_model=RefreshAccessTokenResponse, status_code=status.HTTP_200_OK)
 async def refresh_access_token(
-    token: str = Depends(oauth2_scheme),
+    response: Response,
+    refresh_token: str|None = Cookie(None),
     jwt_service: JwtAuthService = Depends(get_JwtAuthService)
 ):
-    return await jwt_service.refresh_access_token(token=token)
+    return await jwt_service.refresh_access_token(response = response,token=refresh_token)
 
 @router.post("/login", response_model=UserLoginResponse, status_code=status.HTTP_200_OK)
 async def login_user(
+    response: Response,
     data_form: OAuth2PasswordRequestForm = Depends(),
     user_service: UserService = Depends(get_user_service)
 ):
-    return await user_service.login_user(user_id=data_form.username, user_pw=data_form.password)
+    return await user_service.login_user(response = response, user_id=data_form.username, user_pw=data_form.password)
 
 @router.post("/logout", response_model=UserLogoutResponse, status_code=status.HTTP_200_OK)
 async def logout_user(
-    token: str = Depends(oauth2_scheme),
+    response: Response,
+    access_token: str | None = Cookie(None),
     jwt_service: JwtAuthService = Depends(get_JwtAuthService)
 ):
-    return await jwt_service.logout(token=token)
+    return await jwt_service.logout(response = response,token=access_token)
 
 @router.post("/email", response_model=EmailGenerateResponse, status_code=status.HTTP_200_OK)
 async def request_email(
@@ -110,7 +112,7 @@ async def quit_team(
         team_code:str,
         team_service: TeamService = Depends(get_team_service),
         current_user: User = Depends(get_current_user)
-):#-> 개별 유저가 선택하는 부분
+):
     return await team_service.quit_user(
         team_code = team_code,
         user_id = current_user.user_id
@@ -128,7 +130,7 @@ async def edit_team_member(
         user_id = current_user.user_id
     )
 
-@router.post("/auth/first_email", response_model=OnlyEmailMatchResponse, status_code=status.HTTP_200_OK)
+@router.post("/first_email", response_model=OnlyEmailMatchResponse, status_code=status.HTTP_200_OK)
 async def verify_first_email(
     email_data: FirstVerificationEmailRequest,
     email_service: MailService = Depends(get_not_login_mail_service)

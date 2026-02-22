@@ -1,5 +1,7 @@
+import os
 import uuid
-from sqlalchemy import select, delete, and_, update, desc, cast
+from pathlib import Path
+from sqlalchemy import select, delete, and_, update, desc, cast, func
 from sqlalchemy.types import Integer
 from sqlalchemy.orm import aliased
 from bs4 import BeautifulSoup
@@ -18,17 +20,22 @@ class DocumentRepository:
                 select(
                     Document.title,
                     Document.file_path,
-                    Document.register_date,
-                    RecentDocument.accessed_at,
-                    UserTeam.team_id,
+                    func.coalesce(RecentDocument.accessed_at, Document.register_date).label("access_at"),
+                    DocumentRelation.team_id,
                     LeaderUser.user_id.label("leader_name")
                 )
-                .join(DocumentRelation, DocumentRelation.document_id == Document.document_id)
-                .join(RecentDocument,
-                      (RecentDocument.document_id == Document.document_id) & (RecentDocument.user_id == user_id))
-                .join(UserTeam, UserTeam.user_id == user_id)  # 현재 사용자의 팀 찾기
-                .join(LeaderUser, (LeaderUser.team_id == UserTeam.team_id) & (LeaderUser.leader == True))  # 그 팀의 리더 찾기
-                .where(DocumentRelation.user_id == user_id)
+                .join(DocumentRelation, DocumentRelation.document_id == Document.id)
+                .outerjoin(
+                    RecentDocument,
+                    (cast(RecentDocument.document_id, Integer) == Document.id) & (RecentDocument.user_id == user_id),
+                )
+                .join(LeaderUser, (LeaderUser.team_id == DocumentRelation.team_id) & (LeaderUser.leader == True))
+                .where(
+                    and_(
+                        DocumentRelation.creator_id == user_id,
+                        Document.is_delete == False,
+                    )
+                )
             )
 
             result = await self.db.execute(stmt)
@@ -41,7 +48,7 @@ class DocumentRepository:
                     file_path=row["file_path"],
                     team_id=row["team_id"],
                     team_leader=row["leader_name"],
-                    access_at=row["accessed_at"]
+                    access_at=row["access_at"]
                 )
                 for row in rows
             ]
@@ -50,33 +57,57 @@ class DocumentRepository:
 
     async def delete_document_in_trash(self, user_id: str, list_document_id: list[str]):
         try:
+            int_ids = [int(doc_id) for doc_id in list_document_id]
+
+            stmt_select = select(Document.file_path).where(Document.id.in_(int_ids))
+            result = await self.db.execute(stmt_select)
+            file_paths = result.scalars().all()
+
+            str_ids = [str(doc_id) for doc_id in int_ids]
+
             stmt_trash = delete(AllTrashDocument).where(
-                (AllTrashDocument.document_id.in_(list_document_id)) &
-                (AllTrashDocument.user_id == user_id)
+                (AllTrashDocument.document_id.in_(str_ids)) & (AllTrashDocument.user_id == user_id)
             )
-            stmt_document = delete(Document).where(
-                (Document.id.in_(list_document_id))
-            )
+            stmt_document = delete(Document).where(Document.id.in_(int_ids))
             stmt_relation = delete(DocumentRelation).where(
-                (DocumentRelation.in_(list_document_id)) &
-                (DocumentRelation.creator_id == user_id)
+                (DocumentRelation.document_id.in_(int_ids)) & (DocumentRelation.creator_id == user_id)
+            )
+            stmt_recent = delete(RecentDocument).where(
+                (RecentDocument.document_id.in_(str_ids)) & (RecentDocument.user_id == user_id)
             )
 
-            self.db.execute(stmt_document)
-            self.db.execute(stmt_relation)
-            self.db.execute(stmt_trash)
+            await self.db.execute(stmt_document)
+            await self.db.execute(stmt_relation)
+            await self.db.execute(stmt_trash)
+            await self.db.execute(stmt_recent)
 
             await self.db.commit()
-            return True
-        except Exception:
-            self.db.rollback()
-            raise
 
-    async def register_trash_document(self, user_id : str, document_id: str):
+            for f_path in file_paths:
+                if f_path:
+                    file_to_delete = Path(f_path)
+                    if file_to_delete.exists():
+                        file_to_delete.unlink()
+            return True
+
+        except Exception as e:
+            await self.db.rollback()
+            raise e
+
+    async def update_document_path(self, document_id: int, new_path: str):
+        stmt = (
+            update(Document)
+            .where(Document.id == document_id)
+            .values(file_path=new_path)
+        )
+        await self.db.execute(stmt)
+        await self.db.commit()
+
+    async def register_trash_document(self, user_id : str, document_id: int):
         try:
             trash = AllTrashDocument(
                 user_id = user_id,
-                document_id = document_id
+                document_id = str(document_id)
             )
             self.db.add(trash)
 
@@ -86,47 +117,44 @@ class DocumentRepository:
             raise
 
     async def get_trash_file_path(self, user_id: str) -> list[DocumentDataSchema]:
-        """
-        사용자의 휴지통에 있는 모든 문서 정보를 반환합니다.
-        """
         try:
-            # 리더 정보를 가져오기 위한 UserTeam 별칭(Alias) 설정
             LeaderUser = aliased(UserTeam)
 
             stmt = (
                 select(
                     Document.title,
                     Document.file_path,
-                    UserTeam.team_id,
-                    LeaderUser.user_id.label("team_leader"),  # 스키마 필드명에 맞춤
-                    RecentDocument.accessed_at.label("access_at")  # 스키마 필드명에 맞춤
+                    DocumentRelation.team_id,
+                    LeaderUser.user_id.label("team_leader"),
+                    func.coalesce(RecentDocument.accessed_at, Document.register_date).label("access_at")
                 )
                 .join(
                     AllTrashDocument,
-                    Document.id == AllTrashDocument.document_id
+                    cast(AllTrashDocument.document_id, Integer) == Document.id
                 )
-                # 최근 접근 기록은 없을 수도 있으므로 outerjoin 사용
+                .join(
+                    DocumentRelation,
+                    DocumentRelation.document_id == Document.id
+                )
                 .outerjoin(
                     RecentDocument,
-                    (RecentDocument.document_id == Document.id) & (RecentDocument.user_id == user_id)
+                    (cast(RecentDocument.document_id, Integer) == Document.id) & (RecentDocument.user_id == user_id)
                 )
-                # 사용자의 팀 정보를 가져오기 위한 조인
-                .join(
-                    UserTeam,
-                    UserTeam.user_id == user_id
-                )
-                # 해당 팀의 리더 정보를 가져오기 위한 조인
                 .join(
                     LeaderUser,
-                    (LeaderUser.team_id == UserTeam.team_id) & (LeaderUser.leader == True)
+                    (LeaderUser.team_id == DocumentRelation.team_id) & (LeaderUser.leader == True)
                 )
-                .where(AllTrashDocument.user_id == user_id)
+                .where(
+                    and_(
+                        AllTrashDocument.user_id == user_id,
+                        DocumentRelation.creator_id == user_id,
+                    )
+                )
             )
 
             result = await self.db.execute(stmt)
             rows = result.mappings().all()
 
-            # 동일한 양식의 스키마 리스트로 반환
             return [
                 DocumentDataSchema(
                     title=row["title"],
@@ -139,8 +167,7 @@ class DocumentRepository:
             ]
 
         except Exception as e:
-            # 에러 핸들링 로직 (로그 출력 등)
-            print(f"Error fetching trash documents: {e}")
+            print(f"Error fetching trash list: {e}")
             raise
 
     async def get_recent_list_by_user_id(self, user_id: str) -> list[DocumentDataSchema]:
@@ -156,25 +183,28 @@ class DocumentRepository:
                 select(
                     Document.title,
                     Document.file_path,
-                    UserTeam.team_id,
+                    DocumentRelation.team_id,
                     LeaderUser.user_id.label("team_leader"),
-                    RecentDocument.accessed_at.label("access_at")
+                    func.coalesce(RecentDocument.accessed_at, Document.register_date).label("access_at")
                 )
                 .join(
                     Document,
-                    Document.id == cast(RecentDocument.doucment_id, Integer)  # 오타 주의: doucment_id
+                    Document.id == cast(RecentDocument.document_id, Integer)
                 )
-                # 사용자의 팀 정보를 가져오기 위한 조인
                 .join(
-                    UserTeam,
-                    UserTeam.user_id == user_id
+                    DocumentRelation,
+                    DocumentRelation.document_id == Document.id
                 )
-                # 해당 팀의 리더 정보를 가져오기 위한 조인
                 .join(
                     LeaderUser,
-                    (LeaderUser.team_id == UserTeam.team_id) & (LeaderUser.leader == True)
+                    (LeaderUser.team_id == DocumentRelation.team_id) & (LeaderUser.leader == True)
                 )
-                .where(RecentDocument.user_id == user_id)
+                .where(
+                    and_(
+                        RecentDocument.user_id == user_id,
+                        DocumentRelation.creator_id == user_id,
+                    )
+                )
                 .order_by(desc(RecentDocument.accessed_at))
                 .limit(10)
             )

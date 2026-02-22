@@ -33,7 +33,8 @@ showgy.db
 # 로그 파일
 log/
 *.log
-
+document/
+images/
 # 미디어 파일 (필요시)
 media/
 

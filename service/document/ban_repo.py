@@ -87,6 +87,8 @@ class BanRepository:
             if record:
                 await self.db.refresh(record)
                 return record
+            await self.db.refresh(update_db_ban_word)
+            return update_db_ban_word
         except Exception:
             await self.db.rollback()
             raise

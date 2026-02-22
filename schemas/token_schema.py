@@ -1,4 +1,5 @@
 from pydantic import BaseModel
+from typing import Optional
 
 class TokenPayload(BaseModel):
     sub: str | None = None
@@ -11,4 +12,4 @@ class RefreshAccessTokenResponseData(BaseModel):
 class RefreshAccessTokenResponse(BaseModel):
     status : str
     message : str = "access 토큰을 재생성했습니다."
-    data : RefreshAccessTokenResponseData
+    data : Optional[RefreshAccessTokenResponseData] = None
