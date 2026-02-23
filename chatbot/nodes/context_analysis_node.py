@@ -1,18 +1,16 @@
 from langchain_core.runnables import RunnableConfig
-from langchain_openai import ChatOpenAI
-from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.output_parsers import StrOutputParser
 
-from chatbot.states.state import LangGraphState
+from chatbot.states.state import ExceptionState
 from chatbot.langchain_service.tools.style_tool import search_style_guide, recommend_style_by_content
 
-async def context_analysis_node(state: LangGraphState, config: RunnableConfig):
+async def context_analysis_node(state: ExceptionState, config: RunnableConfig):
     """
     예외/추가 질의 처리 단계에서 사용자 쿼리를 분석하여
     스타일 가이드나 외부 데이터가 필요한지 판단하고 State에 주입합니다.
     """
-    query = state.query
-    current_style = state.style_profile
+    query = (state.exception_query or "").strip()
+    current_style = state.style_profile or ""
+    html_list = state.html_list or []
 
     # 1. Tool 호출 (직접 호출하거나 Agent를 통해 호출 가능)
     # 여기서는 간단히 쿼리에 특정 키워드가 있는지 확인하거나, LLM이 판단하여 Tool을 호출하는 로직을 시뮬레이션합니다.
@@ -21,7 +19,7 @@ async def context_analysis_node(state: LangGraphState, config: RunnableConfig):
     retrieved_style = ""
     
     # 1. 명시적 요청 확인 (사용자가 스타일을 직접 언급한 경우)
-    if any(keyword in query for keyword in ["스타일", "팀장", "말투", "톤", "방식"]):
+    if query and any(keyword in query for keyword in ["스타일", "팀장", "말투", "톤", "방식"]):
         # Tool 실행
         tool_result = search_style_guide.invoke(query)
         if tool_result:
@@ -29,11 +27,11 @@ async def context_analysis_node(state: LangGraphState, config: RunnableConfig):
             print(f"--- [Context Injection] 스타일 가이드 검색됨: {retrieved_style[:30]}...")
             
     # 2. 자동 추천 (명시적 요청이 없고, 문서 내용이 있는 경우)
-    elif not current_style and state.html_list:
+    elif not current_style and html_list:
         # 문서 내용 일부 추출 (최대 500자)
         doc_text = " ".join([
             item.get("text", "") 
-            for item in state.html_list 
+            for item in html_list
             if isinstance(item, dict) and "text" in item
         ])[:500]
         

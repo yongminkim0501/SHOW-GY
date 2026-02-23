@@ -120,7 +120,9 @@ async def call_exception_sub_graph_node(state: LangGraphState, config: RunnableC
     sub_input = {
         "f_word_check": state.f_word_check,
         "input_check": state.input_check,
-        "exception_query": state.query
+        "exception_query": state.query,
+        "style_profile": getattr(state, "style_profile", "") if not isinstance(state, dict) else state.get("style_profile", ""),
+        "html_list": getattr(state, "html_list", []) if not isinstance(state, dict) else state.get("html_list", []),
     }
     sub_result = await exception_sub_graph.ainvoke(sub_input, config = config)
     
@@ -138,8 +140,14 @@ async def call_exception_sub_graph_node(state: LangGraphState, config: RunnableC
             if "main_topic_sentence" in state.final_response[0] or "topic" in state.final_response[0]:
                 preserved_final_response = state.final_response
 
+    style_profile = (
+        sub_result.get("style_profile", "") if isinstance(sub_result, dict)
+        else getattr(sub_result, "style_profile", "")
+    )
+
     result = {
-        "err_msg": err_msg
+        "err_msg": err_msg,
+        "style_profile": style_profile or "",
     }
     
     # 주제문이 있으면 보존

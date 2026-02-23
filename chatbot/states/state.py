@@ -100,6 +100,8 @@ class ExceptionState(BaseModel):
     input_check : bool = Field(default = True)
     f_word_check : bool = Field(default = False)
     err_msg : str = Field(default = "")
+    style_profile: str = Field(default="")
+    html_list: list[dict] = Field(default_factory=list)
 
     class Config:
         arbitrary_types_allowed = True
