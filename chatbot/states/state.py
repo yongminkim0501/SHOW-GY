@@ -88,6 +88,8 @@ class EditState(BaseModel):
     negative_sentence_list: list[dict] = Field(default_factory=list)
     final_edit_response: list[dict] = Field(default_factory=list)
     style_profile: str = Field(default="")
+    use_internal_llm: bool = Field(default=False)
+    fallback_reason: str = Field(default="")
 
     class Config:
         arbitrary_types_allowed = True

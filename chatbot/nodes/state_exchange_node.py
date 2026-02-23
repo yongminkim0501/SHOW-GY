@@ -144,9 +144,13 @@ async def transform_negative_to_edit(state: LangGraphState) -> dict:
             negative_sentences = [sentences] if sentences else []
 
     # 2. 서브 그래프 규격(EditState)에 맞춰 매핑
+    use_internal_llm = len(negative_sentences) == 0
     mapping_result = {
         "redis_original_key": original_key,
         "negative_sentence_list": negative_sentences,
+        "style_profile": _get(state, "style_profile", "") or "",
+        "use_internal_llm": use_internal_llm,
+        "fallback_reason": "negative_sentence_list_missing_or_empty" if use_internal_llm else "",
     }
     return mapping_result
 

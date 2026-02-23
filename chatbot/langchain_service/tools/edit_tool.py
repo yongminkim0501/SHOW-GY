@@ -7,7 +7,11 @@ from chatbot.prompts.prompt import edit_prompt
 
 
 # 1. 함수 선언을 async def로 변경
-async def edit_tool_by_negative_sentence_not_reason(original_document_list: List[str], negative_data: List[dict]) -> \
+async def edit_tool_by_negative_sentence_not_reason(
+    original_document_list: List[str],
+    negative_data: List[dict],
+    style_profile: str = "",
+) -> \
 List[str]:
     # reason을 의도적으로 배제시켰기 때문에 고도화 과정에서 Reason을 신경 써야함
     parser = JsonOutputParser()
@@ -16,7 +20,8 @@ List[str]:
     # 2. ainvoke 앞에 await를 추가하여 비동기 실행 결과를 기다립니다.
     response_data = await chain.ainvoke({
         "original_document": original_document_list,
-        "negative_data": negative_data
+        "negative_data": negative_data,
+        "style_profile": style_profile or "",
     })
     '''
     response_struct
