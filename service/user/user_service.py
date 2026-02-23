@@ -1,3 +1,5 @@
+from typing import Any
+
 from fastapi import Response
 
 from core.exceptions import InvalidPassword, UserAlradyExistsByUserID, UserNotFound
@@ -5,6 +7,7 @@ from core.security import create_jwt_token, hash_password, verify_password
 from models import User
 from schemas.schema_base import ResponseStatus
 from schemas.user_schema import (
+    UserMeResponse,
     UserCreate,
     UserCreateResponse,
     UserIDCheckResponse,
@@ -20,6 +23,22 @@ class UserService:
     def __init__(self, crud, token_repository=None):
         self.crud = crud
         self.token_repository = token_repository
+
+    async def get_user_data(self, user_id: str) -> UserMeResponse | Any:
+        current_user = await self.crud.get_by_user_id(user_id=user_id)
+
+        data=UserLoginResponseData(
+            user_id=current_user.user_id,
+            nickname=current_user.nickname,
+            last_name=current_user.last_name,
+            first_name=current_user.first_name,
+            email=current_user.email,
+            register_date=current_user.register_date,
+        )
+        return UserMeResponse(
+            status = "success",
+            data = data
+        )
 
     async def temp_profile(self, file_content, temp_name: str) -> TempProfileImageResponse:
         path = await self.crud.temp_profile(file_content = file_content, temp_name = temp_name)
