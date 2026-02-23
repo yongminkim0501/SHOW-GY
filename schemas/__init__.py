@@ -66,5 +66,6 @@ __all__ = [
     "RecentDocumentResponse",
     "TempProfileImageResponse",
     "GetProfileImageResponse",
-    "SaveProfileImageResponse"
+    "SaveProfileImageResponse",
+    "UserMeResponse"
 ]

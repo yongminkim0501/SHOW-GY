@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, status, UploadFile, File
 from api.v1.depends import get_current_user, get_user_service, get_team_service
 from models import User
 from schemas import (
+    UserMeResponse,
     UserCreate,
     UserCreateResponse,
     UserDeleteResponse,
@@ -19,6 +20,15 @@ from service.team.team_service import TeamService
 from service.user.user_service import UserService
 
 router = APIRouter()
+
+@router.get("/me", response_model = UserMeResponse)
+async def get_user_data(
+    user:User = Depends(get_current_user),
+    user_service: UserService = Depends(get_user_service)
+):
+    return await user_service.get_user_data(user.user_id)
+
+
 
 @router.post("/temp_profile", response_model=TempProfileImageResponse)
 async def temp_profile(

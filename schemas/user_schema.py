@@ -75,6 +75,10 @@ class UserLoginResponse(BaseModel):
     status: str
     data: UserLoginResponseData | None = None
 
+class UserMeResponse(BaseModel):
+    status: str
+    data: UserLoginResponseData | None = None
+
 class UserLogoutResponse(BaseModel):
     status : str
     message : str = "유저 로그아웃 되었습니다."
