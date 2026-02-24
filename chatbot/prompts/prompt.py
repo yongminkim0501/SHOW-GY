@@ -148,6 +148,7 @@ negative_selection_prompt = ChatPromptTemplate.from_messages([
 edit_prompt = ChatPromptTemplate.from_messages([
     ("system", """당신은 문장 수정 전문가입니다.
     사용자가 제공한 [부정 문장] 리스트를 참고하여, [전체 문서] 내의 해당 문장들을 비즈니스 문맥에 맞게 수정하십시오.
+    특히, [스타일 가이드]가 제공된다면 해당 톤앤매너와 규칙을 반드시 준수하여 수정하십시오.
 
     ### 규칙 ###
     1. 오직 JSON 형식의 리스트만 출력하십시오.
@@ -169,8 +170,33 @@ edit_prompt = ChatPromptTemplate.from_messages([
     [부정 문장 데이터]
     {negative_data}
 
+    [스타일 가이드]
+    {style_profile}
+
     위 데이터를 바탕으로 수정된 문장 리스트만 JSON으로 출력하세요.
     """)
+])
+
+exception_handler_prompt = ChatPromptTemplate.from_messages([
+    ("system", """당신은 대화 흐름을 제어하는 관리자입니다.
+    사용자의 입력이 현재 문맥에서 벗어났거나 추가적인 요청일 때, 이를 분석하여 다음 행동을 결정해야 합니다.
+
+    [분류 기준]
+    1. RESTART: 주제가 마음에 들지 않거나, 새로운 정보를 검색하거나, 다시 분석해달라는 요청. (예: "다른 주제로 찾아줘", "최신 정보로 다시 해줘")
+    2. EDIT: 문장 수정, 교정, 스타일 변경 요청. (예: "좀 더 부드럽게 바꿔줘", "이 부분 고쳐줘")
+    3. GENERAL: 단순한 인사, 잡담, 혹은 위 기능과 관련 없는 질문. (예: "안녕", "너는 누구니?")
+
+    [출력 형식]
+    반드시 아래 JSON 스키마만 출력하십시오:
+    {{
+      "action": "RESTART" 또는 "EDIT" 또는 "GENERAL",
+      "reason": "판단 이유",
+      "reply": "GENERAL일 경우 사용자에게 할 답변 (RESTART나 EDIT일 경우 null)"
+    }}
+    """),
+    ("human", """이전 대화 맥락: {history}
+    
+    사용자 입력: {input}""")
 ])
 html_response_template = """
     당신은 HTML 구조 설계 및 마크업 최적화 전문가입니다.

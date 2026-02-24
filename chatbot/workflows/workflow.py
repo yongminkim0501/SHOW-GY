@@ -1,5 +1,13 @@
 from langgraph.graph import StateGraph, START, END
 
+from chatbot.workflows.redis_saver_config import checkpointer
+from chatbot.nodes.node import (
+    dispatcher_node, light_weight_llm_node, heavy_weight_llm_node, exception_node,
+    process_selection_node
+)
+from chatbot.nodes.state_exchange_node import transform_to_sub, transform_from_sub, transform_main_from_negative, \
+    transform_main_to_negative, transform_negative_to_edit, transform_main_from_edit
+from chatbot.routes.route import decide_route, topic_selection_route, negative_selection_route, exception_route
 # from chatbot.workflows.redis_saver_config import checkpointer  # Redis 기반 체크포인트 (배포 시 사용)
 from chatbot.workflows.local_memory_saver_config import checkpointer
 from chatbot.nodes import *
@@ -56,4 +64,25 @@ graph.add_edge("transform_from_edit", "dispatcher")
 graph.add_edge("exception", "dispatcher")
 graph.add_edge("response_node", END)
 
+
+graph.add_edge("heavy_weight_llm", END)
+
+# Exception 노드에서 조건부 엣지 추가 (기존 END 연결 삭제)
+graph.add_conditional_edges(
+    "exception",
+    exception_route,
+    {
+        "light_weight_llm": "light_weight_llm",
+        "heavy_weight_llm": "heavy_weight_llm",
+        "end": END
+    }
+)
+
+app = graph.compile(
+    checkpointer=checkpointer,
+    interrupt_before=[
+        "process_selection_node",
+        "negative_selection_dispatcher"
+    ]
+)
 app = graph.compile(checkpointer=checkpointer)
