@@ -11,6 +11,7 @@ from chatbot.langchain_service.tools import first_start_call, check_ban_list, su
 
 from chatbot.langchain_service.tools import using_tools
 from chatbot.prompts.prompt import html_response_template
+from chatbot.langchain_service.repos.redis_common_repo import load_image_payload_map, restore_base64_images_in_html
 
 async def dispatcher_node(state: LangGraphState):
     # 주제문/부정문/편집/예외 처리 후 dispatcher로 돌아온 경우: 이미 response_type이 있으므로
@@ -86,7 +87,7 @@ def _extract_html_from_llm_response(content: str) -> str:
     return content
 
 
-async def response_node(state: LangGraphState):
+async def response_node(state: LangGraphState, config: RunnableConfig):
     """
     response_type별로 이미 채워진 state를 그대로 넘기거나,
     final_edit인 경우에만 RAG+LLM으로 Quill 호환 HTML을 생성해 state에 반영.
@@ -137,6 +138,14 @@ async def response_node(state: LangGraphState):
         html = _extract_html_from_llm_response(content)
 
         if html:
+            # 분리되었던 Base64 이미지를 다시 결합 (Restoration)
+            redis_client = config["configurable"].get("redis_client")
+            redis_key = getattr(state, "redis_original_key", None) or (state.get("redis_original_key") if isinstance(state, dict) else None)
+            
+            if redis_client and redis_key:
+                image_map = await load_image_payload_map(redis_key, redis_client)
+                html = restore_base64_images_in_html(html, image_map)
+
             return {
                 "ai_generated_title": generated_title,
                 "final_response": html,
