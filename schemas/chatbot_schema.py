@@ -83,6 +83,7 @@ class SelectionNegativeRequest(BaseModel):
     data: NegativeData
 
 
+
 def to_chatbot_payload(req: FirstChatbotRequest | SelectMainTopicRequest | SelectionNegativeRequest) -> dict[str, Any]:
     """내부 Request 모델 → 챗봇 API가 기대하는 flat body."""
     base = {"thread_id": req.thread_id, "action": req.action}

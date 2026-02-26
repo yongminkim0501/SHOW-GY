@@ -11,6 +11,13 @@ from service.chatbot.chatbot_service import ChatBotService
 
 router = APIRouter()
 
+@router.get("/call/chatbot/{document_id}")
+async def get_chatbot_response_list(
+        document_id:str,
+        user: User = Depends(get_current_user),
+        chatbot_service: ChatBotService = Depends(get_chatbot_service)
+):
+    return await chatbot_service.get_response_list(user_id = user.user_id, document_id = document_id)
 
 @router.post("/call/astream")
 async def call_llm_astream(
@@ -25,7 +32,6 @@ async def call_llm_astream(
         document_html=request.document,
         user_id=current_user.user_id,
     )
-
 
 @router.post("/call")
 async def call_llm_follow_up(

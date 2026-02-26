@@ -80,9 +80,18 @@ async def llm_response_serialization(response_type: str, data: Any) -> Dict[str,
     ).model_dump()
 
 class ChatBotService:
-    def __init__(self, repo, document_service):
+    def __init__(self, repo, document_service, redis_client):
         self.repo = repo
         self.document_service = document_service
+        self.redis_client = redis_client
+
+    async def get_response_list(self, user_id, document_id):
+        chatbot_key = f"dialog:{user_id}:{document_id}"
+        response_data : list = await self.redis_client.get_redis_data(key = chatbot_key)
+        return response_data
+
+    async def save_dialogue_data(self, key, content):
+        await self.redis_client.right_push(key = key, data = content)
 
     async def astream_request_llm(self, session_id: str | None, query: str, document_html: str, user_id: str):
         target_url = f"{settings.SERVER_URL}/api/v1/chatbot/request/astream"

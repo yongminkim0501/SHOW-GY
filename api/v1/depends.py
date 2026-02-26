@@ -105,7 +105,8 @@ async def get_chatbot_repo(db: AsyncSession = Depends(get_db))->ChatbotRepositor
     return ChatbotRepository(db=db)
 
 async def get_chatbot_service(repo:ChatbotRepository = Depends(get_chatbot_repo),
-                              document_service: DocumentService = Depends(get_document_service)
+                              document_service: DocumentService = Depends(get_document_service),
+                              redis_client: Redis = Depends(get_redis_client)
                               )->ChatBotService:
-    return ChatBotService(repo = repo, document_service=document_service)
+    return ChatBotService(repo = repo, document_service=document_service, redis_client = redis_client)
 

@@ -28,8 +28,6 @@ async def get_user_data(
 ):
     return await user_service.get_user_data(user.user_id)
 
-
-
 @router.post("/temp_profile", response_model=TempProfileImageResponse)
 async def temp_profile(
     temp_name: str,
