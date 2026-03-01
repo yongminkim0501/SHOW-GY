@@ -34,3 +34,5 @@ aiosmtplib
 numpy
 faiss-cpu
 sentence-transformers #임베딩용 라이브러리
+markdown
+beautifulsoup4
