@@ -1,8 +1,229 @@
+import re
+from typing import Any, Dict, Tuple
+
 from langchain_core.messages import HumanMessage
+from langchain_core.prompts import ChatPromptTemplate
 
 from core.exceptions import ActionError
 from schemas.schema import ChatRequest, LLMResponse
+from chatbot.config.llm import fast_model
 from chatbot.workflows.workflow import app as langgraph_app
+
+
+delta_edit_prompt = ChatPromptTemplate.from_messages([
+    (
+        "system",
+        """당신은 Quill 에디터 선택 영역 편집기입니다.
+입력으로 intent, 사용자 요청, 선택 문장, 선택 전후 문맥이 주어집니다.
+
+규칙:
+1) 결과는 편집된 "문장 텍스트"만 출력합니다.
+2) JSON/마크다운/코드블록/설명문/따옴표를 절대 포함하지 않습니다.
+3) intent별 동작:
+- rewrite: 의미 유지 + 더 간결하고 자연스럽게
+- summarize: 핵심만 남겨 더 짧게
+- tone_change: 의미 유지 + 요청 톤으로 변경
+- insert: 선택 문장 문맥상 자연스럽게 들어갈 한 문장 생성
+- delete: 빈 문자열 출력
+""",
+    ),
+    (
+        "human",
+        """intent: {intent}
+user_request: {user_request}
+before_text: {before_text}
+selected_text: {selected_text}
+after_text: {after_text}
+""",
+    ),
+])
+
+
+def _is_editor_delta_request(request: ChatRequest) -> bool:
+    return (
+        request.schema_version in {"1.0", "1.1"}
+        and request.user_request is not None
+        and request.cursor is not None
+    )
+
+
+def _normalize_intent(request: ChatRequest) -> str:
+    raw = ((request.intent or "") + " " + (request.user_request or "")).strip().lower()
+    if any(token in raw for token in ("tone", "tone_change", "말투", "톤", "어조")):
+        return "tone_change"
+    if any(token in raw for token in ("delete", "삭제", "지워", "제거")):
+        return "delete"
+    if any(token in raw for token in ("insert", "추가", "삽입", "넣어")):
+        return "insert"
+    if any(token in raw for token in ("summarize", "summary", "요약")):
+        return "summarize"
+    return "rewrite"
+
+
+def _safe_non_negative_int(value: Any) -> int:
+    try:
+        return max(int(value), 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _resolve_index_length(request: ChatRequest) -> Tuple[int, int]:
+    if not request.cursor:
+        return 0, 0
+    return (
+        _safe_non_negative_int(request.cursor.range.index),
+        _safe_non_negative_int(request.cursor.range.length),
+    )
+
+
+def _flatten_plain_text_from_delta(request: ChatRequest) -> str:
+    if not request.doc or not request.doc.delta:
+        return ""
+
+    parts = []
+    for op in request.doc.delta.ops:
+        if not isinstance(op, dict):
+            continue
+        inserted = op.get("insert")
+        if isinstance(inserted, str):
+            parts.append(inserted)
+        elif isinstance(inserted, dict):
+            parts.append("\uFFFC")
+    return "".join(parts)
+
+
+def _resolve_selected_text(request: ChatRequest, index: int, length: int) -> str:
+    if request.context and request.context.selected_text:
+        return request.context.selected_text
+
+    if length <= 0:
+        return ""
+
+    plain_text = _flatten_plain_text_from_delta(request)
+    if not plain_text:
+        return ""
+    return plain_text[index:index + length]
+
+
+def _clean_generated_text(raw_text: str) -> str:
+    text = (raw_text or "").strip()
+    if text.startswith("```") and text.endswith("```"):
+        text = text.strip("`").strip()
+    text = re.sub(r"^json\s*", "", text, flags=re.IGNORECASE).strip()
+    if (text.startswith('"') and text.endswith('"')) or (text.startswith("'") and text.endswith("'")):
+        text = text[1:-1].strip()
+    return text
+
+
+async def _generate_edited_text(
+    intent: str,
+    user_request: str,
+    selected_text: str,
+    before_text: str,
+    after_text: str,
+) -> str:
+    if intent == "delete":
+        return ""
+
+    try:
+        chain = delta_edit_prompt | fast_model
+        response = await chain.ainvoke(
+            {
+                "intent": intent,
+                "user_request": user_request,
+                "before_text": before_text,
+                "selected_text": selected_text,
+                "after_text": after_text,
+            }
+        )
+        generated = response.content if hasattr(response, "content") else str(response)
+        cleaned = _clean_generated_text(generated)
+    except Exception:
+        cleaned = ""
+
+    if cleaned:
+        return cleaned
+
+    # LLM 실패 시 안전한 폴백
+    if intent in {"rewrite", "summarize", "tone_change"}:
+        return selected_text
+    return ""
+
+
+def _build_delta_ops(index: int, length: int, intent: str, insert_text: str) -> list[dict]:
+    ops: list[dict] = []
+    if index > 0:
+        ops.append({"retain": index})
+
+    if intent in {"rewrite", "summarize", "tone_change", "delete"} and length > 0:
+        ops.append({"delete": length})
+
+    if intent != "delete" and insert_text:
+        ops.append({"insert": insert_text})
+    return ops
+
+
+def _operation_name_by_intent(intent: str) -> str:
+    mapping = {
+        "rewrite": "rewrite_selection",
+        "summarize": "summarize_selection",
+        "insert": "insert_text",
+        "delete": "delete_selection",
+        "tone_change": "tone_change_selection",
+    }
+    return mapping.get(intent, "rewrite_selection")
+
+
+def _explain_by_intent(intent: str) -> str:
+    mapping = {
+        "rewrite": "선택 문장을 의미는 유지한 채 더 간결하고 자연스럽게 다듬었습니다.",
+        "summarize": "선택 문장의 핵심 의미를 유지하고 더 짧게 요약했습니다.",
+        "insert": "현재 문맥에 맞는 문장을 삽입했습니다.",
+        "delete": "선택 문장을 삭제했습니다.",
+        "tone_change": "선택 문장의 의미를 유지하면서 요청한 톤으로 변경했습니다.",
+    }
+    return mapping.get(intent, "선택 문장을 편집했습니다.")
+
+
+async def handle_editor_delta_request(request: ChatRequest) -> Dict[str, Any]:
+    intent = _normalize_intent(request)
+    index, length = _resolve_index_length(request)
+    selected_text = _resolve_selected_text(request, index, length)
+
+    if length == 0 and selected_text and intent in {"rewrite", "summarize", "tone_change", "delete"}:
+        length = len(selected_text)
+
+    before_text = request.context.before_text if request.context else ""
+    after_text = request.context.after_text if request.context else ""
+    insert_text = await _generate_edited_text(
+        intent=intent,
+        user_request=request.user_request or "",
+        selected_text=selected_text,
+        before_text=before_text,
+        after_text=after_text,
+    )
+
+    if intent in {"rewrite", "summarize", "tone_change"} and not insert_text:
+        insert_text = selected_text
+
+    ops = _build_delta_ops(index=index, length=length, intent=intent, insert_text=insert_text)
+    if not ops:
+        # 최소한 클라이언트가 처리 가능한 no-op 형태 보장
+        ops = [{"retain": index}]
+
+    return {
+        "operation": _operation_name_by_intent(intent),
+        "edits": [
+            {
+                "type": "apply_delta",
+                "delta": {
+                    "ops": ops
+                },
+            }
+        ],
+        "explain": _explain_by_intent(intent),
+    }
+
 
 async def first_action(request, config):
     # json_document가 있으면 html_list로 사용, 없으면 빈 리스트
@@ -164,13 +385,20 @@ async def exception(config):
     }
 
 async def chatbot_request(db, redis_client, request: ChatRequest):
+    # 새로운 editor-delta 계약(schema 1.0/1.1) 처리
+    if _is_editor_delta_request(request):
+        return await handle_editor_delta_request(request)
+
     config = {
         "configurable": {
-            "thread_id": request.thread_id,
+            "thread_id": request.thread_id or "",
             "redis_client": redis_client,
             "db": db,
         }
     }
+
+    if not request.action:
+        raise ActionError()
 
     if request.action == "first":
         response = await first_action(request = request, config = config)

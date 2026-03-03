@@ -14,14 +14,26 @@ from schemas.schema import LLMResponse, ChatRequest
 router = APIRouter(tags=["챗봇"])
 
 
-@router.post("/chatbot/request", response_model=LLMResponse, status_code=status.HTTP_202_ACCEPTED)
+@router.post("/chatbot/request", response_model=Any, status_code=status.HTTP_202_ACCEPTED)
 async def llm_request(
     request: ChatRequest,
     redis_client: Any = Depends(get_redis_client),
     db: Session = Depends(get_db_session),
 ):
-    print(f"[chatbot] 요청 진입: action={request.action} thread_id={request.thread_id}")
+    print(
+        f"[chatbot] 요청 진입: action={request.action or ''} "
+        f"schema_version={request.schema_version or ''} thread_id={request.thread_id or ''}"
+    )
     result = await chatbot_request(request=request, redis_client=redis_client, db=db)
+
+    # schema_version 1.0/1.1 editor-delta 응답은 그대로 반환
+    if isinstance(result, dict) and "operation" in result:
+        print(f"[chatbot] editor-delta 응답 완료: operation={result.get('operation')}")
+        return result
+
+    if not isinstance(result, LLMResponse):
+        return result
+
     rt = result.response_type or ""
     data = result.data
     print(f"[chatbot] result.data type={type(data).__name__}, is_dict={isinstance(data, dict)}, has final_response={isinstance(data, dict) and 'final_response' in data}")
