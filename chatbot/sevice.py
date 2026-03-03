@@ -9,6 +9,37 @@ from schemas.schema import ChatRequest, LLMResponse
 from chatbot.config.llm import fast_model
 from chatbot.workflows.workflow import app as langgraph_app
 
+SUPPORTED_INTENTS = {"rewrite", "summarize", "insert", "delete", "tone_change"}
+
+# 명시 intent가 없거나 비정상 값일 때 user_request로 추론하기 위한 키워드
+INTENT_INFER_KEYWORDS = {
+    "tone_change": ("tone_change", "tone", "말투", "톤", "어조", "격식", "존댓말", "반말"),
+    "delete": ("delete", "삭제", "제거", "지워", "remove"),
+    "insert": ("insert", "추가", "삽입", "넣어", "덧붙"),
+    "summarize": ("summarize", "summary", "요약"),
+    "rewrite": ("rewrite", "재작성", "수정", "교정", "다듬", "바꿔", "고쳐", "간결", "자연스럽"),
+}
+
+INTENT_ALIASES = {
+    "tonechange": "tone_change",
+    "tone-change": "tone_change",
+    "tone_change": "tone_change",
+    "style": "tone_change",
+    "tone": "tone_change",
+    "요약": "summarize",
+    "summary": "summarize",
+    "summarize": "summarize",
+    "insert": "insert",
+    "추가": "insert",
+    "삽입": "insert",
+    "delete": "delete",
+    "remove": "delete",
+    "삭제": "delete",
+    "rewrite": "rewrite",
+    "재작성": "rewrite",
+    "교정": "rewrite",
+}
+
 
 delta_edit_prompt = ChatPromptTemplate.from_messages([
     (
@@ -48,15 +79,20 @@ def _is_editor_delta_request(request: ChatRequest) -> bool:
 
 
 def _normalize_intent(request: ChatRequest) -> str:
-    raw = ((request.intent or "") + " " + (request.user_request or "")).strip().lower()
-    if any(token in raw for token in ("tone", "tone_change", "말투", "톤", "어조")):
-        return "tone_change"
-    if any(token in raw for token in ("delete", "삭제", "지워", "제거")):
-        return "delete"
-    if any(token in raw for token in ("insert", "추가", "삽입", "넣어")):
-        return "insert"
-    if any(token in raw for token in ("summarize", "summary", "요약")):
-        return "summarize"
+    # 1) 프론트가 명시한 intent를 최우선으로 신뢰
+    explicit = ((request.intent or "").strip().lower()).replace(" ", "_")
+    if explicit in SUPPORTED_INTENTS:
+        return explicit
+    if explicit in INTENT_ALIASES:
+        return INTENT_ALIASES[explicit]
+
+    # 2) intent가 없거나 비정상일 때 user_request로 추론
+    user_req = (request.user_request or "").strip().lower()
+    for intent, keywords in INTENT_INFER_KEYWORDS.items():
+        if any(keyword in user_req for keyword in keywords):
+            return intent
+
+    # 3) 마지막 폴백은 rewrite
     return "rewrite"
 
 
@@ -124,6 +160,8 @@ async def _generate_edited_text(
 ) -> str:
     if intent == "delete":
         return ""
+    if intent in {"rewrite", "summarize", "tone_change"} and not selected_text.strip():
+        return ""
 
     try:
         chain = delta_edit_prompt | fast_model
@@ -152,8 +190,10 @@ async def _generate_edited_text(
 
 def _build_delta_ops(index: int, length: int, intent: str, insert_text: str) -> list[dict]:
     ops: list[dict] = []
-    if index > 0:
-        ops.append({"retain": index})
+    # insert는 선택 구간 "뒤"에 붙이는 것을 기본 동작으로 설정
+    retain_offset = index + length if intent == "insert" and length > 0 else index
+    if retain_offset > 0:
+        ops.append({"retain": retain_offset})
 
     if intent in {"rewrite", "summarize", "tone_change", "delete"} and length > 0:
         ops.append({"delete": length})
@@ -192,6 +232,21 @@ async def handle_editor_delta_request(request: ChatRequest) -> Dict[str, Any]:
 
     if length == 0 and selected_text and intent in {"rewrite", "summarize", "tone_change", "delete"}:
         length = len(selected_text)
+
+    # 선택 텍스트가 필수인 intent는 no-op으로 방어 처리
+    if intent in {"rewrite", "summarize", "tone_change", "delete"} and (length <= 0 and not selected_text):
+        return {
+            "operation": _operation_name_by_intent(intent),
+            "edits": [
+                {
+                    "type": "apply_delta",
+                    "delta": {
+                        "ops": [{"retain": index}]
+                    },
+                }
+            ],
+            "explain": "선택 영역이 없어 편집하지 않았습니다. 문장을 드래그한 뒤 다시 시도해주세요.",
+        }
 
     before_text = request.context.before_text if request.context else ""
     after_text = request.context.after_text if request.context else ""
