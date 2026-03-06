@@ -1,12 +1,13 @@
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Literal
 from enum import Enum
 from pydantic import BaseModel, Field
 
 class LLMResponse(BaseModel):
-    status : str
-    response_type : Optional[str] = None  # 응답 타입: "selection_main_topic", "negative_selection", "final_edit", "exception"
-    data : Any # 나중에 구체적인 형태로 변환 필요 dict? # str?
-    message : Optional[str] = None  # 예외 메시지 등
+    status: str
+    response_type: Optional[str] = None  # 응답 타입: "selection_main_topic", "negative_selection", "final_edit", "exception"
+    data: Any  # 나중에 구체적인 형태로 변환 필요 dict? # str?
+    message: Optional[str] = None  # 예외 메시지 등
+    title: Optional[str] = ""  # 최초 시행 시에만, 업데이트 되고 나머지는 "" -> 빈 문자열 일때는 업데이트 x
 
 class Ban_type(Enum):
     WORD = "word"
@@ -20,15 +21,63 @@ class CheckBanListResponse(BaseModel):
     ban_word: Optional[List[str]] = Field(default=None)
     ban_context: Optional[List[str]] = Field(default=None)
 
+
+class DeltaPayload(BaseModel):
+    ops: List[Dict[str, Any]] = Field(default_factory=list)
+
+
+class DocumentPayload(BaseModel):
+    delta: Optional[DeltaPayload] = None
+    text_preview: Optional[str] = None
+
+
+class CursorRange(BaseModel):
+    index: int = 0
+    length: int = 0
+
+
+class CursorPayload(BaseModel):
+    range: CursorRange = Field(default_factory=CursorRange)
+    format: Dict[str, Any] = Field(default_factory=dict)
+
+
+class ContextPayload(BaseModel):
+    before_text: str = ""
+    selected_text: str = ""
+    after_text: str = ""
+
+
+class InsidePayload(BaseModel):
+    table: bool = False
+    code: bool = False
+    math: bool = False
+
+
+class CapabilitiesPayload(BaseModel):
+    allowed_formats: List[str] = Field(default_factory=list)
+    can_patch_delta: bool = False
+    can_insert_embed: bool = False
+
 class ChatRequest(BaseModel):
-    thread_id: str # user_id
-    action: str
+    # legacy flow
+    thread_id: Optional[str] = None  # user_id
+    action: Optional[str] = None
 
     query: Optional[str] = None
     document: Optional[str] = None  # 원본 HTML 문서
     json_document: Optional[List[Dict[str, Any]]] = None  # 파싱된 트리 구조 (Quill HTML 파싱 결과)
     topic_id: Optional[str] = None
     negative_id: Optional[str] = None
+
+    # editor-delta flow (schema v1.0/v1.1)
+    schema_version: Optional[Literal["1.0", "1.1"]] = None
+    intent: Optional[str] = None
+    user_request: Optional[str] = None
+    doc: Optional[DocumentPayload] = None
+    cursor: Optional[CursorPayload] = None
+    context: Optional[ContextPayload] = None
+    inside: Optional[InsidePayload] = None
+    capabilities: Optional[CapabilitiesPayload] = None
 
 class FlatNode(BaseModel):
     id: str

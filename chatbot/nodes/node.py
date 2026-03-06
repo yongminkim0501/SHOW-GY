@@ -1,15 +1,17 @@
 from langchain_core.runnables import RunnableConfig
 from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.messages import AIMessage
 from langchain_openai import ChatOpenAI
 
 from chatbot.prompts.prompt import decision_prompt, html_response_template
 from chatbot.states.state import LangGraphState
 from chatbot.config.llm import fast_model
 from schemas.schema import CheckBanListResponse
-from chatbot.langchain_service.tools import first_start_call,check_ban_list
+from chatbot.langchain_service.tools import first_start_call, check_ban_list, summarize_query_to_title
 
 from chatbot.langchain_service.tools import using_tools
 from chatbot.prompts.prompt import html_response_template
+from chatbot.langchain_service.repos.redis_common_repo import load_image_payload_map, restore_base64_images_in_html
 
 async def dispatcher_node(state: LangGraphState):
     # 주제문/부정문/편집/예외 처리 후 dispatcher로 돌아온 경우: 이미 response_type이 있으므로
@@ -85,16 +87,26 @@ def _extract_html_from_llm_response(content: str) -> str:
     return content
 
 
-async def response_node(state: LangGraphState):
+async def response_node(state: LangGraphState, config: RunnableConfig):
     """
     response_type별로 이미 채워진 state를 그대로 넘기거나,
     final_edit인 경우에만 RAG+LLM으로 Quill 호환 HTML을 생성해 state에 반영.
     """
+    generated_title = ""
+    if state.is_session_init == False and state.action != "exception":
+        generated_title = await summarize_query_to_title(query=state.query)
+        is_session = True
+
+
     response_type = getattr(state, "response_type", "") or (state.get("response_type") if isinstance(state, dict) else "")
 
     # final_edit가 아니면 이미 이전 노드에서 final_response/final_edit_response가 설정됨 → 패스스루
     if response_type != "final_edit":
-        return {}
+        res_content = state.get("final_response") if isinstance(state, dict) else getattr(state, "final_response", "")
+        return{
+            "ai_generated_title": generated_title,
+            "messages": [AIMessage(content=f"결과를 생성했습니다: {str(res_content)}")]
+        }
 
     # final_edit: 수정 목록을 바탕으로 Quill 프로토콜 RAG + LLM으로 최종 HTML 생성
     final_edit_data = getattr(state, "final_response", None) or getattr(state, "final_edit_response", None)
@@ -126,11 +138,24 @@ async def response_node(state: LangGraphState):
         html = _extract_html_from_llm_response(content)
 
         if html:
+            # 분리되었던 Base64 이미지를 다시 결합 (Restoration)
+            redis_client = config["configurable"].get("redis_client")
+            redis_key = getattr(state, "redis_original_key", None) or (state.get("redis_original_key") if isinstance(state, dict) else None)
+            
+            if redis_client and redis_key:
+                image_map = await load_image_payload_map(redis_key, redis_client)
+                html = restore_base64_images_in_html(html, image_map)
+
             return {
+                "ai_generated_title": generated_title,
                 "final_response": html,
                 "final_edit_response": html,
+                "messages": [AIMessage(content="요청하신 수정을 반영하여 HTML 문서를 새로 작성했습니다.")],
             }
     except Exception:
         pass  # RAG/LLM 실패 시 기존 편집 목록 유지
 
-    return {}
+    return {
+        "ai_generated_title": generated_title,
+        "messages": [AIMessage(content="죄송합니다. 응답 생성 중 오류가 발생했습니다.")],
+    } # AI의 생성 응답을 완성된 형태로 직렬화 하지 않았기 때문에 코드 수정 필요 -> Redis 대화 저장 때문에 임시로 설정

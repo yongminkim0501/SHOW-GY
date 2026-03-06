@@ -26,5 +26,9 @@ __all__ = [
     "delete_chat_session",
     "save_html_tree_to_redis",
     "load_html_tree_from_redis",
-    "get_document_as_sentence_list"
+    "get_document_as_sentence_list",
+    "split_base64_images_from_tree",
+    "restore_base64_images_in_html",
+    "save_image_payload_map",
+    "load_image_payload_map",
 ]
