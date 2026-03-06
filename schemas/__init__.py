@@ -61,11 +61,15 @@ __all__ = [
     "TeamResponseData",
     "UserTeamResponse",
     "ChatbotCallRequest",
-    "FollowUpCallRequest",
     "TempProfileImageResponse",
     "RecentDocumentResponse",
     "TempProfileImageResponse",
     "GetProfileImageResponse",
     "SaveProfileImageResponse",
-    "UserMeResponse"
+    "QuillDelta",
+    "ChatbotNegativeSelectionData",
+    "ChatbotMainTopicData",
+    "ChatbotExceptionData",
+    "ChatbotFinalEditData",
+    "ChatbotResponse"
 ]
