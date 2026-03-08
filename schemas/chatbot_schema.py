@@ -19,10 +19,11 @@ class ChatbotNegativeSelectionData(BaseModel):
     negative_id: List[Any] = Field(default_factory=list)
     negative_sentence_list: List[Any] = Field(default_factory=list)
     negative_sentence_reason: List[Any] = Field(default_factory=list)
-    highlighted_html: str = ""
+    highlighted_html: str = ""  # 하위 호환
+    highlighted_delta: Optional[Dict[str, Any]] = None  # Quill Delta(ops) — 문서 소통용
 
 class ChatbotFinalEditData(BaseModel):
-    final_response: str = ""
+    final_response: Union[str, Dict[str, Any]] = ""  # str(하위호환) 또는 Quill Delta {"ops": [...]}
 
 class ChatbotExceptionData(BaseModel):
     final_response: Any = None

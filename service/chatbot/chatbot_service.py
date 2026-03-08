@@ -40,12 +40,19 @@ class ChatBotService:
                 negative_id=n_id if isinstance(n_id, list) else [n_id],
                 negative_sentence_list=fr.get("negative_sentence_list") or [],
                 negative_sentence_reason=fr.get("negative_sentence_reason") or [],
-                highlighted_html=fr.get("highlighted_html") or ""
+                highlighted_html=fr.get("highlighted_html") or "",
+                highlighted_delta=fr.get("highlighted_delta")  # Quill Delta(ops) — 문서 소통용
             ).model_dump()
 
         if response_type in ("final_edit", "edit_document"):
-            html = fr if isinstance(fr, str) else str(fr)
-            return ChatbotFinalEditData(final_response=html).model_dump()
+            # final_response: Quill Delta {"ops": [...]} 또는 하위호환 str
+            if isinstance(fr, dict) and "ops" in fr:
+                payload = fr
+            elif isinstance(fr, str):
+                payload = fr
+            else:
+                payload = {"ops": []} if isinstance(fr, dict) else (str(fr) if fr else "")
+            return ChatbotFinalEditData(final_response=payload).model_dump()
 
         return ChatbotExceptionData(final_response=str(fr), exception_final_response=str(fr)).model_dump()
 
