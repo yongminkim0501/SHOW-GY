@@ -87,7 +87,11 @@ async def upload_document(
     return new_doc
 
 @router.post("/approve/{document_id}")
-async def approve_document(document_id: int, db: AsyncSession = Depends(get_db)):
+async def approve_document(
+    document_id: int,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
     doc_id = document_id
     stmt = select(Document).where(Document.id == doc_id)
     result = await db.execute(stmt)
@@ -102,6 +106,9 @@ async def approve_document(document_id: int, db: AsyncSession = Depends(get_db))
     
     if not rel:
         raise HTTPException(status_code=404, detail="문서 관계 정보를 찾을 수 없습니다.")
+
+    if rel.approver_id != user.user_id:
+        raise HTTPException(status_code=403, detail="해당 문서의 승인 권한이 없습니다.")
 
     try:
         stmt_pref = select(ApproverPreference).where(ApproverPreference.approver_id == rel.approver_id)
@@ -135,7 +142,11 @@ async def approve_document(document_id: int, db: AsyncSession = Depends(get_db))
         raise HTTPException(status_code=500, detail=f"승인 처리 오류: {str(e)}")
 
 @router.get("/preference/{approver_id}")
-async def get_approver_preference(approver_id: str, db: AsyncSession = Depends(get_db)):
+async def get_approver_preference(
+    approver_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
     # [await] & [select]
     stmt = select(ApproverPreference).where(ApproverPreference.approver_id == approver_id)
     result = await db.execute(stmt)
