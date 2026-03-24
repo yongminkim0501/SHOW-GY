@@ -280,6 +280,12 @@ async def handle_editor_delta_request(request: ChatRequest) -> Dict[str, Any]:
     }
 
 
+async def chatbot_editor_request(request: ChatRequest) -> Dict[str, Any]:
+    if not _is_editor_delta_request(request):
+        raise ActionError()
+    return await handle_editor_delta_request(request)
+
+
 async def first_action(request, config):
     # json_document가 있으면 html_list로 사용, 없으면 빈 리스트
     html_list = request.json_document if request.json_document else []
@@ -440,10 +446,6 @@ async def exception(config):
     }
 
 async def chatbot_request(db, redis_client, request: ChatRequest):
-    # 새로운 editor-delta 계약(schema 1.0/1.1) 처리
-    if _is_editor_delta_request(request):
-        return await handle_editor_delta_request(request)
-
     config = {
         "configurable": {
             "thread_id": request.thread_id or "",
