@@ -147,14 +147,16 @@ async def get_approver_preference(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    # [await] & [select]
+    if user.user_id != approver_id:
+        raise HTTPException(status_code=403, detail="본인의 선호도 데이터만 조회할 수 있습니다.")
+
     stmt = select(ApproverPreference).where(ApproverPreference.approver_id == approver_id)
     result = await db.execute(stmt)
     preference = result.scalars().first()
-    
+
     if not preference:
         raise HTTPException(status_code=404, detail="누적된 승인 데이터가 없습니다.")
-        
+
     return preference.accumulated_data
 
 @router.patch("/{document_id}/trash", response_model=DocumentTrashResponse, status_code=status.HTTP_200_OK)

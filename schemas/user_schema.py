@@ -84,7 +84,6 @@ class UserLogoutResponse(BaseModel):
     message : str = "유저 로그아웃 되었습니다."
 
 class UserRePasswordRequest(BaseModel):
-    user_id : str = Field(..., max_length=20, description = "재설정 할 유저 접근하기 위한 유저 id")
     user_pw : str = Field(..., max_length=72, description = "재설정 할 pw")
     reset_token : str = Field(..., description = "이메일 인증 후 발급받은 비밀번호 재설정 토큰")
 

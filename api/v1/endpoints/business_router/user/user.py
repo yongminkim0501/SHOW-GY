@@ -111,4 +111,4 @@ async def re_password(
     email = await mail_crud.verify_reset_token(re_form.reset_token)
     if not email:
         raise HTTPException(status_code=401, detail="유효하지 않거나 만료된 토큰입니다.")
-    return await user_crud.register_re_password(user_id=re_form.user_id, user_pw=re_form.user_pw)
+    return await user_crud.register_re_password_by_email(email=email, user_pw=re_form.user_pw)
