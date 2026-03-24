@@ -95,7 +95,8 @@ class MailService:
         check = await self.mail_repository.match_email(email=email, code=code)
         if check is False:
             raise InvalidEmailCheck()
-        return OnlyEmailMatchResponse()
+        reset_token = await self.mail_repository.create_reset_token(email=email)
+        return OnlyEmailMatchResponse(reset_token=reset_token)
 
     async def not_login_generation_email(self, email: str):
         await self.send_verfification(email=email)

@@ -1,6 +1,6 @@
-from fastapi import APIRouter, Depends, status, UploadFile, File
+from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
 
-from api.v1.depends import get_current_user, get_user_service, get_team_service
+from api.v1.depends import get_current_user, get_mail_crud, get_user_service, get_team_service
 from models import User
 from schemas import (
     UserMeResponse,
@@ -16,6 +16,7 @@ from schemas import (
     SaveProfileImageResponse,
     GetProfileImageResponse
 )
+from service.oauth.mail_redis_repository import MailCRUD
 from service.team.team_service import TeamService
 from service.user.user_service import UserService
 
@@ -104,6 +105,10 @@ async def delete_user(
 @router.post("/re-password", response_model=UserRePassword, status_code=status.HTTP_200_OK)
 async def re_password(
     re_form: UserRePasswordRequest,
-    user_crud: UserService = Depends(get_user_service)
+    user_crud: UserService = Depends(get_user_service),
+    mail_crud: MailCRUD = Depends(get_mail_crud),
 ):
+    email = await mail_crud.verify_reset_token(re_form.reset_token)
+    if not email:
+        raise HTTPException(status_code=401, detail="유효하지 않거나 만료된 토큰입니다.")
     return await user_crud.register_re_password(user_id=re_form.user_id, user_pw=re_form.user_pw)
