@@ -6,12 +6,14 @@ import httpx
 from fastapi.responses import StreamingResponse
 
 from core.config import settings
+from service.document.document_converter import html_to_delta, remove_sentences_from_delta
 from schemas.chatbot_schema import (
     ChatbotExceptionData,
     ChatbotFinalEditData,
     ChatbotMainTopicData,
     ChatbotNegativeSelectionData,
     ChatbotResponse,
+    EditorSelectionRequest,
     FirstChatbotData,
     FirstChatbotRequest,
     NegativeData,
@@ -56,18 +58,26 @@ async def llm_response_serialization(response_type: str, data: Any) -> Dict[str,
             return ChatbotNegativeSelectionData().model_dump()
 
         n_id = fr.get("negative_id_list") or fr.get("negative_id") or []
+        # highlighted_html → highlighted_delta 변환
+        raw_html = fr.get("highlighted_html") or ""
+        highlighted_delta = html_to_delta(raw_html) if raw_html else {"ops": []}
         return ChatbotNegativeSelectionData(
             final_response=_ensure_serializable(fr),
             negative_id_list=_ensure_serializable(n_id),
             negative_id=_ensure_serializable(n_id),
             negative_sentence_list=_ensure_serializable(fr.get("negative_sentence_list") or []),
             negative_sentence_reason=_ensure_serializable(fr.get("negative_sentence_reason") or []),
-            highlighted_html=_ensure_serializable(fr.get("highlighted_html") or "")
+            highlighted_delta=highlighted_delta,
         ).model_dump()
 
     if response_type == "final_edit":
-        html = fr if isinstance(fr, str) else (str(fr) if fr is not None else "")
-        return ChatbotFinalEditData(final_response=html).model_dump()
+        # 이미 Delta 형식이면 그대로 사용 (서지컬 삭제 결과)
+        if isinstance(fr, dict) and "ops" in fr:
+            delta = fr
+        else:
+            html = fr if isinstance(fr, str) else (str(fr) if fr is not None else "")
+            delta = html_to_delta(html) if html else {"ops": []}
+        return ChatbotFinalEditData(final_response=delta).model_dump()
 
     # Exception 처리
     err_msg = fr
@@ -80,12 +90,18 @@ async def llm_response_serialization(response_type: str, data: Any) -> Dict[str,
     ).model_dump()
 
 class ChatBotService:
+    # 세션별 원본 Delta 저장 (final_edit 시 포맷 보존 서지컬 삭제용)
+    _session_deltas: dict[str, dict] = {}
+
     def __init__(self, repo, document_service):
         self.repo = repo
         self.document_service = document_service
 
-    async def astream_request_llm(self, session_id: str | None, query: str, document_html: str, user_id: str):
+    async def astream_request_llm(self, session_id: str | None, query: str, document_html: str, user_id: str, delta_document: dict | None = None):
         target_url = f"{settings.SERVER_URL}/api/v1/chatbot/request/astream"
+        # Delta가 들어오면 HTML로 변환
+        if delta_document and not document_html:
+            document_html = await self.document_service.convert_delta_to_html(delta_document)
         json_document = await self.document_service.parse_to_json_list(document_html)
         document_id = "temp_doc"
         document_session_id = session_id or str(uuid.uuid4())
@@ -149,12 +165,20 @@ class ChatBotService:
         document_html: str,
         user_id: str,
         session_id: str | None = None,
+        delta_document: dict | None = None,
     ) -> ChatbotResponse:
         target_url = f"{settings.SERVER_URL}/api/v1/chatbot/request"
+        if delta_document and not document_html:
+            document_html = await self.document_service.convert_delta_to_html(delta_document)
         json_document = await self.document_service.parse_to_json_list(document_html)
         document_id = "temp_doc"
-        doc_session_id = session_id or user_id
+        # first 요청에서 session_id가 없으면 새 UUID 생성 (이전 세션과 충돌 방지)
+        doc_session_id = session_id or str(uuid.uuid4())
         thread_id = f"u:{user_id}|d:{document_id}|s:{doc_session_id}"
+
+        # 원본 Delta 저장 (나중에 final_edit 시 포맷 보존 서지컬 삭제에 사용)
+        if delta_document:
+            self._session_deltas[doc_session_id] = delta_document
 
         req = FirstChatbotRequest(
             thread_id=thread_id,
@@ -167,7 +191,7 @@ class ChatBotService:
         )
         payload = to_chatbot_payload(req)
 
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(timeout=120.0) as client:
             response = await client.post(target_url, json=payload)
             response.raise_for_status()
             result_data = response.json()
@@ -176,12 +200,14 @@ class ChatBotService:
                 response_type=response_type,
                 data=result_data.get("data"),
             )
+            # session_id를 응답에 포함하여 프론트가 후속 요청에 사용
+            serialized_data["session_id"] = doc_session_id
             return ChatbotResponse(
-                status=result_data.get("status", "success"),
+                status=result_data.get("status", "success") or "success",
                 response_type=response_type,
                 data=serialized_data,
                 message=result_data.get("message"),
-                title=result_data.get("title", ""),
+                title=result_data.get("title") or "",
             )
 
     async def request_llm_follow_up(
@@ -210,7 +236,7 @@ class ChatBotService:
 
         payload = to_chatbot_payload(req)
 
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(timeout=120.0) as client:
             response = await client.post(target_url, json=payload)
             # AI가 4xx/5xx 또는 HTML 등 비정상 응답 시 500 방지
             if response.status_code >= 400:
@@ -250,6 +276,17 @@ class ChatBotService:
             data_raw = result_data.get("data")
             if not isinstance(data_raw, dict):
                 data_raw = {}
+
+            # final_edit + removed_sentences → 원본 Delta에서 서지컬 삭제 (포맷 보존)
+            if response_type == "final_edit":
+                removed = data_raw.get("removed_sentences") or []
+                original_delta = self._session_deltas.get(session_id)
+                print(f"[final_edit] removed_sentences={len(removed)}개, original_delta={'있음' if original_delta else '없음'}, session_id={session_id}")
+                if original_delta and removed:
+                    print(f"[final_edit] 서지컬 삭제 실행: {removed}")
+                    modified_delta = remove_sentences_from_delta(original_delta, removed)
+                    data_raw["final_response"] = modified_delta
+
             serialized_data = await llm_response_serialization(
                 response_type=response_type,
                 data=data_raw,
@@ -259,6 +296,8 @@ class ChatBotService:
                     final_response="직렬화 오류",
                     exception_final_response="직렬화 오류",
                 ).model_dump()
+            # session_id를 응답에 포함
+            serialized_data["session_id"] = session_id
             # ChatbotResponse: title은 str만 허용, message는 Optional[str]
             title_val = result_data.get("title")
             title_str = title_val if isinstance(title_val, str) else ""
@@ -271,3 +310,27 @@ class ChatBotService:
                 message=message_str,
                 title=title_str,
             )
+
+    async def request_editor_selection(
+        self,
+        request: EditorSelectionRequest,
+        user_id: str,
+    ) -> Dict[str, Any]:
+        """드래그 선택 영역 편집 — AI /chatbot/editor/request 프록시."""
+        target_url = f"{settings.SERVER_URL}/api/v1/chatbot/editor/request"
+
+        payload: Dict[str, Any] = {
+            "schema_version": "1.0",
+            "intent": request.intent,
+            "user_request": request.user_request,
+            "cursor": request.cursor.model_dump(),
+        }
+        if request.doc:
+            payload["doc"] = request.doc.model_dump()
+        if request.context:
+            payload["context"] = request.context.model_dump()
+
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            response = await client.post(target_url, json=payload)
+            response.raise_for_status()
+            return response.json()
