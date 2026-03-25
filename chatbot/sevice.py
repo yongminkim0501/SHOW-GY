@@ -289,11 +289,33 @@ async def chatbot_editor_request(request: ChatRequest) -> Dict[str, Any]:
 async def first_action(request, config):
     # json_document가 있으면 html_list로 사용, 없으면 빈 리스트
     html_list = request.json_document if request.json_document else []
+
+    # 기존 세션 재사용 여부 확인: thread_id로 이전 상태가 존재하면 이미 문서 분석 맥락 안에 있음
+    # → input_check를 True로 설정하여 임베딩 유사도 체크 우회 (세션 내 대화형 메시지 허용)
+    is_existing_session = False
+    try:
+        existing_state = await langgraph_app.aget_state(config)
+        if existing_state and existing_state.values:
+            is_existing_session = True
+    except Exception:
+        pass
+
     initial_state = {
+        "data": request.document or "",
+        "iteration_count": 0,
         "html_list": html_list,  # 파싱된 트리 구조
         "query": request.query or "",
-        "document": request.document or "",# 원본 HTML (참고용)
-        "messages": [HumanMessage(content=request.query or "")]
+        "document": request.document or "",  # 원본 HTML (참고용)
+        "messages": [HumanMessage(content=request.query or "")],
+        # 이전 세션 워크플로우 상태 초기화 (대화 히스토리는 messages에 유지)
+        "response_type": "",
+        "action": "",
+        "classification": "first",
+        "final_response": None,
+        "final_edit_response": None,
+        "selected_topic_id": "",
+        # 기존 세션이면 input_check 우회 (이미 문서 분석 맥락 안에 있으므로)
+        "input_check": True if is_existing_session else False,
     }
     final_state = await langgraph_app.ainvoke(initial_state, config=config)
     
@@ -368,27 +390,64 @@ async def selection_main_topic(request, config):
     }
 
 async def selection_negative_topic(request, config):
+    # negative_id가 쉼표 구분 문자열이면 선택된 ID 목록으로 파싱
+    raw_ids = request.negative_id or ""
+    selected_ids = set()
+    for s in raw_ids.split(","):
+        s = s.strip()
+        if s.isdigit():
+            selected_ids.add(int(s))
+
+    # 현재 state에서 negative_sentence_list를 가져와 선택된 ID만 필터링
+    current_state = await langgraph_app.aget_state(config)
+    state_values = current_state.values if hasattr(current_state, "values") else current_state
+    fr = state_values.get("final_response") if isinstance(state_values, dict) else None
+    filtered_negatives = []
+    if isinstance(fr, dict):
+        nsl = fr.get("negative_sentence_list") or []
+        nid = fr.get("negative_id_list") or fr.get("negative_id") or []
+        nreason = fr.get("negative_sentence_reason") or []
+        for i, sentence in enumerate(nsl):
+            neg_id = nid[i] if i < len(nid) else i
+            if int(neg_id) in selected_ids:
+                filtered_negatives.append({
+                    "id": int(neg_id),
+                    "sentence": sentence,
+                    "reason": nreason[i] if i < len(nreason) else "주제문과 맞지 않은 내용",
+                })
+
+    # final_response 안의 negative_sentence_list도 필터링하여 업데이트
+    filtered_fr = dict(fr) if isinstance(fr, dict) else {}
+    if filtered_negatives:
+        filtered_fr["negative_sentence_list"] = [n["sentence"] for n in filtered_negatives]
+        filtered_fr["negative_id_list"] = [n["id"] for n in filtered_negatives]
+        filtered_fr["negative_id"] = [n["id"] for n in filtered_negatives]
+        filtered_fr["negative_sentence_reason"] = [n["reason"] for n in filtered_negatives]
+
+    total = len(fr.get("negative_sentence_list", []) if isinstance(fr, dict) else [])
+    print(f"[부정문] selection_negative_topic: 전체 부정문={total}, 사용자 선택={len(selected_ids)}, 필터링 후={len(filtered_negatives)}")
+
     await langgraph_app.aupdate_state(
         config,
         {
-            "selected_negative_id": request.negative_id,
-            "action": "edit_document",  # 다음 단계로 진행 (라우터 키와 일치)
-            "response_type": "",  # 이전 응답 타입 제거 → dispatcher가 action으로 edit_document 분기
+            "selected_negative_id": raw_ids,
+            "final_response": filtered_fr,
+            "action": "edit_document",
+            "response_type": "",
         },
         as_node="negative_selection"
     )
     final_state = await langgraph_app.ainvoke(None, config=config)
-    
-    # final_state에서 response_type 추출
+
     if isinstance(final_state, dict):
         response_type = final_state.get("response_type", "")
         state_data = final_state
     else:
         response_type = getattr(final_state, "response_type", "")
         state_data = final_state.dict() if hasattr(final_state, "dict") else final_state
-    
+
     return {
-        "status": "success", 
+        "status": "success",
         "response_type": response_type,
         "data": state_data
     }

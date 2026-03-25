@@ -16,6 +16,10 @@ async def f_word_filter_node(state: LangGraphState):
     return update_data
 
 async def first_query_direction_check_node(state: LangGraphState):
+    # 기존 세션에서 이미 input_check가 True로 설정된 경우 스킵 (세션 내 대화형 메시지 허용)
+    if state.input_check:
+        return {}
+
     query = state.query
 
     reference_embedding = default_embedding()

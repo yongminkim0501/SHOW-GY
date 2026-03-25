@@ -157,10 +157,12 @@ async def transform_negative_to_edit(state: LangGraphState) -> dict:
 async def transform_main_from_edit(state: dict) -> dict:
     # 서브 그래프 결과(state)에서 편집된 응답 추출
     final_edit = state.get("final_edit_response") if isinstance(state, dict) else getattr(state, "final_edit_response", None)
-    print(f"[편집] transform_from_edit: final_edit_response type={type(final_edit).__name__}, len={len(final_edit) if isinstance(final_edit, (list, dict)) else 'N/A'}")
+    removed = state.get("removed_sentences") if isinstance(state, dict) else getattr(state, "removed_sentences", [])
+    print(f"[편집] transform_from_edit: final_edit_response type={type(final_edit).__name__}, removed_sentences={len(removed) if removed else 0}개")
     update_data = {
         "response_type": "final_edit",
-        "final_response": final_edit
+        "final_response": final_edit,
+        "removed_sentences": removed or [],
     }
     return update_data
 

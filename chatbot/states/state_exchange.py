@@ -101,19 +101,19 @@ async def call_edit_sub_graph_node(state: LangGraphState, config: RunnableConfig
     sub_result = await edit_sub_graph.ainvoke(sub_input, config=config)
 
     # 3. 데이터 추출 (방어적으로 작성)
-    # sub_result가 dict라면 내부를 뒤지고, 아니면 속성값을 확인합니다.
     if isinstance(sub_result, dict):
-        # 서브 그래프 내부에서 'final_edit_response'라는 이름으로 리턴했으므로 그걸 꺼냅니다.
         actual_data = sub_result.get("final_edit_response", [])
+        removed = sub_result.get("removed_sentences", [])
     else:
-        # 혹시 모를 객체 형태 대응
         actual_data = getattr(sub_result, "final_edit_response", [])
+        removed = getattr(sub_result, "removed_sentences", [])
 
-    print(f"--- [CHECK] 서브 그래프에서 꺼낸 순수 데이터: {actual_data}")
+    print(f"--- [CHECK] 서브 그래프에서 꺼낸 순수 데이터: {actual_data}, removed_sentences: {len(removed)}개")
 
-    # 4. 메인 State 업데이트 (이름표를 정확히 하나만 붙여서 리턴)
+    # 4. 메인 State 업데이트
     return {
-        "final_edit_response": actual_data
+        "final_edit_response": actual_data,
+        "removed_sentences": removed,
     }
 
 async def call_exception_sub_graph_node(state: LangGraphState, config: RunnableConfig):
