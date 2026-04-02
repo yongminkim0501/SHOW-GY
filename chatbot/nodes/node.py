@@ -3,6 +3,8 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.messages import AIMessage
 from langchain_openai import ChatOpenAI
 
+from chatbot.prompts.prompt import decision_prompt, exception_handler_prompt
+from chatbot.states.state import RouteDecision, LangGraphState
 from chatbot.prompts.prompt import decision_prompt, html_response_template
 from chatbot.states.state import LangGraphState
 from chatbot.config.llm import fast_model
@@ -100,6 +102,32 @@ async def response_node(state: LangGraphState, config: RunnableConfig):
 
     response_type = getattr(state, "response_type", "") or (state.get("response_type") if isinstance(state, dict) else "")
 
+def exception_node(state: LangGraphState, config = RunnableConfig):
+    print("🚫 예외 처리 노드 진입: 사용자 의도 재분석 중...")
+    query = state.query
+    
+    # 예외 처리 프롬프트 실행
+    chain = exception_handler_prompt | fast_model
+    # history가 있다면 state에서 가져오고, 없으면 빈 문자열 처리 (현재 state 구조상 history 필드가 명시적으로 안보여서 임시 처리)
+    history = getattr(state, "history", "이전 대화 없음") 
+    
+    response = chain.invoke({"input": query, "history": history})
+    
+    # LLM 응답 파싱 (JSON 형태라고 가정)
+    # 실제 구현 시에는 OutputParser를 쓰는 것이 안전하지만, 여기서는 content 접근으로 처리
+    import json
+    result = json.loads(response.content)
+    
+    action = result.get("action", "GENERAL")
+    reply = result.get("reply")
+
+    print(f"🤖 Exception 판단 결과: {action}")
+
+    update_data = {
+        "exception_next_action": action,
+        "final_response": reply if action == "GENERAL" else None # 잡담인 경우 답변을 final_response에 담음
+    }
+    return update_data
     # final_edit가 아니면 이미 이전 노드에서 final_response/final_edit_response가 설정됨 → 패스스루
     if response_type != "final_edit":
         res_content = state.get("final_response") if isinstance(state, dict) else getattr(state, "final_response", "")

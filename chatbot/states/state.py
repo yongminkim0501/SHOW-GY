@@ -12,9 +12,25 @@ class RouteDecision(BaseModel):
     )
 
 class LangGraphState(BaseModel):
+    data: str | None
+    query : str | None
+    approve_user : str | None = None # 현재는 사용 x
+    redis_original_key : str | None = None
+    redis_tagged_key : str | None = None # 보류 -> 하위에 final_response가 저 기능을 대신하는 느낌
+    iteration_count : int # 지금 당장은 사용할 이유가 없음, 어떠한 이유에서 반복 검색 혹은 무한 루프 빠질 수 있는 구조가 있다면 거기서 사용해야함
+    extract_topic : str | Any | None = None # extract_topic을 일부 상태에서 final_response로 대체하는 느낌이 있어서 보류
+    classification : str | None = "first" # dispatcher 에서 필요
+    selection_bool : bool = False
+    selection : str | None = "" # 이게 굳이 selection한 주제문을 가져올 필요 없이, 문장의 번호로 유지하는 게 맞지 않나
+    negative_sentence_id : List[str] | None = None
+    final_response : Any | None = None
+    exception_next_action : Literal["RESTART", "EDIT", "GENERAL"] | None = None # Exception 노드에서 결정된 다음 행동
+    # [추가] Dispatcher가 판단한 경로를 저장할 필드
+    # (first, second, exception 중 하나의 값을 가짐)
     messages: Annotated[list[BaseMessage], add_messages] = Field(default_factory=list)
     is_session_init: bool = Field(default=False)
     ai_generated_title : str = Field(default="")
+    style_profile: str = Field(default="", description="VectorDB/RDB에서 검색된 스타일/참조 정보")
 
     html_list : list[dict] = Field(default_factory=list)
     query : str = Field(default="")
@@ -71,6 +87,9 @@ class EditState(BaseModel):
     redis_original_key: str = Field(default="")
     negative_sentence_list: list[dict] = Field(default_factory=list)
     final_edit_response: list[dict] = Field(default_factory=list)
+    style_profile: str = Field(default="")
+    use_internal_llm: bool = Field(default=False)
+    fallback_reason: str = Field(default="")
 
     class Config:
         arbitrary_types_allowed = True
@@ -81,6 +100,8 @@ class ExceptionState(BaseModel):
     input_check : bool = Field(default = True)
     f_word_check : bool = Field(default = False)
     err_msg : str = Field(default = "")
+    style_profile: str = Field(default="")
+    html_list: list[dict] = Field(default_factory=list)
 
     class Config:
         arbitrary_types_allowed = True

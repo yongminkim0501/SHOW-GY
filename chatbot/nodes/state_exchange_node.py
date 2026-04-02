@@ -144,9 +144,13 @@ async def transform_negative_to_edit(state: LangGraphState) -> dict:
             negative_sentences = [sentences] if sentences else []
 
     # 2. 서브 그래프 규격(EditState)에 맞춰 매핑
+    use_internal_llm = len(negative_sentences) == 0
     mapping_result = {
         "redis_original_key": original_key,
         "negative_sentence_list": negative_sentences,
+        "style_profile": _get(state, "style_profile", "") or "",
+        "use_internal_llm": use_internal_llm,
+        "fallback_reason": "negative_sentence_list_missing_or_empty" if use_internal_llm else "",
     }
     return mapping_result
 
@@ -161,9 +165,17 @@ async def transform_main_from_edit(state: dict) -> dict:
     return update_data
 
 async def transform_main_to_exception(state: LangGraphState) -> dict:
+    html_list = _get(state, "html_list", [])
+    if not isinstance(html_list, list):
+        html_list = []
+
     update_data = {
-        "f_word_check": state.f_word_check,
-        "input_check": state.input_check
+        "f_word_check": _get(state, "f_word_check", False),
+        "input_check": _get(state, "input_check", False),
+        "exception_query": _get(state, "query", "") or "",
+        "previous_action": _get(state, "action", "") or "",
+        "style_profile": _get(state, "style_profile", "") or "",
+        "html_list": html_list,
     }
     return update_data
 
@@ -174,20 +186,24 @@ async def transform_main_from_exception(state: dict) -> dict:
         # 주제문 데이터가 보존되었는지 확인
         preserved_final_response = state.get("preserved_final_response")
         has_topics = state.get("has_topics", False)
+        style_profile = state.get("style_profile", "") or ""
     else:
         err_msg = getattr(state, "err_msg", "예외가 발생했습니다.")
         preserved_final_response = getattr(state, "preserved_final_response", None)
         has_topics = getattr(state, "has_topics", False)
+        style_profile = getattr(state, "style_profile", "") or ""
     
     # 주제문이 있으면 주제문을 우선 표시
     if has_topics and preserved_final_response:
         update_data = {
             "final_response": preserved_final_response,
-            "response_type": "selection_main_topic"  # 주제문이 있으면 주제문으로 표시
+            "response_type": "selection_main_topic",  # 주제문이 있으면 주제문으로 표시
+            "style_profile": style_profile,
         }
     else:
         update_data = {
             "final_response": err_msg,
-            "response_type": "exception"
+            "response_type": "exception",
+            "style_profile": style_profile,
         }
     return update_data
