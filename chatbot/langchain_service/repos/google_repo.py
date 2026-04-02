@@ -1,6 +1,8 @@
 import httpx
 from core.config import settings
 from core.exceptions import GoogleAPIError, InternalServerErrorByGooglePart
+from typing import Union
+
 
 GOOGLE_API_KEY = settings.GOOGLE_SEARCH_API_KEY
 GOOGLE_ENGINE_ID = settings.GOOGLE_SEARCH_ENGINE_ID
@@ -8,7 +10,7 @@ GOOGLE_SEARCH_URL = settings.GOOGLE_SEARCH_URL
 
 
 # 1. 함수 선언을 async def로 변경
-async def get_google_search_site_list_repo(query: str) -> dict | GoogleAPIError | InternalServerErrorByGooglePart:
+async def get_google_search_site_list_repo(query: str) -> Union[dict, GoogleAPIError, InternalServerErrorByGooglePart]:
     try:
         clean_query = query.replace("\n", " ").replace("**", "").strip()
         params = {
