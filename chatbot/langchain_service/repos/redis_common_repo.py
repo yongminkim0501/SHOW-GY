@@ -1,4 +1,7 @@
+import hashlib
 import json
+import re
+from typing import Dict, List, Tuple
 
 from schemas.schema import *
 from infra.redis.redis_error_check import handle_redis_connection_error
@@ -109,6 +112,117 @@ async def delete_chat_session(thread_id: str, checkpoint_client):
         print(f"실패 : {thread_id}")
 
 
+DATA_URI_IMAGE_PATTERN = re.compile(
+    r"data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+"
+)
+CID_PATTERN = re.compile(r"cid:([a-f0-9]{16})")
+
+
+def _image_payload_key(redis_key: str) -> str:
+    return f"{redis_key}:images"
+
+
+def _replace_data_uri_with_cid(content: str, image_map: Dict[str, str]) -> str:
+    if not isinstance(content, str) or "data:image/" not in content:
+        return content
+
+    def _repl(match):
+        data_uri = match.group(0)
+        image_id = hashlib.sha256(data_uri.encode("utf-8")).hexdigest()[:16]
+        image_map[image_id] = data_uri
+        return f"cid:{image_id}"
+
+    return DATA_URI_IMAGE_PATTERN.sub(_repl, content)
+
+
+def split_base64_images_from_tree(nested_list: list[dict]) -> Tuple[list[dict], Dict[str, str]]:
+    """
+    HTML 트리에서 data URI(base64 이미지)를 cid 플레이스홀더로 치환하고
+    이미지 본문은 별도 map으로 분리합니다.
+    """
+    image_map: Dict[str, str] = {}
+    source_nodes = nested_list if isinstance(nested_list, list) else []
+
+    def _walk(nodes: list[dict]) -> list[dict]:
+        result = []
+        for node in nodes:
+            if not isinstance(node, dict):
+                continue
+            copied = dict(node)
+            copied_content = copied.get("content")
+            if isinstance(copied_content, str):
+                copied["content"] = _replace_data_uri_with_cid(copied_content, image_map)
+
+            children = copied.get("children", [])
+            if isinstance(children, list):
+                copied["children"] = _walk(children)
+            result.append(copied)
+        return result
+
+    return _walk(source_nodes), image_map
+
+
+def restore_base64_images_in_html(html: str, image_map: Dict[str, str]) -> str:
+    """
+    cid 플레이스홀더를 원본 data URI 이미지로 복원합니다.
+    """
+    if not isinstance(html, str) or not html or not image_map:
+        return html if isinstance(html, str) else ""
+
+    def _repl(match):
+        image_id = match.group(1)
+        return image_map.get(image_id, match.group(0))
+
+    return CID_PATTERN.sub(_repl, html)
+
+
+def _restore_base64_images_in_tree(nodes: list[dict], image_map: Dict[str, str]) -> list[dict]:
+    if not image_map:
+        return nodes
+
+    def _walk(items: list[dict]) -> list[dict]:
+        restored = []
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            copied = dict(item)
+            content = copied.get("content")
+            if isinstance(content, str):
+                copied["content"] = restore_base64_images_in_html(content, image_map)
+            children = copied.get("children", [])
+            if isinstance(children, list):
+                copied["children"] = _walk(children)
+            restored.append(copied)
+        return restored
+
+    return _walk(nodes)
+
+
+async def save_image_payload_map(redis_key: str, image_map: Dict[str, str], redis_client, expire: int = 3600):
+    key = _image_payload_key(redis_key)
+    if not image_map:
+        await redis_client.delete(key)
+        return
+
+    payload = json.dumps(image_map, ensure_ascii=False)
+    await redis_client.setex(key, expire, payload)
+
+
+async def load_image_payload_map(redis_key: str, redis_client) -> Dict[str, str]:
+    key = _image_payload_key(redis_key)
+    raw = await redis_client.get(key)
+    if not raw:
+        return {}
+
+    if isinstance(raw, bytes):
+        raw = raw.decode("utf-8")
+    try:
+        parsed = json.loads(raw)
+        return parsed if isinstance(parsed, dict) else {}
+    except json.JSONDecodeError:
+        return {}
+
+
 def prepare_for_redis(nested_list: list[dict]):
     flat_nodes = {}
 
@@ -136,8 +250,13 @@ def prepare_for_redis(nested_list: list[dict]):
     return flat_nodes, root_order
 
 async def save_html_tree_to_redis(doc_id: str, nested_list: list[dict], redis_client, expire: int = 3600):
+    key = f"doc:{doc_id}"
+
+    # 이미지 data URI를 분리해 본문 HTML 저장 크기를 줄임
+    sanitized_tree, image_map = split_base64_images_from_tree(nested_list)
+
     # 데이터 변환
-    flat_nodes, root_order = prepare_for_redis(nested_list)
+    flat_nodes, root_order = prepare_for_redis(sanitized_tree)
 
     # Redis Hash에 넣기 위해 모든 value를 JSON 문자열로 변환
     mapping = {node_id: json.dumps(data) for node_id, data in flat_nodes.items()}
@@ -149,9 +268,9 @@ async def save_html_tree_to_redis(doc_id: str, nested_list: list[dict], redis_cl
     })
 
     # Redis Hash 저장 (HSET)
-    key = f"doc:{doc_id}"
     await redis_client.hset(key, mapping=mapping)
     await redis_client.expire(key, expire)
+    await save_image_payload_map(redis_key=key, image_map=image_map, redis_client=redis_client, expire=expire)
     return key
 
 
@@ -187,12 +306,9 @@ async def load_html_tree_from_redis(doc_id: str, redis_client):
                 tree.append(node)
         return tree
 
-    return assemble(root_order)
-
-
-import re
-import json
-from typing import List
+    tree = assemble(root_order)
+    image_map = await load_image_payload_map(redis_key=key, redis_client=redis_client)
+    return _restore_base64_images_in_tree(tree, image_map)
 
 
 def clean_html(raw_html: str) -> str:
@@ -395,5 +511,7 @@ async def render_html_with_highlights(
     html_parts = []
     for node in tree:
         html_parts.append(_node_to_html(node, neg_set, current_idx, edit_dict))
-    
-    return "".join(html_parts)
+
+    rendered_html = "".join(html_parts)
+    image_map = await load_image_payload_map(redis_key=redis_key, redis_client=redis_client)
+    return restore_base64_images_in_html(rendered_html, image_map)

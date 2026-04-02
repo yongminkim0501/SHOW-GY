@@ -3,6 +3,9 @@ capstone/
 venv311/
 venv/
 .venv/
+env/
+venv311/
+capstone-env/
 
 # Python Cache & Env Files
 __pycache__/
