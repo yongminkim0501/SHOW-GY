@@ -1,17 +1,16 @@
-from openai import OpenAI
-
 from core.config import settings
 
-open_ai_client = OpenAI(api_key=settings.OPEN_AI_API_KEY)
+# OpenAI Moderation API가 rate-limit(429) 상태이므로,
+# Groq 테스트 중에는 간이 키워드 필터로 대체합니다.
+# TODO: OpenAI 크레딧 복구 시 원래 Moderation API 호출로 복원
+_BAD_KEYWORDS = ["시발", "씨발", "병신", "개새끼", "지랄", "fuck", "shit"]
 
 def f_word_filtering(query: str):
     '''
     문서 문장 필터링과 query 필터링 모두 해당 함수를 사용하면 됨
     '''
-    response = open_ai_client.moderations.create(input = query)
-    results_data = response.results
-    result = results_data[0]
-    flag = result.flagged
+    lower_q = query.lower()
+    flag = any(kw in lower_q for kw in _BAD_KEYWORDS)
     '''
     response 데이터 스키마
     { 응답 예시 데이터
