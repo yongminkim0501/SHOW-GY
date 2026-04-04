@@ -6,7 +6,7 @@ from schemas import DocumentTrashResponse, RecentDocumentResponse, GetTrashRespo
     GetAllDocumentResponse
 from core.document_path import move_file_to_user_trash, create_user_directory
 
-from .document_converter import markdown_to_html, html_to_delta
+from .document_converter import markdown_to_html, html_to_delta, delta_to_html
 
 def _team_ids_from_file_paths(file_paths: list[str]) -> set[str]:
     """DB file_path 형식(…/teams/{team_id}/pending|published/…)에서 team_id 목록 추출."""
@@ -102,6 +102,10 @@ class DocumentService:
         """편집 해제: status를 pending 또는 approved로 복구."""
         doc_id = int(document_id)
         await self.repo.set_document_workflow_status(doc_id, new_status)
+
+    async def convert_delta_to_html(self, delta: dict) -> str:
+        """Quill Delta → HTML 변환 (AI 파이프라인 입력용)."""
+        return delta_to_html(delta)
 
     # Markdown -> HTML 개별 처리
     async def convert_md_to_html(self, md_text: str) -> str:
