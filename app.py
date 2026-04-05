@@ -1,3 +1,4 @@
+import os
 import streamlit as st
 import httpx
 import json
@@ -16,7 +17,7 @@ st.set_page_config(
 
 # 2. API 설정
 # 테스트: 터미널1 → uvicorn main:app --reload  /  터미널2 → streamlit run app.py
-CHATBOT_API_URL = "http://localhost:8000/api/v1/chatbot/request"
+CHATBOT_API_URL = os.getenv("CHATBOT_API_URL", "http://localhost:8000/api/v1/chatbot/request")
 
 # 3. 세션 상태 초기화
 if "user_id" not in st.session_state:

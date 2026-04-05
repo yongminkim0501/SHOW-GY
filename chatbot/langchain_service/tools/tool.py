@@ -98,7 +98,7 @@ async def save_sentence_unit(redis_key: str, document: str, redis_client) -> boo
     return True
 
 async def summarize_query_to_title(query: str, main_topic: str = None):
-    llm = ChatOpenAI(model_name="gpt-4o-mini", max_tokens=25)
+    from chatbot.config.llm import fast_model as llm
 
     # 주제 정보가 있다면 더 구체적으로 요청
     context = f"주제: {main_topic}\n질문: {query}" if main_topic else f"질문: {query}"

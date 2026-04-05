@@ -40,7 +40,7 @@ def dispatcher_router(state: LangGraphState):
     if state.classification == "EXCEPTION" or state.f_word_check or not state.input_check:
         return "EXCEPTION"
     # 사용자 선택 후 재진입 시 action 우선 분기 (classification보다 먼저)
-    if state.action == "main_topic":
+    if state.action in ("main_topic", "selection_main_topic"):
         return "MAIN_TOPIC"
     if state.action == "negative_selection":
         return "NEGATIVE_SELECTION"

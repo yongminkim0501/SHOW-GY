@@ -6,6 +6,8 @@ load_dotenv()
 
 class Settings(BaseSettings):
     API_V1_STR: str = "/api/v1"
+    ENV: str = "local"
+    CORS_ORIGINS: str = "*"
 
     @property
     def MEDIA_DIR(self) -> str:

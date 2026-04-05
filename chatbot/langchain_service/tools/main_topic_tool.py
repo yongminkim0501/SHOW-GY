@@ -11,16 +11,16 @@ from chatbot.langchain_service.repos import get_google_search_site_list_repo, ge
 
 # 1. 외부 API 연동 함수 비동기화
 async def get_naver_list(query: str) -> List[str]:
-    # 리포지토리 호출 시 await 적용
-    return await get_naver_list_repo(query=query)
+    result = await get_naver_list_repo(query=query)
+    return result if isinstance(result, list) else []
 
 
-async def get_google_list(query: str) -> List[str]:
-    # 리포지토리 호출 시 await 적용
+async def get_google_list(query: str) -> List[dict]:
+    """Google 검색 결과를 dict 리스트로 반환 (title, link, snippet 포함)."""
     response_dict_data = await get_google_search_site_list_repo(query=query)
-
-    links = [item.get("link") for item in response_dict_data]
-    return links
+    if not isinstance(response_dict_data, list):
+        return []
+    return response_dict_data
 
 
 # 2. LLM 호출 함수 비동기화 (ainvoke 사용)

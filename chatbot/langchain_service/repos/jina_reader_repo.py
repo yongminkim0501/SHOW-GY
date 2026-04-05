@@ -13,32 +13,26 @@ async def get_jina_data(urls: List[str]) -> List[dict]:
     response_list = []
 
     try:
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(timeout=25.0) as client:
             for jina_url in jina_urls:
                 headers = {
                     "Accept": "application/json",
                     "X-Target-Url": jina_url,
                     "Authorization": f"Bearer {settings.JINA_API_KEY}"
                 }
-                response = await client.get(target_url, headers=headers, timeout=20.0)
-
-                if response.status_code == 200:
-                    response_list.append(response.json())
-                else:
-                    # 로그를 찍어 실제 에러 내용을 확인합니다 (중요!)
-                    print(f"JINA API ERROR LOG: {response.status_code} - {response.text}")
-                    # 에러 객체를 리턴하지 말고 예외를 던집니다.
-                    raise JinaAPIError(status_code=response.status_code, detail=response.text)
+                try:
+                    response = await client.get(target_url, headers=headers)
+                    if response.status_code == 200:
+                        response_list.append(response.json())
+                    else:
+                        print(f"[Jina] API 에러: {response.status_code} - URL: {jina_url}")
+                except Exception as e:
+                    print(f"[Jina] 개별 URL 실패: {jina_url} - {e}")
 
         return response_list
 
-    except JinaAPIError as e:
-        # 에러가 나면 호출부에서 루프가 터지지 않게 빈 리스트를 주거나,
-        # 상위에서 처리하도록 raise를 유지합니다.
-        print(f"Handled Jina Error: {e.detail}")
-        return [] # 빈 리스트를 리턴하면 상위 for문이 안전하게 넘어갑니다.
     except Exception as e:
-        print(f"Internal Server Error: {str(e)}")
+        print(f"[Jina] 전체 요청 실패: {e}")
         return []
 
 # 가공 함수들은 데이터가 이미 메모리에 있으므로 async를 붙이되 로직은 그대로 유지합니다.

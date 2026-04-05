@@ -1,29 +1,22 @@
 from langchain_core.prompts import ChatPromptTemplate
 
 generate_main_topic_prompt = ChatPromptTemplate.from_messages([
-    ("system", """
-    당신은 문서 원문과 외부 검색 결과를 종합하여 핵심 주제 5가지를 생성하는 요약 전문가입니다.
-    반드시 다음 규칙을 엄격히 준수하십시오.
-    1. 오직 순수한 JSON 형식 데이터만 출력하십시오.
-    2. 결과는 반드시 '['로 시작해서 ']'로 끝나야 합니다."
-    3. List[dict(key:str)] 형식이 응답으로 받아들여야 하기 때문에 [] 밖에 ""를 붙이면 안됩니다.
-    [출력 형식]
-        [
-        {{
-          "topic": "추출된 주제문"
-        }},
-        ] 
-                
-        
-        [분석할 문서 원문]
-        {document_data}
-        
-        [외부 검색 결과]
-        {main_topic}
-        
-        주제문은 명확하고 전문적인 용어를 사용하여 작성하세요.
-    """),
-    ("human", """제공된 데이터를 바탕으로 보고서의 핵심 주제문 5가지를 작성해 주세요.""")
+    ("system", """당신은 문서 원문과 외부 검색 결과를 종합하여 핵심 주제 5가지를 생성하는 요약 전문가입니다.
+반드시 다음 규칙을 엄격히 준수하십시오.
+1. 오직 순수한 JSON 배열만 출력하십시오. 설명, 라벨, 마크다운 코드블록 없이 JSON만 출력합니다.
+2. 결과는 반드시 '[' 로 시작해서 ']' 로 끝나야 합니다.
+3. 각 항목은 "topic" 키를 가진 객체입니다.
+4. 주제문은 명확하고 전문적인 용어를 사용하여 작성하세요.
+
+출력 예시:
+[{{"topic": "첫 번째 주제문"}}, {{"topic": "두 번째 주제문"}}]"""),
+    ("human", """다음 데이터를 바탕으로 핵심 주제문 5가지를 JSON 배열로 작성해 주세요.
+
+문서 원문:
+{document_data}
+
+외부 검색 결과:
+{main_topic}""")
 ])
 
 generate_query_prompt = ChatPromptTemplate.from_messages([
@@ -120,15 +113,19 @@ google_search_prompt = ChatPromptTemplate.from_messages([
 negative_selection_prompt = ChatPromptTemplate.from_messages([
     ("system",
      """당신은 사용자가 제공한 주제문과 맞지 않는 문장을 선정하는 전문가입니다.
+
      [중요 선정 기준]
      - 주제({main_topic})와 상관없는 뜬금없는 소리
      - 주제문의 토픽과는 상관 없는 토픽을 다루는 문장, 긍정-부정 관계는 잡지 않습니다.
+     - 일상적인 잡담, 개인적인 감상 등 문서 맥락에 어울리지 않는 문장도 반드시 포함하세요.
 
      [규칙]
      1. 출력은 오직 JSON 형식이어야 합니다.
      2. 반드시 아래의 [출력 형식] 스키마에 맞춰 결과값만 출력하세요.
+     3. 문서의 모든 문장([0]부터 마지막까지)을 빠짐없이 검토하세요.
+     4. 주제와 맞지 않는 문장이 없으면 모든 값을 빈 리스트로 반환하세요.
 
-     [전체 문서]
+     [전체 문서 (인덱스 번호 포함)]
      {original_document}
 
      [주제문]
@@ -142,7 +139,7 @@ negative_selection_prompt = ChatPromptTemplate.from_messages([
      }}
      """
      ),
-    ("human", "제시된 문서를 분석하여 JSON 결과만 출력하세요.")
+    ("human", "제시된 문서의 [0]번부터 마지막 문장까지 모두 검토하여 주제와 맞지 않는 문장을 JSON으로 출력하세요.")
 ])
 
 edit_prompt = ChatPromptTemplate.from_messages([
@@ -159,7 +156,7 @@ edit_prompt = ChatPromptTemplate.from_messages([
     [
       {{
         "sentence_idx": 0,
-        "editted_sentence": "수정된 문장 내용"
+        "edited_sentence": "수정된 문장 내용"
       }}
     ]
     """),
@@ -182,9 +179,12 @@ exception_handler_prompt = ChatPromptTemplate.from_messages([
     사용자의 입력이 현재 문맥에서 벗어났거나 추가적인 요청일 때, 이를 분석하여 다음 행동을 결정해야 합니다.
 
     [분류 기준]
-    1. RESTART: 주제가 마음에 들지 않거나, 새로운 정보를 검색하거나, 다시 분석해달라는 요청. (예: "다른 주제로 찾아줘", "최신 정보로 다시 해줘")
+    1. RESTART: 주제가 마음에 들지 않거나, 다른 결과를 원하거나, 다시 분석/검색해달라는 요청.
+       (예: "다른 주제로 찾아줘", "최신 정보로 다시 해줘", "저거 말고 다른 거", "아냐 그거 말고 다시", "다른 문장 찾아봐", "그거 아니야", "다시 해줘", "마음에 안 들어")
     2. EDIT: 문장 수정, 교정, 스타일 변경 요청. (예: "좀 더 부드럽게 바꿔줘", "이 부분 고쳐줘")
-    3. GENERAL: 단순한 인사, 잡담, 혹은 위 기능과 관련 없는 질문. (예: "안녕", "너는 누구니?")
+    3. GENERAL: 문서 분석/편집과 전혀 관련 없는 단순한 인사나 잡담. (예: "안녕", "너는 누구니?")
+
+    [중요] 사용자가 이전 결과를 거부하거나 다른 결과를 요청하는 경우 반드시 RESTART로 분류하세요. 애매하면 GENERAL보다 RESTART를 우선하세요.
 
     [출력 형식]
     반드시 아래 JSON 스키마만 출력하십시오:

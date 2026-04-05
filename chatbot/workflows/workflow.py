@@ -1,6 +1,6 @@
+import os
 from langgraph.graph import StateGraph, START, END
 
-from chatbot.workflows.redis_saver_config import checkpointer
 from chatbot.nodes.node import (
     dispatcher_node, light_weight_llm_node, heavy_weight_llm_node, exception_node,
     process_selection_node
@@ -8,8 +8,13 @@ from chatbot.nodes.node import (
 from chatbot.nodes.state_exchange_node import transform_to_sub, transform_from_sub, transform_main_from_negative, \
     transform_main_to_negative, transform_negative_to_edit, transform_main_from_edit
 from chatbot.routes.route import decide_route, topic_selection_route, negative_selection_route, exception_route
-# from chatbot.workflows.redis_saver_config import checkpointer  # Redis 기반 체크포인트 (배포 시 사용)
-from chatbot.workflows.local_memory_saver_config import checkpointer
+
+# ENV=production일 때 RedisSaver 사용 (세션 영속성), 아니면 MemorySaver (로컬 개발)
+if os.getenv("ENV", "local") == "production":
+    from chatbot.workflows.redis_saver_config import checkpointer
+else:
+    from chatbot.workflows.local_memory_saver_config import checkpointer
+
 from chatbot.nodes import *
 from chatbot.routes.route import *
 from chatbot.states.state import LangGraphState
@@ -35,6 +40,7 @@ graph.add_node("edit_sub_graph", call_edit_sub_graph_node)
 graph.add_node("transform_from_edit", transform_main_from_edit)
 
 graph.add_node("exception", transform_main_to_exception|exception_sub_graph|transform_main_from_exception) # 임시 -> 여기도 서브 그래프가 들어갈 예정
+graph.add_node("heavy_weight_llm", heavy_weight_llm_node)
 graph.add_node("response_node", response_node)
 
 graph.add_edge(START, "filtering")
@@ -61,28 +67,18 @@ graph.add_edge("transform_to_edit", "edit_sub_graph")
 graph.add_edge("edit_sub_graph", "transform_from_edit")
 graph.add_edge("transform_from_edit", "dispatcher")
 
-graph.add_edge("exception", "dispatcher")
+graph.add_edge("heavy_weight_llm", END)
 graph.add_edge("response_node", END)
 
-
-graph.add_edge("heavy_weight_llm", END)
-
-# Exception 노드에서 조건부 엣지 추가 (기존 END 연결 삭제)
+# Exception 노드에서 조건부 엣지: RESTART→light_weight_llm, EDIT→heavy_weight_llm, GENERAL→end
 graph.add_conditional_edges(
     "exception",
     exception_route,
     {
         "light_weight_llm": "light_weight_llm",
         "heavy_weight_llm": "heavy_weight_llm",
-        "end": END
+        "end": "dispatcher"
     }
 )
 
-app = graph.compile(
-    checkpointer=checkpointer,
-    interrupt_before=[
-        "process_selection_node",
-        "negative_selection_dispatcher"
-    ]
-)
 app = graph.compile(checkpointer=checkpointer)

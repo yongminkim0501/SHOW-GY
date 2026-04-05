@@ -65,9 +65,13 @@ class ChatRequest(BaseModel):
 
     query: Optional[str] = None
     document: Optional[str] = None  # 원본 HTML 문서
+    delta_document: Optional[Dict[str, Any]] = None  # Quill Delta {"ops": [...]}
     json_document: Optional[List[Dict[str, Any]]] = None  # 파싱된 트리 구조 (Quill HTML 파싱 결과)
     topic_id: Optional[str] = None
     negative_id: Optional[str] = None
+    style_profile: Optional[str] = None  # 승인자 누적 스타일 가이드
+    ban_word_list: Optional[List[str]] = None  # 팀장 등록 금칙어
+    ban_context: Optional[Any] = None  # 팀장 지정 금칙 문맥
 
     # editor-delta flow (schema v1.0/v1.1)
     schema_version: Optional[Literal["1.0", "1.1"]] = None

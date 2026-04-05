@@ -24,6 +24,8 @@ __all__ = [
     "check_ban_data",
     "save_sentence_unit",
     "f_word_filtering",
+    "ban_word_filtering",
+    "filter_ban_words_from_sentences",
     "default_embedding",
     "get_embedding",
     "compare_threshold",
