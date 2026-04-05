@@ -13,6 +13,7 @@ from schemas import RecentDocumentResponse, GetTrashResponse, DeleteResponse, Ge
 from schemas.document_schema import DocumentStatusUpdateRequest, DocumentTrashResponse
 from service.document.document_service import DocumentService
 from service.document.extraction import run_extraction_pipeline
+from service.document.preference_service import merge_accumulated_data
 from service.team.team_service import TeamService
 from service.chatbot.chatbot_service import ChatBotService
 
@@ -174,27 +175,29 @@ async def approve_document(
         stmt_pref = select(ApproverPreference).where(ApproverPreference.approver_id == rel.approver_id)
         result_pref = await db.execute(stmt_pref)
         pref = result_pref.scalars().first()
-        
-        # doc.extracted_data는 JSON 필드이므로 바로 접근 가능
-        new_data = doc.extracted_data.get("structure") if doc.extracted_data else None
+
+        # 기존 누적값과 새 문서 스타일 병합 (여백 평균, 폰트 빈도, 페이지 크기 통계)
+        merged = merge_accumulated_data(
+            existing=pref.accumulated_data if pref else None,
+            new_extracted=doc.extracted_data,
+        )
 
         if not pref:
             pref = ApproverPreference(
                 approver_id=rel.approver_id,
-                accumulated_data=new_data,
-                total_approved_count=1
+                accumulated_data=merged,
+                total_approved_count=1,
             )
             db.add(pref)
         else:
-            # 기존 데이터 병합 로직 (단순 예시)
-            pref.accumulated_data = new_data 
-            pref.total_approved_count += 1
+            pref.accumulated_data = merged
+            pref.total_approved_count = merged.get("approved_document_count", pref.total_approved_count + 1)
             pref.last_updated = datetime.utcnow()
 
         doc.status = "approved"
-        
+
         await db.commit()
-        
+
         return {"status": "success", "message": "승인 및 선호도 누적이 완료되었습니다."}
         
     except Exception as e:
@@ -235,6 +238,17 @@ async def restore_from_trash_document(
     user: User = Depends(get_current_user),
 ):
     return await document_service.restore_from_trash(document_id=str(document_id), user_id=user.user_id)
+
+
+@router.get("/{document_id}/approver-style")
+async def get_document_approver_style(
+    document_id: int,
+    document_service: DocumentService = Depends(get_document_service),
+    user: User = Depends(get_current_user),
+):
+    """해당 문서 승인자의 누적 스타일 가이드를 조회 (편집 시작 시 활용)."""
+    style = await document_service.get_style_profile_by_document(document_id=document_id)
+    return {"status": "success", "data": {"style_profile": style or ""}}
 
 
 @router.patch("/{document_id}/start-editing")

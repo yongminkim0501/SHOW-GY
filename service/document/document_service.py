@@ -7,6 +7,7 @@ from schemas import DocumentTrashResponse, RecentDocumentResponse, GetTrashRespo
 from core.document_path import move_file_to_user_trash, create_user_directory, copy_file_to_user_drafts
 
 from .document_converter import markdown_to_html, html_to_delta, delta_to_html
+from .preference_service import format_style_profile
 
 def _team_ids_from_file_paths(file_paths: list[str]) -> set[str]:
     """DB file_path 형식(…/teams/{team_id}/pending|published/…)에서 team_id 목록 추출."""
@@ -105,6 +106,16 @@ class DocumentService:
             raise
 
         return DocumentTrashResponse(document_id=document_id)
+
+    async def get_style_profile_by_document(self, document_id: int) -> str | None:
+        """document_id로 승인자의 누적 스타일 가이드(자연어) 반환."""
+        approver_id = await self.repo.get_approver_id_by_document(document_id=document_id)
+        if not approver_id:
+            return None
+        accumulated = await self.repo.get_approver_preference(approver_id=approver_id)
+        if not accumulated:
+            return None
+        return format_style_profile(accumulated)
 
     async def restore_from_trash(self, document_id: str, user_id: str) -> DocumentTrashResponse:
         """휴지통에서 문서 복구."""

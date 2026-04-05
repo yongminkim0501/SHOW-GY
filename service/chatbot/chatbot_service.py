@@ -15,6 +15,20 @@ from schemas import (
 )
 from service.document.document_converter import html_to_delta
 
+# 공유 httpx 클라이언트 (커넥션 풀 재사용)
+_shared_http_client: Optional[httpx.AsyncClient] = None
+
+
+def _get_http_client() -> httpx.AsyncClient:
+    global _shared_http_client
+    if _shared_http_client is None or _shared_http_client.is_closed:
+        _shared_http_client = httpx.AsyncClient(
+            timeout=60.0,
+            limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+        )
+    return _shared_http_client
+
+
 class ChatBotService:
     def __init__(self, repo, document_service, redis_client):
         self.repo = repo
@@ -70,7 +84,10 @@ class ChatBotService:
             delta_document: Optional[QuillDelta] = None,
             json_document: Optional[list] = None,
             topic_id: Optional[str] = None,
-            negative_id: Optional[str] = None
+            negative_id: Optional[str] = None,
+            style_profile: Optional[str] = None,
+            ban_word_list: Optional[list] = None,
+            ban_context: Optional[Any] = None,
     ) -> ChatbotResponse:
         target_url = f"{settings.SERVER_URL}/api/v1/chatbot/request"
 
@@ -95,13 +112,16 @@ class ChatBotService:
                 action=action, thread_id=session_key, query=query,
                 document=document_html, delta_document=delta_document,
                 json_document=json_document,
-                topic_id=topic_id, negative_id=negative_id
+                topic_id=topic_id, negative_id=negative_id,
+                style_profile=style_profile,
+                ban_word_list=ban_word_list,
+                ban_context=ban_context,
             )
 
-            async with httpx.AsyncClient(timeout=60.0) as client:
-                response = await client.post(target_url, json=req.to_payload())
-                response.raise_for_status()
-                result = response.json()
+            client = _get_http_client()
+            response = await client.post(target_url, json=req.to_payload())
+            response.raise_for_status()
+            result = response.json()
 
             # 4. response_type 정규화 후 직렬화
             RESPONSE_TYPE_MAP = {
@@ -148,6 +168,28 @@ class ChatBotService:
             return self._build_exception_response("AI 서버 응답 형식 오류", "invalid_response")
         except Exception as e:
             return self._build_exception_response(str(e), "exception")
+
+    async def request_editor_selection(self, request, user_id: str) -> Dict[str, Any]:
+        """드래그 선택 편집 요청을 AI 서버의 /chatbot/editor/request로 프록시."""
+        target_url = f"{settings.SERVER_URL}/api/v1/chatbot/editor/request"
+        payload = request.model_dump(exclude_none=True)
+        # AI 서버는 schema_version "1.0"/"1.1"을 요구함 (editor-delta flow 진입 조건)
+        if "schema_version" not in payload:
+            payload["schema_version"] = "1.0"
+
+        try:
+            client = _get_http_client()
+            response = await client.post(target_url, json=payload)
+            response.raise_for_status()
+            return response.json()
+        except httpx.TimeoutException:
+            return {"operation": "error", "edits": [], "explain": "AI 서버 응답 타임아웃"}
+        except httpx.ConnectError:
+            return {"operation": "error", "edits": [], "explain": "AI 서버에 연결할 수 없습니다"}
+        except httpx.HTTPStatusError as e:
+            return {"operation": "error", "edits": [], "explain": f"AI 서버 오류: {e.response.status_code}"}
+        except Exception as e:
+            return {"operation": "error", "edits": [], "explain": str(e)}
 
     async def get_response_list(self, user_id: str, document_id: str, session_id: str):
         """특정 세션의 전체 대화 내역 조회 (rpush로 저장된 리스트를 lrange로 조회)"""

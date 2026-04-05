@@ -73,9 +73,7 @@ class Settings(BaseSettings):
     # 챗봇 통신 서버 메인 URL
     SERVER_URL: str
 
-    class Config:
-        env_file = ".env"
-        case_sensitive = True
+    model_config = {"env_file": ".env", "case_sensitive": True}
 
 
 settings = Settings()

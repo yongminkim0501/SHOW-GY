@@ -44,8 +44,7 @@ class DocumentResponse(BaseModel):
     
     register_date: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = {"from_attributes": True}
 
 class DocumentTrashResponse(BaseModel):
     status: str = "success"

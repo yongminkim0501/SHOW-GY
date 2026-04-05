@@ -55,6 +55,9 @@ class ChatbotCallRequest(BaseModel):
     json_document: Optional[list[dict[str, Any]]] = None
     topic_id: Optional[str] = None
     negative_id: Optional[str] = None
+    style_profile: Optional[str] = None  # 승인자 누적 스타일 가이드
+    ban_word_list: Optional[List[str]] = None  # 팀장 등록 금칙어
+    ban_context: Optional[Any] = None  # 팀장 지정 금칙 문맥
 
     def to_payload(self) -> Dict[str, Any]:
         """내부 Request 모델 → AI 서버가 기대하는 flat body."""

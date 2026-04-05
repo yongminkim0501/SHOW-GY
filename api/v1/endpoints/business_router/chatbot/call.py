@@ -3,11 +3,13 @@ import traceback
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
 
-from api.v1.depends import get_chatbot_service, get_current_user
+from api.v1.depends import get_chatbot_service, get_current_user, get_document_service, get_ban_repo
 from models import User
 from schemas import ChatbotCallRequest, FollowUpCallRequest
 from schemas.chatbot_schema import ChatbotExceptionData, EditorSelectionRequest
 from service.chatbot.chatbot_service import ChatBotService
+from service.document.document_service import DocumentService
+from service.document.ban_repo import BanRepository
 
 router = APIRouter()
 
@@ -21,10 +23,30 @@ async def call_chatbot_unified(
     document_id: str,
     request: ChatbotCallRequest,
     chatbot_service: ChatBotService = Depends(get_chatbot_service),
+    document_service: DocumentService = Depends(get_document_service),
+    ban_repo: BanRepository = Depends(get_ban_repo),
     current_user: User = Depends(get_current_user),
     session_id: str | None = Query(None, description="기존 대화 세션 ID (없으면 새로 생성)"),
 ):
     """프론트 통합 엔드포인트. action에 따라 분기 처리."""
+    # 문서의 승인자 스타일 프로필 + 금칙어/문맥 조회
+    style_profile = request.style_profile
+    ban_word_list = request.ban_word_list
+    ban_context = request.ban_context
+
+    if document_id.isdigit():
+        try:
+            approver_id = await document_service.repo.get_approver_id_by_document(int(document_id))
+            if approver_id:
+                if not style_profile:
+                    style_profile = await document_service.get_style_profile_by_document(int(document_id))
+                if ban_word_list is None:
+                    ban_word_list = await ban_repo.get_ban_word_list(approver_id=approver_id)
+                if ban_context is None:
+                    ban_context = await ban_repo.get_ban_context(approver_id=approver_id)
+        except Exception:
+            pass
+
     try:
         return await chatbot_service.request_llm(
             action=request.action,
@@ -37,6 +59,9 @@ async def call_chatbot_unified(
             json_document=request.json_document,
             topic_id=request.topic_id,
             negative_id=request.negative_id,
+            style_profile=style_profile,
+            ban_word_list=ban_word_list,
+            ban_context=ban_context,
         )
     except Exception as e:
         err_msg = str(e).strip() or "요청 처리 중 오류가 발생했습니다."
@@ -76,10 +101,27 @@ async def call_llm_astream(
 
 '''
 
-# /editor 엔드포인트 — 프론트 미사용, request_editor_selection 미구현으로 주석처리
-# @router.post("/editor")
-# async def call_editor_selection(...):
-#     return await chatbot_service.request_editor_selection(request=request, user_id=current_user.user_id)
+@router.post("/editor")
+async def call_editor_selection(
+    request: EditorSelectionRequest,
+    chatbot_service: ChatBotService = Depends(get_chatbot_service),
+    current_user: User = Depends(get_current_user),
+):
+    """드래그 선택 편집 — AI 서버 /chatbot/editor/request 프록시."""
+    try:
+        return await chatbot_service.request_editor_selection(
+            request=request,
+            user_id=current_user.user_id,
+        )
+    except Exception as e:
+        return JSONResponse(
+            status_code=200,
+            content={
+                "operation": "error",
+                "edits": [],
+                "explain": str(e) or "편집 요청 처리 중 오류가 발생했습니다.",
+            },
+        )
 
 
 @router.post("/call")

@@ -6,7 +6,7 @@ from sqlalchemy.types import Integer
 from sqlalchemy.orm import aliased
 from bs4 import BeautifulSoup
 
-from models import Document, DocumentRelation, RecentDocument, AllTrashDocument, UserTeam
+from models import Document, DocumentRelation, RecentDocument, AllTrashDocument, UserTeam, ApproverPreference
 from schemas import DocumentDataSchema
 
 class DocumentRepository:
@@ -27,7 +27,7 @@ class DocumentRepository:
                 .join(DocumentRelation, DocumentRelation.document_id == Document.id)
                 .outerjoin(
                     RecentDocument,
-                    (cast(RecentDocument.document_id, Integer) == Document.id) & (RecentDocument.user_id == user_id),
+                    (RecentDocument.document_id == Document.id) & (RecentDocument.user_id == user_id),
                 )
                 .join(LeaderUser, (LeaderUser.team_id == DocumentRelation.team_id) & (LeaderUser.leader == True))
                 .where(
@@ -71,16 +71,15 @@ class DocumentRepository:
                     file_to_delete.unlink()
 
             # 3. 파일 삭제 성공 후 DB 삭제
-            str_ids = [str(doc_id) for doc_id in int_ids]
             stmt_trash = delete(AllTrashDocument).where(
-                (AllTrashDocument.document_id.in_(str_ids)) & (AllTrashDocument.user_id == user_id)
+                (AllTrashDocument.document_id.in_(int_ids)) & (AllTrashDocument.user_id == user_id)
             )
             stmt_document = delete(Document).where(Document.id.in_(int_ids))
             stmt_relation = delete(DocumentRelation).where(
                 (DocumentRelation.document_id.in_(int_ids)) & (DocumentRelation.creator_id == user_id)
             )
             stmt_recent = delete(RecentDocument).where(
-                (RecentDocument.document_id.in_(str_ids)) & (RecentDocument.user_id == user_id)
+                (RecentDocument.document_id.in_(int_ids)) & (RecentDocument.user_id == user_id)
             )
 
             await self.db.execute(stmt_document)
@@ -107,7 +106,7 @@ class DocumentRepository:
         try:
             trash = AllTrashDocument(
                 user_id = user_id,
-                document_id = str(document_id)
+                document_id = document_id
             )
             self.db.add(trash)
 
@@ -130,7 +129,7 @@ class DocumentRepository:
                 )
                 .join(
                     AllTrashDocument,
-                    cast(AllTrashDocument.document_id, Integer) == Document.id
+                    AllTrashDocument.document_id == Document.id
                 )
                 .join(
                     DocumentRelation,
@@ -138,7 +137,7 @@ class DocumentRepository:
                 )
                 .outerjoin(
                     RecentDocument,
-                    (cast(RecentDocument.document_id, Integer) == Document.id) & (RecentDocument.user_id == user_id)
+                    (RecentDocument.document_id == Document.id) & (RecentDocument.user_id == user_id)
                 )
                 .join(
                     LeaderUser,
@@ -189,7 +188,7 @@ class DocumentRepository:
                 )
                 .join(
                     Document,
-                    Document.id == cast(RecentDocument.document_id, Integer)
+                    Document.id == RecentDocument.document_id
                 )
                 .join(
                     DocumentRelation,
@@ -326,6 +325,22 @@ class DocumentRepository:
             await self.db.rollback()
             raise
 
+    async def get_approver_id_by_document(self, document_id: int) -> str | None:
+        """document_id로 DocumentRelation.approver_id 조회."""
+        stmt = select(DocumentRelation.approver_id).where(
+            DocumentRelation.document_id == document_id
+        )
+        result = await self.db.execute(stmt)
+        return result.scalars().first()
+
+    async def get_approver_preference(self, approver_id: str) -> dict | None:
+        """승인자의 누적 스타일 데이터 조회."""
+        stmt = select(ApproverPreference.accumulated_data).where(
+            ApproverPreference.approver_id == approver_id
+        )
+        result = await self.db.execute(stmt)
+        return result.scalars().first()
+
     async def restore_document_from_trash(self, user_id: str, document_id: int) -> None:
         """휴지통에서 문서 복구 (is_delete=False, AllTrashDocument 레코드 제거)."""
         try:
@@ -335,7 +350,7 @@ class DocumentRepository:
                 .values(is_delete=False)
             )
             stmt_trash = delete(AllTrashDocument).where(
-                (AllTrashDocument.document_id == str(document_id))
+                (AllTrashDocument.document_id == document_id)
                 & (AllTrashDocument.user_id == user_id)
             )
             await self.db.execute(stmt_doc)

@@ -98,13 +98,13 @@ class ChatMessage(Base):
 
 class AllTrashDocument(Base):
     __tablename__ = "trash_document"
-    user_id = Column(VARCHAR(20), primary_key=True,nullable=False)
-    document_id = Column(VARCHAR(50), primary_key=True, nullable=True)
+    user_id = Column(VARCHAR(20), primary_key=True, nullable=False)
+    document_id = Column(INTEGER(unsigned=True), primary_key=True, nullable=False)
 
 class RecentDocument(Base):
     __tablename__ = "recent_document"
-    user_id = Column(VARCHAR(20), primary_key=True,nullable=False)
-    document_id = Column(VARCHAR(50), primary_key=True, nullable=True)
+    user_id = Column(VARCHAR(20), primary_key=True, nullable=False)
+    document_id = Column(INTEGER(unsigned=True), primary_key=True, nullable=False)
     accessed_at = Column(
         DateTime(timezone=True),
         server_default=func.now(),

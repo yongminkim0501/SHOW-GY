@@ -71,6 +71,9 @@ def mock_document_service():
     )
     svc.start_editing = AsyncMock(return_value=None)
     svc.release_editing = AsyncMock(return_value=None)
+    svc.restore_from_trash = AsyncMock(
+        return_value=DocumentTrashResponse(status="success", document_id="1")
+    )
     return svc
 
 
@@ -170,6 +173,21 @@ def test_move_to_trash_success(override_document_endpoints, mock_document_servic
     data = response.json()
     assert data.get("document_id") == "1"
     mock_document_service.move_to_trash.assert_called_once_with(
+        document_id="1", user_id="test_creator"
+    )
+
+
+def test_restore_from_trash_success(override_document_endpoints, mock_document_service):
+    """PATCH /document/{id}/restore: 200 + document_id 반환."""
+    response = client.patch(
+        "/api/v1/document/1/restore",
+        headers={"Authorization": "Bearer fake-token"},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data.get("document_id") == "1"
+    mock_document_service.restore_from_trash.assert_called_once_with(
         document_id="1", user_id="test_creator"
     )
 
