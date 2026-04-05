@@ -60,6 +60,7 @@ __all__ = [
     "DeleteResponse",
     "TeamResponseData",
     "UserTeamResponse",
+    "QuillDelta",
     "ChatbotCallRequest",
     "EditorSelectionRequest",
     "FollowUpCallRequest",

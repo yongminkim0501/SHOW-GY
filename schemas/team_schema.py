@@ -30,6 +30,8 @@ class TeamParticipateResponse(BaseModel):
 class TeamResponseData(BaseModel):
     team_name : str
     team_id : str
+    team_code : str
+    team_owner : bool
 
 class UserTeamResponse(BaseModel):
     status: str

@@ -1,7 +1,7 @@
 import asyncio
 import pdfplumber
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, update
 from core.exceptions import InternalServerError
 from models import Document
 # 벡터화 및 저장 관련 서비스 임포트
@@ -71,34 +71,37 @@ async def run_extraction_pipeline(db: AsyncSession, doc_id: int):
         return
 
     try:
-        # 2. PDF 처리 (기존 로직 유지 - 비동기 스레드 실행)
+        # 2. PDF 처리 (비동기 스레드 실행)
         extraction_result = await asyncio.to_thread(_process_pdf_sync, doc.file_path)
 
-        # 3. DB 업데이트 및 Vector DB 동 동시 저장
-        # 3-1. Vector DB 저장 로직 (텍스트가 있을 경우에만 실행)
-        if extraction_result.get("has_text"):
-            full_text = extraction_result["text"]
-            
-            # 청킹 실행
-            chunks = TextProcessor.split_text(full_text)
-            
-            # 임베딩 생성 (CPU 연산이므로 to_thread 권장)
-            embeddings = await asyncio.to_thread(
-                embedding_provider.get_embeddings, 
-                chunks
-            )
-            
-            # Vector DB(FAISS)에 저장
-            await vector_repo.add_documents(doc_id, embeddings, chunks)
-
-        # 3-2. 기존 RDB 업데이트 로직 (유지)
+        # 3. RDB 먼저 업데이트 (성공 상태 확정)
         doc.extracted_data = extraction_result
         doc.status = "completed" if extraction_result["has_text"] else "ocr_process"
-        
-        await db.commit() #
+        await db.commit()
+
+        # 4. RDB 커밋 후 Vector DB 저장 (실패 시 rollback 대상 없음)
+        if extraction_result.get("has_text"):
+            try:
+                full_text = extraction_result["text"]
+                chunks = TextProcessor.split_text(full_text)
+                embeddings = await asyncio.to_thread(
+                    embedding_provider.get_embeddings, chunks
+                )
+                await vector_repo.add_documents(doc_id, embeddings, chunks)
+            except Exception as vec_err:
+                # Vector DB 실패는 status 별도 표시, RDB는 그대로 유지
+                print(f"[Vector DB 저장 실패] doc_id={doc_id}: {vec_err}")
+                stmt = update(Document).where(Document.id == doc_id).values(status="vector_failed")
+                await db.execute(stmt)
+                await db.commit()
 
     except Exception as e:
-        await db.rollback() #
-        doc.status = "failed" #
-        await db.commit() #
-        raise InternalServerError(detail=f"Extraction & Vectorization Error for doc_id {doc_id}: {str(e)}") #
+        await db.rollback()
+        # detached 객체 수정 대신 별도 쿼리로 status 업데이트
+        try:
+            stmt = update(Document).where(Document.id == doc_id).values(status="failed")
+            await db.execute(stmt)
+            await db.commit()
+        except Exception:
+            await db.rollback()
+        raise InternalServerError(detail=f"Extraction Error for doc_id {doc_id}: {str(e)}")

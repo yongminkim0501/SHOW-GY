@@ -45,6 +45,13 @@ class RedisClient:
         except Exception as e:
             raise RedisFailGetData(detail=str(e))
 
+    async def get_list_data(self, key):
+        """rpush로 저장된 리스트를 lrange로 전체 조회"""
+        try:
+            return await self.redis_client.lrange(key, 0, -1)
+        except Exception as e:
+            raise RedisFailGetData(detail=str(e))
+
     async def save_redis_data(self, key, value, exp: int):
         try:
             await self.redis_client.setex(key, exp, value)

@@ -4,7 +4,7 @@ from typing import Any
 from core.exceptions import DocumentAccessDenied, DocumentPathError
 from schemas import DocumentTrashResponse, RecentDocumentResponse, GetTrashResponse, DeleteResponse, DocumentDataSchema, \
     GetAllDocumentResponse
-from core.document_path import move_file_to_user_trash, create_user_directory
+from core.document_path import move_file_to_user_trash, create_user_directory, copy_file_to_user_drafts
 
 from .document_converter import markdown_to_html, html_to_delta, delta_to_html
 
@@ -76,30 +76,89 @@ class DocumentService:
     async def move_to_trash(self, document_id: str, user_id: str) -> DocumentTrashResponse:
         """문서 휴지통 이동. 경로/API에서는 document_id(str), 내부는 Document.id(int)로 통일."""
         doc_id = int(document_id)
-        try:
-            check = await self.repo.check_document_writer(user_id=user_id, document_id=doc_id)
-            if not check:
-                raise DocumentAccessDenied()
+        check = await self.repo.check_document_writer(user_id=user_id, document_id=doc_id)
+        if not check:
+            raise DocumentAccessDenied()
 
-            file_team_info = await self.repo.get_file_path_and_team_id(document_id=doc_id)
-            if not file_team_info:
-                raise DocumentPathError(detail="문서 경로 또는 팀 정보를 찾을 수 없습니다.")
-            file_path, team_id = file_team_info
-            new_trash_path = move_file_to_user_trash(source_path=file_path, team_id=team_id, user_id=user_id)
+        file_team_info = await self.repo.get_file_path_and_team_id(document_id=doc_id)
+        if not file_team_info:
+            raise DocumentPathError(detail="문서 경로 또는 팀 정보를 찾을 수 없습니다.")
+        file_path, team_id = file_team_info
+
+        # 1. 파일 이동
+        new_trash_path = move_file_to_user_trash(
+            source_path=file_path, team_id=team_id, user_id=user_id
+        )
+
+        # 2. DB 업데이트 (파일 이동 성공 후). 실패 시 파일 복구 시도
+        try:
             await self.repo.update_document_path(document_id=doc_id, new_path=new_trash_path)
             await self.repo.register_trash_document(user_id=user_id, document_id=doc_id)
             await self.repo.update_document_status(document_id=doc_id)
-            return DocumentTrashResponse(document_id=document_id)
         except Exception:
+            # DB 실패 시 파일 원상 복구 시도
+            try:
+                from shutil import move as _move
+                _move(new_trash_path, file_path)
+            except Exception:
+                pass
             raise
 
-    async def start_editing(self, document_id: str, user_id: str) -> None:
-        """문서 편집 시작: status를 editing으로 변경."""
+        return DocumentTrashResponse(document_id=document_id)
+
+    async def restore_from_trash(self, document_id: str, user_id: str) -> DocumentTrashResponse:
+        """휴지통에서 문서 복구."""
         doc_id = int(document_id)
-        await self.repo.set_document_workflow_status(doc_id, "editing")
+        check = await self.repo.check_document_writer(user_id=user_id, document_id=doc_id)
+        if not check:
+            raise DocumentAccessDenied()
+        await self.repo.restore_document_from_trash(user_id=user_id, document_id=doc_id)
+        return DocumentTrashResponse(document_id=document_id)
+
+    async def start_editing(self, document_id: str, user_id: str) -> dict:
+        """문서 편집 시작: 원본을 복사하여 사용자 drafts에 복사본 생성."""
+        doc_id = int(document_id)
+
+        # 원본 파일 경로 + 팀 정보 조회
+        file_team_info = await self.repo.get_file_path_and_team_id(document_id=doc_id)
+        if not file_team_info:
+            raise DocumentPathError(detail="문서 경로 또는 팀 정보를 찾을 수 없습니다.")
+        file_path, team_id = file_team_info
+
+        # 원본 문서 정보 조회
+        original_doc = await self.repo.get_document_by_id(doc_id)
+        if not original_doc:
+            raise DocumentPathError(detail="원본 문서를 찾을 수 없습니다.")
+
+        # 파일 복사
+        copy_path, copy_path_str = copy_file_to_user_drafts(
+            source_path=file_path, team_id=team_id, user_id=user_id
+        )
+
+        # 복사본 Document 레코드 생성
+        copy_doc = await self.repo.create_copy_document(
+            title=original_doc.title,
+            file_path=copy_path_str,
+            extension=original_doc.extension,
+            extracted_data=original_doc.extracted_data,
+            source_document_id=doc_id,
+        )
+
+        # 복사본에 대한 관계 레코드 생성
+        await self.repo.create_document_relation(
+            document_id=copy_doc.id,
+            team_id=team_id,
+            creator_id=user_id,
+        )
+
+        return {
+            "copy_document_id": copy_doc.id,
+            "source_document_id": doc_id,
+            "file_path": copy_path_str,
+        }
 
     async def release_editing(self, document_id: str, user_id: str, new_status: str) -> None:
-        """편집 해제: status를 pending 또는 approved로 복구."""
+        """편집 해제: 복사본 상태를 pending(승인 대기) 또는 approved로 변경."""
         doc_id = int(document_id)
         await self.repo.set_document_workflow_status(doc_id, new_status)
 

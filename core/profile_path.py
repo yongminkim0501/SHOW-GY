@@ -1,7 +1,8 @@
 import uuid
 from pathlib import Path
 
-BASE_DIR = Path.cwd() / "images"
+import os
+BASE_DIR = Path(os.getenv("IMAGE_DIR", "")) if os.getenv("IMAGE_DIR") else Path.cwd() / "images"
 _BASE_DIR_RESOLVED = BASE_DIR.resolve()
 
 

@@ -53,6 +53,28 @@ class TestGetPendingUploadPath:
         assert Path(path_for_db).read_bytes() == content
 
 
+class TestGetUserDraftUploadPath:
+    """get_user_draft_upload_path: 개인 drafts 디렉토리에 저장할 경로 생성."""
+
+    def test_draft_dir_created_under_members(self, document_path_with_temp, temp_document_root):
+        dp = document_path_with_temp
+        team_id = "team_001"
+        user_id = "user_001"
+        filename = "report.pdf"
+
+        save_path, path_for_db = dp.get_user_draft_upload_path(
+            team_id=team_id, user_id=user_id, original_filename=filename
+        )
+
+        assert save_path.is_absolute()
+        assert path_for_db == str(save_path)
+        expected_parent = temp_document_root / "teams" / team_id / "members" / user_id / "drafts"
+        assert expected_parent == save_path.parent
+        assert save_path.parent.exists()
+        assert save_path.name.endswith("_report.pdf")
+        assert save_path.name.startswith("_") is False  # uuid_ 로 시작
+
+
 class TestCreateTeamDirectory:
     """create_team_directory: 팀 디렉토리 구조 생성 (pending, published, archive, members)."""
 
@@ -87,8 +109,8 @@ class TestCreateUserDirectory:
         assert (user_path / "trash").is_dir()
 
 
-class TestMovePublishedToTrash:
-    """move_published_to_trash: published → members/{user_id}/trash 이동."""
+class TestMoveFileToTrashByName:
+    """move_file_to_trash_by_name: pending 또는 published → members/{user_id}/trash 이동."""
 
     def test_moves_file_from_published_to_user_trash(
         self, document_path_with_temp, temp_document_root
@@ -106,11 +128,10 @@ class TestMovePublishedToTrash:
         source_file = published_dir / file_name
         source_file.write_bytes(b"file content")
 
-        result = dp.move_published_to_trash(
+        dp.move_file_to_trash_by_name(
             team_id=team_id, user_id=user_id, file_name=file_name
         )
 
-        assert result is True
         assert source_file.exists() is False
         dest_file = trash_dir / file_name
         assert dest_file.exists()
@@ -123,8 +144,8 @@ class TestMovePublishedToTrash:
         file_name = "nonexistent.pdf"
 
         with pytest.raises(DocumentPathError) as exc_info:
-            dp.move_published_to_trash(
+            dp.move_file_to_trash_by_name(
                 team_id=team_id, user_id=user_id, file_name=file_name
             )
 
-        assert "원본 파일이 존재하지 않습니다" in str(exc_info.value.message)
+        assert "파일을 찾을 수 없습니다" in str(exc_info.value.message)

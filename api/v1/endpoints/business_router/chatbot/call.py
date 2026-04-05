@@ -26,25 +26,18 @@ async def call_chatbot_unified(
 ):
     """프론트 통합 엔드포인트. action에 따라 분기 처리."""
     try:
-        if request.action == "first":
-            return await chatbot_service.request_llm(
-                query=request.query or "",
-                document_html=request.document or "",
-                user_id=current_user.user_id,
-                session_id=session_id,
-                delta_document=request.delta_document,
-            )
-        else:
-            # 후속 액션: selection_main_topic, selection_negative_topic
-            if not session_id:
-                raise ValueError("후속 요청 시 session_id는 필수입니다.")
-            return await chatbot_service.request_llm_follow_up(
-                session_id=session_id,
-                action=request.action,
-                user_id=current_user.user_id,
-                topic_id=request.topic_id,
-                negative_id=request.negative_id,
-            )
+        return await chatbot_service.request_llm(
+            action=request.action,
+            query=request.query or "",
+            document_html=request.document or "",
+            user_id=current_user.user_id,
+            document_id=document_id,
+            session_id=session_id,
+            delta_document=request.delta_document,
+            json_document=request.json_document,
+            topic_id=request.topic_id,
+            negative_id=request.negative_id,
+        )
     except Exception as e:
         err_msg = str(e).strip() or "요청 처리 중 오류가 발생했습니다."
         print(f"[chatbot/call/chatbot] 예외: {type(e).__name__}: {e}\n{traceback.format_exc()}")
@@ -82,27 +75,11 @@ async def call_llm_astream(
     )
 
 '''
-@router.post("/editor")
-async def call_editor_selection(
-    request: EditorSelectionRequest,
-    chatbot_service: ChatBotService = Depends(get_chatbot_service),
-    current_user: User = Depends(get_current_user),
-):
-    """드래그 선택 영역 편집 — AI editor 엔드포인트에 프록시."""
-    try:
-        return await chatbot_service.request_editor_selection(
-            request=request,
-            user_id=current_user.user_id,
-        )
-    except Exception as e:
-        return JSONResponse(
-            status_code=200,
-            content={
-                "operation": "error",
-                "edits": [],
-                "explain": str(e) or "편집 요청 처리 중 오류가 발생했습니다.",
-            },
-        )
+
+# /editor 엔드포인트 — 프론트 미사용, request_editor_selection 미구현으로 주석처리
+# @router.post("/editor")
+# async def call_editor_selection(...):
+#     return await chatbot_service.request_editor_selection(request=request, user_id=current_user.user_id)
 
 
 @router.post("/call")
@@ -111,13 +88,15 @@ async def call_llm_follow_up(
     chatbot_service: ChatBotService = Depends(get_chatbot_service),
     current_user: User = Depends(get_current_user),
     session_id: str = Query(..., description="첫 요청 스트림에서 받은 session_id"),
+    document_id: str = Query("temp_doc", description="문서 ID"),
 ):
     """후속 액션: 주제 선택(selection_main_topic), 부정문 선택(selection_negative_topic). 같은 session_id로 이어짐."""
     try:
-        return await chatbot_service.request_llm_follow_up(
-            session_id=session_id,
+        return await chatbot_service.request_llm(
             action=request.action,
             user_id=current_user.user_id,
+            document_id=document_id,
+            session_id=session_id,
             topic_id=request.topic_id,
             negative_id=request.negative_id,
         )

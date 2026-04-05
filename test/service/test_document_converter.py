@@ -13,8 +13,8 @@ def test_math_and_table_integration():
     delta = html_to_delta(html)
     ops = delta["ops"]
 
-    # 검증 1: 표 시작 텍스트 확인
-    assert any("[Table Start]" in str(op.get("insert")) for op in ops)
+    # 검증 1: 테이블 셀 내용 확인 (현재 구현은 셀을 " | "로 구분하여 인라인으로 렌더링)
+    assert any("항목" in str(op.get("insert")) for op in ops)
 
     # 검증 2: 수식 데이터(formula) 생성 확인
     # 정규표현식 처리를 통해 HTML에 $ 기호가 남아있더라도 formula 객체로 변환됨

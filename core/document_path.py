@@ -4,16 +4,41 @@ from pathlib import Path
 
 from core.exceptions import DocumentPathError
 
-BASE_DIR = Path.cwd() / "document"
+import os
+BASE_DIR = Path(os.getenv("DOCUMENT_DIR", "")) if os.getenv("DOCUMENT_DIR") else Path.cwd() / "document"
+
+
+def _validate_safe_name(name: str, field: str = "name") -> str:
+    """경로 구분자, 부모 참조 차단."""
+    if not name or name in (".", ".."):
+        raise DocumentPathError(detail=f"허용되지 않은 {field}입니다.")
+    if "/" in name or "\\" in name or "\x00" in name:
+        raise DocumentPathError(detail=f"허용되지 않은 {field}입니다.")
+    return name
+
+
+def _validate_path_within_base(path: Path) -> Path:
+    """경로가 BASE_DIR 내부에 있는지 검증 (path traversal 차단)."""
+    base_resolved = BASE_DIR.resolve()
+    # 존재하지 않는 경로도 검증하기 위해 parent를 거슬러 올라감
+    candidate = path if path.is_absolute() else (BASE_DIR / path)
+    try:
+        # resolve(strict=False)로 존재 여부와 무관하게 정규화
+        resolved = candidate.resolve()
+        resolved.relative_to(base_resolved)
+    except ValueError:
+        raise DocumentPathError(detail="허용되지 않은 경로입니다.")
+    return resolved
 
 def get_pending_upload_path(team_id: str, original_filename: str) -> tuple[Path, str]:
     """
     팀 pending 디렉토리에 저장할 경로 생성. (절대 경로, DB 저장용 문자열)
-    파일명은 고유하게 {uuid}_{original_filename} 형태로 생성.
     """
-    pending_dir = BASE_DIR / "teams" / team_id / "pending"
+    _validate_safe_name(team_id, "team_id")
+    safe_name = Path(original_filename).name
+    pending_dir = _validate_path_within_base(BASE_DIR / "teams" / team_id / "pending")
     pending_dir.mkdir(parents=True, exist_ok=True)
-    unique_name = f"{uuid.uuid4().hex}_{original_filename}"
+    unique_name = f"{uuid.uuid4().hex}_{safe_name}"
     save_path = pending_dir / unique_name
     return save_path, str(save_path)
 
@@ -23,9 +48,14 @@ def get_user_draft_upload_path(team_id: str, user_id: str, original_filename: st
     개인 drafts 디렉토리에 저장할 경로 생성.
     경로: document/teams/{team_id}/members/{user_id}/drafts/{uuid}_{original_filename}
     """
-    draft_dir = BASE_DIR / "teams" / team_id / "members" / user_id / "drafts"
+    _validate_safe_name(team_id, "team_id")
+    _validate_safe_name(user_id, "user_id")
+    safe_name = Path(original_filename).name
+    draft_dir = _validate_path_within_base(
+        BASE_DIR / "teams" / team_id / "members" / user_id / "drafts"
+    )
     draft_dir.mkdir(parents=True, exist_ok=True)
-    unique_name = f"{uuid.uuid4().hex}_{original_filename}"
+    unique_name = f"{uuid.uuid4().hex}_{safe_name}"
     save_path = draft_dir / unique_name
     return save_path, str(save_path)
 
@@ -58,12 +88,34 @@ def create_user_directory(team_id: str, user_id: str)->bool:
         target_path.mkdir(parents=True, exist_ok=True)
 
 
+def copy_file_to_user_drafts(source_path: str, team_id: str, user_id: str) -> tuple[Path, str]:
+    """원본 파일을 사용자 drafts 디렉토리에 복사. (복사본 경로, DB 저장용 문자열) 반환."""
+    _validate_safe_name(team_id, "team_id")
+    _validate_safe_name(user_id, "user_id")
+    src = _validate_path_within_base(Path(source_path))
+    if not src.exists():
+        raise DocumentPathError(detail=f"원본 파일이 존재하지 않습니다: {source_path}")
+
+    draft_dir = _validate_path_within_base(
+        BASE_DIR / "teams" / team_id / "members" / user_id / "drafts"
+    )
+    draft_dir.mkdir(parents=True, exist_ok=True)
+    copy_name = f"{uuid.uuid4().hex}_{src.name}"
+    dest = draft_dir / copy_name
+
+    shutil.copy2(str(src), str(dest))
+    return dest, str(dest)
+
+
 def move_file_to_trash_by_name(team_id: str, user_id: str, file_name: str):
     """파일명만으로 pending 또는 published 폴더에서 파일을 찾아 휴지통으로 이동"""
+    _validate_safe_name(team_id, "team_id")
+    _validate_safe_name(user_id, "user_id")
+    _validate_safe_name(file_name, "file_name")
 
     base_team_path = BASE_DIR / "teams" / team_id
-    pending_path = base_team_path / "pending" / file_name
-    published_path = base_team_path / "published" / file_name
+    pending_path = _validate_path_within_base(base_team_path / "pending" / file_name)
+    published_path = _validate_path_within_base(base_team_path / "published" / file_name)
 
     src_path = None
     if pending_path.exists():
@@ -74,11 +126,10 @@ def move_file_to_trash_by_name(team_id: str, user_id: str, file_name: str):
     if src_path is None:
         raise DocumentPathError(detail=f"파일을 찾을 수 없습니다: {file_name}")
 
-    trash_dir = base_team_path / "members" / user_id / "trash"
+    trash_dir = _validate_path_within_base(base_team_path / "members" / user_id / "trash")
     trash_dir.mkdir(parents=True, exist_ok=True)
     dest_path = trash_dir / file_name
 
-    # 5. 파일 이동
     try:
         shutil.move(str(src_path), str(dest_path))
     except Exception as e:
@@ -90,11 +141,15 @@ def move_file_to_user_trash(source_path: str, team_id: str, user_id: str) -> str
     문서의 현재 위치에서 사용자 trash 폴더로 이동.
     반환값은 이동된 파일의 절대 경로 문자열.
     """
-    src = Path(source_path)
+    _validate_safe_name(team_id, "team_id")
+    _validate_safe_name(user_id, "user_id")
+    src = _validate_path_within_base(Path(source_path))
     if not src.exists():
         raise DocumentPathError(detail=f"원본 파일이 존재하지 않습니다: {source_path}")
 
-    trash_dir = BASE_DIR / "teams" / team_id / "members" / user_id / "trash"
+    trash_dir = _validate_path_within_base(
+        BASE_DIR / "teams" / team_id / "members" / user_id / "trash"
+    )
     trash_dir.mkdir(parents=True, exist_ok=True)
     dest = trash_dir / src.name
 
