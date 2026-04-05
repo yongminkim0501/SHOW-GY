@@ -1,6 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, AsyncMock
 from datetime import datetime
 
 # main.py가 있는 루트 경로 인식
@@ -28,23 +28,24 @@ def override_dependencies(mock_user_service, mock_jwt_service):
 
 def test_login_success(mock_user_service):
     # Given
-    # [핵심 수정] 스키마 필수 필드(register_date, token_type 등)를 모두 채운 객체 생성
+    # 현재 UserLoginResponseData에는 access_token/refresh_token/token_type 필드가 없음
+    # 로그인 시 토큰은 쿠키로 설정되고, 응답 본문에는 사용자 정보만 포함됨
     response_data = UserLoginResponseData(
         user_id="testuser",
         nickname="tester",
-        register_date=datetime.now(), # 필수 필드 추가
-        access_token="access_token_example",
-        refresh_token="refresh_token_example",
-        token_type="Bearer" # 필수 필드 추가
+        last_name="Hong",
+        first_name="Gildong",
+        email="test@example.com",
+        register_date=datetime.now(),
     )
-    
+
     mock_response = UserLoginResponse(
         status=ResponseStatus.SUCCESS,
         data=response_data
     )
-    
-    # 서비스가 위에서 만든 완벽한 객체를 리턴하도록 설정
-    mock_user_service.login_user.return_value = mock_response
+
+    # 서비스가 위에서 만든 완벽한 객체를 리턴하도록 설정 (AsyncMock 사용)
+    mock_user_service.login_user = AsyncMock(return_value=mock_response)
 
     # When
     payload = {"username": "testuser", "password": "password123"}
@@ -53,13 +54,14 @@ def test_login_success(mock_user_service):
     # Then
     assert response.status_code == 200, f"Error Message: {response.text}"
     data = response.json()
-    assert data["data"]["access_token"] == "access_token_example"
+    # access_token은 이제 쿠키로 전달되므로 응답 body에서 사용자 정보를 확인
+    assert data["data"]["user_id"] == "testuser"
 
 def test_check_user_id(mock_user_service):
     # Given
     mock_response = UserIDCheckResponse(message="새로운 ID 입니다.")
-    mock_user_service.check_id.return_value = mock_response
-    
+    mock_user_service.check_id = AsyncMock(return_value=mock_response)
+
     # When
     response = client.post("/api/v1/auth/checking_user_id", json={"user_id": "newuser"})
 
@@ -70,10 +72,10 @@ def test_check_user_id(mock_user_service):
 def test_refresh_token_success(mock_jwt_service):
     # Given
     # RefreshToken 응답 스키마 구조에 맞춰 Mock 생성 (딕셔너리 예시)
-    mock_jwt_service.refresh_access_token.return_value = {
+    mock_jwt_service.refresh_access_token = AsyncMock(return_value={
         "status": "success",
         "data": {"access_token": "new_access_token"}
-    }
+    })
 
     # When
     headers = {"Authorization": "Bearer valid_refresh_token"}

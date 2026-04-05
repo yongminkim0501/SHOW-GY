@@ -21,8 +21,11 @@ from service.user.user_repository import UserCRUD
 from service.team.team_service import TeamService
 from service.team.team_repository import TeamCRUD
 
-# 로컬 개발용 DB 세션 (배포시 mariadb_session의 get_db로 교체)
-from database.local_develop_session import get_db
+import os
+if os.getenv("ENV", "local") == "production":
+    from database.mariadb_session import get_db
+else:
+    from database.local_develop_session import get_db
 
 # AsyncSession 타입 적용
 async def get_user_crud(db: AsyncSession = Depends(get_db)) -> UserCRUD:
@@ -105,7 +108,8 @@ async def get_chatbot_repo(db: AsyncSession = Depends(get_db))->ChatbotRepositor
     return ChatbotRepository(db=db)
 
 async def get_chatbot_service(repo:ChatbotRepository = Depends(get_chatbot_repo),
-                              document_service: DocumentService = Depends(get_document_service)
+                              document_service: DocumentService = Depends(get_document_service),
+                              redis_client: Redis = Depends(get_redis_client)
                               )->ChatBotService:
-    return ChatBotService(repo = repo, document_service=document_service)
+    return ChatBotService(repo = repo, document_service=document_service, redis_client = redis_client)
 

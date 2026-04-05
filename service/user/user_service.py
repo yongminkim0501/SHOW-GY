@@ -152,3 +152,9 @@ class UserService:
         if not cur_user:
             raise UserNotFound()
         return await self.crud.re_password_edit(user=cur_user, user_pw=user_pw)
+
+    async def register_re_password_by_email(self, email: str, user_pw: str):
+        cur_user = await self.crud.get_by_email(email=email)
+        if not cur_user:
+            raise UserNotFound()
+        return await self.crud.re_password_edit(user=cur_user, user_pw=user_pw)

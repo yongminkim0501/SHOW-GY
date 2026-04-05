@@ -32,3 +32,4 @@ class EmailVerificationResponse(BaseModel):
 
 class OnlyEmailMatchResponse(BaseModel):
     message : str = "Email 인증에 성공하였습니다."
+    reset_token : str | None = None
