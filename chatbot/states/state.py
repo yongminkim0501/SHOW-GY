@@ -41,6 +41,9 @@ class LangGraphState(BaseModel):
 
     input_check : bool = Field(default=False)
     f_word_check : bool = Field(default=False)
+    ban_word_check : bool = Field(default=False)  # 팀장 금칙어 포함 여부
+    ban_word_list : List[str] = Field(default_factory=list)  # 백엔드로부터 전달받은 금칙어
+    ban_context : Any = Field(default=None)  # 백엔드로부터 전달받은 금칙 문맥
 
     action : str = Field(default="")
     classification : str = Field(default="")

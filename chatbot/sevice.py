@@ -354,6 +354,10 @@ async def first_action(request, config):
         "selected_topic_id": "",
         # 기존 세션이면 input_check 우회 (이미 문서 분석 맥락 안에 있으므로)
         "input_check": True if is_existing_session else False,
+        # 백엔드에서 전달받은 팀장 설정
+        "style_profile": getattr(request, "style_profile", None) or "",
+        "ban_word_list": getattr(request, "ban_word_list", None) or [],
+        "ban_context": getattr(request, "ban_context", None),
     }
     final_state = await langgraph_app.ainvoke(initial_state, config=config)
     

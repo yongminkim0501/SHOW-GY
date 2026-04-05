@@ -83,9 +83,44 @@ def f_word_filtering(query: str):
     if flag : return True
     return False
 
-'''
-filter 함수로 만들어야 하는 것
+def ban_word_filtering(query: str, ban_word_list: list) -> tuple[bool, list]:
+    """팀장이 등록한 금칙어가 query에 포함되어 있는지 확인.
 
-1. 밴 word
-2. 밴 context
-'''
+    Returns:
+        (포함 여부, 검출된 금칙어 리스트)
+    """
+    if not query or not ban_word_list:
+        return False, []
+
+    lower_q = query.lower()
+    detected = []
+    for word in ban_word_list:
+        if not word:
+            continue
+        if word.lower() in lower_q:
+            detected.append(word)
+    return bool(detected), detected
+
+
+def filter_ban_words_from_sentences(sentences: list, ban_word_list: list) -> tuple[list, list]:
+    """문장 리스트에서 금칙어 포함 문장을 분리.
+
+    Returns:
+        (clean_sentences, removed_sentences)
+    """
+    if not ban_word_list or not sentences:
+        return sentences, []
+
+    clean = []
+    removed = []
+    lower_bans = [w.lower() for w in ban_word_list if w]
+    for s in sentences:
+        if not isinstance(s, str):
+            clean.append(s)
+            continue
+        lower_s = s.lower()
+        if any(w in lower_s for w in lower_bans):
+            removed.append(s)
+        else:
+            clean.append(s)
+    return clean, removed
