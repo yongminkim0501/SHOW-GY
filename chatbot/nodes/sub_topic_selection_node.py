@@ -4,6 +4,7 @@ from langchain_core.runnables import RunnableConfig
 
 from chatbot.states.state import MainTopicState
 from chatbot.langchain_service.repos import get_document_as_sentence_list
+from chatbot.langchain_service.repos.jina_reranker import rerank_search_results
 from chatbot.langchain_service.tools import (
     get_naver_list, get_google_list, generate_main_topic_sentence,
     extract_final_response_sentence_candidate, generate_search_query,
@@ -43,13 +44,22 @@ async def parallel_search_node(state: MainTopicState):
             get_naver_list(query=generated_search_query),
             return_exceptions=True,
         )
-        # API가 에러 객체를 반환한 경우 리스트로 정규화
-        google_links = google_response_data if isinstance(google_response_data, list) else []
+        # Google: dict 리스트 (title, link, snippet), Naver: str 리스트 (link만)
+        google_results = google_response_data if isinstance(google_response_data, list) else []
         naver_links = naver_response_data if isinstance(naver_response_data, list) else []
 
+        # Jina Reranker v3로 Google 검색 결과 재정렬 (상위 3개)
+        if google_results:
+            google_results = await rerank_search_results(
+                query=generated_search_query,
+                search_results=google_results,
+                top_n=3,
+            )
+        google_links = [item.get("link") for item in google_results if isinstance(item, dict) and item.get("link")]
+
         google_jina_data, naver_jina_data = await asyncio.gather(
-            get_url_content_by_jina(link_list=google_links[:1]),
-            get_url_content_by_jina(link_list=naver_links[:1]),
+            get_url_content_by_jina(link_list=google_links[:3]),
+            get_url_content_by_jina(link_list=naver_links[:3]),
             return_exceptions=True,
         )
         google_jina_data = google_jina_data if isinstance(google_jina_data, list) else []

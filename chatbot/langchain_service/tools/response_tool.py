@@ -1,8 +1,13 @@
+import os
+from pathlib import Path
+
 from langchain_community.document_loaders import PyMuPDFLoader
 from langchain.tools import tool
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_community.vectorstores import FAISS
 from langchain_openai import OpenAIEmbeddings
+
+_RAG_DOC_DIR = Path(__file__).resolve().parent.parent / "rag_document"
 
 async def create_rag_(pdf_path):
     loader = PyMuPDFLoader(pdf_path)
@@ -31,7 +36,7 @@ async def create_rag_(pdf_path):
 @tool
 async def get_retrieved_elements(query: str) -> list:
     """Quill 프로토콜 PDF에서 쿼리와 유사한 HTML 태그/스타일 조각을 검색해 반환합니다."""
-    retriever = await create_rag_("/Users/yongmin/Desktop/캡스톤_개발/show-gy-AI/chatbot/langchain_service/rag_document/Quill_Generation_Protocol_2026.pdf")
+    retriever = await create_rag_(str(_RAG_DOC_DIR / "Quill_Generation_Protocol_2026.pdf"))
     return retriever.invoke(query)
 
 using_tools = [get_retrieved_elements]

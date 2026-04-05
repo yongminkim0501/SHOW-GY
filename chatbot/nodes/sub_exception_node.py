@@ -11,21 +11,21 @@ async def exception_first_response_node(state: ExceptionState):
         update_data = {
             "err_msg": "올바르지 못한 입력이 식별되었습니다."
         }
+    elif not state.input_check:
+        # input_check=False → 임베딩 유사도 검증 실패
+        update_data = {
+            "err_msg": "상황에 맞지 않는 입력 입니다. 문서 가이드를 위한 알맞은 입력을 넣어주세요!"
+        }
     else:
-        if state.input_check:
-            update_data = {
-                "err_msg": "상황에 맞지 않는 입력 입니다. 문서 가이드를 위한 알맞은 입력을 넣어주세요!"
-            }
-        else:
-            update_data = {
-                "err_msg": state.exception_query
-            }
+        update_data = {
+            "err_msg": state.exception_query
+        }
     return update_data
 
 async def exception_dispatcher_node(state: ExceptionState, config: RunnableConfig)->str:
-    if state.f_word_check :
+    if state.f_word_check:
         return "first_exception_check"
-    if state.input_check:
+    if not state.input_check:
         return "first_exception_check"
 
     return "next_check"

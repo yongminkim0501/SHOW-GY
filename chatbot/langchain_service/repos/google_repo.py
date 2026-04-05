@@ -8,7 +8,8 @@ GOOGLE_SEARCH_URL = settings.GOOGLE_SEARCH_URL
 
 
 # 1. 함수 선언을 async def로 변경
-async def get_google_search_site_list_repo(query: str) -> dict | GoogleAPIError | InternalServerErrorByGooglePart:
+async def get_google_search_site_list_repo(query: str) -> list[dict]:
+    """Google Custom Search API 호출. 실패 시 빈 리스트 반환."""
     try:
         clean_query = query.replace("\n", " ").replace("**", "").strip()
         params = {
@@ -17,17 +18,23 @@ async def get_google_search_site_list_repo(query: str) -> dict | GoogleAPIError 
             "q": clean_query
         }
 
-        async with httpx.AsyncClient(timeout=15.0) as client:
+        async with httpx.AsyncClient(timeout=20.0) as client:
             response = await client.get(GOOGLE_SEARCH_URL, params=params)
 
             if response.status_code != 200:
-                return GoogleAPIError(
-                    status_code=response.status_code,
-                    detail=f"Google API Error ({response.status_code}): {response.text}"
-                )
+                print(f"[Google] API 에러: {response.status_code}")
+                return []
 
             response_data = response.json()
-            return response_data.get("items")
+            items = response_data.get("items")
+            if not isinstance(items, list):
+                return []
+            # title, link, snippet 포함하여 반환 (reranking용)
+            return [
+                {"title": it.get("title", ""), "link": it.get("link", ""), "snippet": it.get("snippet", "")}
+                for it in items if isinstance(it, dict) and it.get("link")
+            ]
 
     except Exception as e:
-        return InternalServerErrorByGooglePart(detail=str(e))
+        print(f"[Google] 요청 실패: {e}")
+        return []

@@ -65,6 +65,7 @@ class ChatRequest(BaseModel):
 
     query: Optional[str] = None
     document: Optional[str] = None  # 원본 HTML 문서
+    delta_document: Optional[Dict[str, Any]] = None  # Quill Delta {"ops": [...]}
     json_document: Optional[List[Dict[str, Any]]] = None  # 파싱된 트리 구조 (Quill HTML 파싱 결과)
     topic_id: Optional[str] = None
     negative_id: Optional[str] = None

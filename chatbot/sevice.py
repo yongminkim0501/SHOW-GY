@@ -1,10 +1,13 @@
 import re
+import logging
 from typing import Any, Dict, Tuple
 
 from langchain_core.messages import HumanMessage
 from langchain_core.prompts import ChatPromptTemplate
 
 from core.exceptions import ActionError
+
+logger = logging.getLogger(__name__)
 from schemas.schema import ChatRequest, LLMResponse
 from chatbot.config.llm import fast_model
 from chatbot.workflows.workflow import app as langgraph_app
@@ -286,9 +289,44 @@ async def chatbot_editor_request(request: ChatRequest) -> Dict[str, Any]:
     return await handle_editor_delta_request(request)
 
 
+def _delta_to_sentence_tree(delta: dict) -> list[dict]:
+    """Quill Delta → id/content/children 트리 구조 변환 (Redis 저장용)."""
+    ops = delta.get("ops", []) if isinstance(delta, dict) else []
+    if not ops:
+        return []
+
+    # Delta ops에서 텍스트를 문단 단위로 분리
+    paragraphs: list[str] = []
+    current = []
+    for op in ops:
+        insert = op.get("insert")
+        if not isinstance(insert, str):
+            continue
+        parts = insert.split("\n")
+        for i, part in enumerate(parts):
+            if part.strip():
+                current.append(part.strip())
+            if i < len(parts) - 1 and current:
+                paragraphs.append(" ".join(current))
+                current = []
+    if current:
+        paragraphs.append(" ".join(current))
+
+    import uuid
+    return [
+        {"id": str(uuid.uuid4())[:8], "type": "paragraph", "content": p, "children": []}
+        for p in paragraphs if p.strip()
+    ]
+
+
 async def first_action(request, config):
-    # json_document가 있으면 html_list로 사용, 없으면 빈 리스트
-    html_list = request.json_document if request.json_document else []
+    # delta_document가 있으면 트리 구조로 변환, 아니면 json_document 사용
+    if request.delta_document:
+        html_list = _delta_to_sentence_tree(request.delta_document)
+    elif request.json_document:
+        html_list = request.json_document
+    else:
+        html_list = []
 
     # 기존 세션 재사용 여부 확인: thread_id로 이전 상태가 존재하면 이미 문서 분석 맥락 안에 있음
     # → input_check를 True로 설정하여 임베딩 유사도 체크 우회 (세션 내 대화형 메시지 허용)
@@ -374,14 +412,14 @@ async def selection_main_topic(request, config):
 
     # 부정문 응답 시 state 구조 확인용 로그
     fr = state_data.get("final_response") if isinstance(state_data, dict) else None
-    print(f"[부정문] selection_main_topic 반환 직후: state_data type={type(state_data).__name__}, 'final_response' in state_data={'final_response' in state_data if isinstance(state_data, dict) else 'N/A'}")
+    logger.debug(f"[부정문] selection_main_topic 반환 직후: state_data type={type(state_data).__name__}, 'final_response' in state_data={'final_response' in state_data if isinstance(state_data, dict) else 'N/A'}")
     if isinstance(state_data, dict):
-        print(f"[부정문]   state_data.keys()={list(state_data.keys())[:15]}")
+        logger.debug(f"[부정문]   state_data.keys()={list(state_data.keys())[:15]}")
     if fr is not None:
-        print(f"[부정문]   final_response type={type(fr).__name__}, isinstance(dict)={isinstance(fr, dict)}, 'negative_sentence_list' in fr={isinstance(fr, dict) and 'negative_sentence_list' in fr}")
+        logger.debug(f"[부정문]   final_response type={type(fr).__name__}, isinstance(dict)={isinstance(fr, dict)}, 'negative_sentence_list' in fr={isinstance(fr, dict) and 'negative_sentence_list' in fr}")
         if isinstance(fr, dict):
             nsl = fr.get("negative_sentence_list") or []
-            print(f"[부정문]   negative_sentence_list len={len(nsl)}")
+            logger.debug(f"[부정문]   negative_sentence_list len={len(nsl)}")
 
     return {
         "status": "success",
@@ -425,7 +463,7 @@ async def selection_negative_topic(request, config):
         filtered_fr["negative_sentence_reason"] = [n["reason"] for n in filtered_negatives]
 
     total = len(fr.get("negative_sentence_list", []) if isinstance(fr, dict) else [])
-    print(f"[부정문] selection_negative_topic: 전체 부정문={total}, 사용자 선택={len(selected_ids)}, 필터링 후={len(filtered_negatives)}")
+    logger.debug(f"[부정문] selection_negative_topic: 전체 부정문={total}, 사용자 선택={len(selected_ids)}, 필터링 후={len(filtered_negatives)}")
 
     await langgraph_app.aupdate_state(
         config,

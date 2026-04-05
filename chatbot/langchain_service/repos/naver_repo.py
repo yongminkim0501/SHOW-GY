@@ -12,7 +12,8 @@ NAVER_URL = settings.NAVER_URL
 
 
 # 1. 함수를 async def로 변경
-async def get_naver_list_repo(query: str) -> Any:
+async def get_naver_list_repo(query: str) -> list[str]:
+    """Naver Search API 호출. 실패 시 빈 리스트 반환."""
     try:
         encText = urllib.parse.quote(query)
         url = NAVER_URL + encText
@@ -22,19 +23,18 @@ async def get_naver_list_repo(query: str) -> Any:
             "X-Naver-Client-Secret": NAVER_SECRET
         }
 
-        # 2. urllib.request 대신 비동기 httpx 클라이언트 사용
-        async with httpx.AsyncClient(timeout=15.0) as client:
+        async with httpx.AsyncClient(timeout=20.0) as client:
             response = await client.get(url, headers=headers)
-            rescode = response.status_code
 
-            if rescode == 200:
-                # 3. 비동기적으로 응답 데이터 처리
-                data = response.json()
-                if "items" in data:
-                    return [item["link"] for item in data["items"]]
-                return NaverAPINotItemError()
-            else:
-                return NaverAPIError(status_code=rescode)
+            if response.status_code != 200:
+                print(f"[Naver] API 에러: {response.status_code}")
+                return []
+
+            data = response.json()
+            if "items" in data:
+                return [item["link"] for item in data["items"] if "link" in item]
+            return []
 
     except Exception as e:
-        return InternalServerErrorByNaverPart(detail=str(e))
+        print(f"[Naver] 요청 실패: {e}")
+        return []
