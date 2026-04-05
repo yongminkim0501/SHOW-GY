@@ -1,16 +1,19 @@
-# 가상환경
+# Virtual Environments
+capstone/
+capstone-env/
 venv/
+venv311/
 .venv/
 env/
-venv311/
-capstone-env/
 
 # Python
 __pycache__/
 *.py[cod]
 *$py.class
+*.pyc
 *.so
 .Python
+.pytest_cache/
 
 # PyCharm
 .idea/
@@ -20,4 +23,3 @@ __pycache__/
 
 # 환경변수
 .env
-EOF
