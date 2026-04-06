@@ -57,6 +57,39 @@ class Settings(BaseSettings):
 
     HEAVY_MODEL: str = "llama-3.3-70b-versatile"
     LIGHT_MODEL: str = "llama-3.1-8b-instant"
+    OPENAI_CHAT_MODEL: str = "gpt-4o"
+    OPENAI_MINI_MODEL: str = "gpt-4o-mini"
+
+    MODEL_BACKEND_DEFAULT: str = "groq"
+    MODEL_BACKEND_DEFAULT_FAST: str = ""
+    MODEL_BACKEND_DEFAULT_HEAVY: str = ""
+    MODEL_BACKEND_DECISION: str = ""
+    MODEL_BACKEND_SEARCH_QUERY: str = ""
+    MODEL_BACKEND_MAIN_TOPIC: str = ""
+    MODEL_BACKEND_NEGATIVE_SELECTION: str = ""
+    MODEL_BACKEND_EDIT: str = ""
+    MODEL_BACKEND_EDIT_FALLBACK: str = ""
+    MODEL_BACKEND_EDITOR_DELTA: str = ""
+    MODEL_BACKEND_TITLE: str = "openai"
+    MODEL_BACKEND_HTML_RENDER: str = "openai"
+    MODEL_BACKEND_EXCEPTION: str = "openai"
+
+    MODEL_NAME_DEFAULT_FAST: str = ""
+    MODEL_NAME_DEFAULT_HEAVY: str = ""
+    MODEL_NAME_DECISION: str = ""
+    MODEL_NAME_SEARCH_QUERY: str = ""
+    MODEL_NAME_MAIN_TOPIC: str = ""
+    MODEL_NAME_NEGATIVE_SELECTION: str = ""
+    MODEL_NAME_EDIT: str = ""
+    MODEL_NAME_EDIT_FALLBACK: str = ""
+    MODEL_NAME_EDITOR_DELTA: str = ""
+    MODEL_NAME_TITLE: str = ""
+    MODEL_NAME_HTML_RENDER: str = ""
+    MODEL_NAME_EXCEPTION: str = ""
+
+    INTERNAL_MODEL_BASE_URL: str = ""
+    INTERNAL_MODEL_API_KEY: str = "test"
+    INTERNAL_MODEL_NAME: str = ""
 
     EXPIRY_TIME_SECONDS: int = 86400
 

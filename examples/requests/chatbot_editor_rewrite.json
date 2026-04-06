@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.1",
+  "intent": "rewrite",
+  "user_request": "더 자연스럽고 보고서 톤으로 바꿔줘",
+  "doc": {
+    "delta": {
+      "ops": [
+        {
+          "insert": "이번 프로젝트는 꽤 괜찮게 진행되고 있어요.\n"
+        }
+      ]
+    },
+    "text_preview": "이번 프로젝트는 꽤 괜찮게 진행되고 있어요."
+  },
+  "cursor": {
+    "range": {
+      "index": 0,
+      "length": 24
+    },
+    "format": {}
+  },
+  "context": {
+    "before_text": "",
+    "selected_text": "이번 프로젝트는 꽤 괜찮게 진행되고 있어요.",
+    "after_text": ""
+  }
+}

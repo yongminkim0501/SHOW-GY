@@ -1,81 +1,84 @@
-from langchain_core.runnables import RunnableConfig
-from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.messages import AIMessage
-from langchain_openai import ChatOpenAI
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.runnables import RunnableConfig
 
-from chatbot.prompts.prompt import decision_prompt, exception_handler_prompt
-from chatbot.states.state import RouteDecision, LangGraphState
+from chatbot.config.model_router import get_chat_model
+from chatbot.langchain_service.repos.redis_common_repo import (
+    load_image_payload_map,
+    restore_base64_images_in_html,
+)
+from chatbot.langchain_service.tools import first_start_call, summarize_query_to_title
 from chatbot.prompts.prompt import decision_prompt, html_response_template
 from chatbot.states.state import LangGraphState
-from chatbot.config.llm import fast_model
-from schemas.schema import CheckBanListResponse
-from chatbot.langchain_service.tools import first_start_call, check_ban_list, summarize_query_to_title
 
-from chatbot.langchain_service.tools import using_tools
-from chatbot.prompts.prompt import html_response_template
-from chatbot.langchain_service.repos.redis_common_repo import load_image_payload_map, restore_base64_images_in_html
 
 async def dispatcher_node(state: LangGraphState):
-    # 주제문/부정문/편집/예외 처리 후 dispatcher로 돌아온 경우: 이미 response_type이 있으므로
-    # LLM 호출·덮어쓰기 하지 않음. 그대로 두면 라우터가 RESPONSE로 보냄.
-    rt = state.get("response_type", "") if isinstance(state, dict) else getattr(state, "response_type", "")
-    if rt:
+    # 이미 응답이 만들어진 상태라면 추가 분기 없이 그대로 response 노드로 보낸다.
+    response_type = (
+        state.get("response_type", "")
+        if isinstance(state, dict)
+        else getattr(state, "response_type", "")
+    )
+    if response_type:
         return {}
 
-    user_action = (state.get("action", "") if isinstance(state, dict) else getattr(state, "action", "")) or ""
-    user_query = (state.get("query", "") if isinstance(state, dict) else getattr(state, "query", "")) or ""
+    user_action = (
+        state.get("action", "")
+        if isinstance(state, dict)
+        else getattr(state, "action", "")
+    ) or ""
+    user_query = (
+        state.get("query", "")
+        if isinstance(state, dict)
+        else getattr(state, "query", "")
+    ) or ""
 
-    # 사용자가 이미 주제/부정문/편집을 선택한 경우(action 설정됨): LLM 호출하지 않고 그대로 두면 라우터가 action으로 분기
+    # 선택 후 재진입한 경우는 action 기준으로 그대로 라우팅한다.
     if user_action.strip() in ("negative_selection", "edit_document"):
         return {}
 
-    # 첫 요청(action 비어 있음)이면 항상 MAIN_TOPIC으로 보내서 주제문 5개 먼저 생성
+    # 첫 입력은 항상 주제문 생성부터 시작한다.
     if not user_action.strip():
-        update_data = {
+        return {
             "classification": "MAIN_TOPIC",
             "action": "",
-            "response_type": ""
+            "response_type": "",
         }
-        return update_data
 
-    prompt = decision_prompt
-    chain = prompt | fast_model
-
-    response = await chain.ainvoke({
-        "current_action": user_action,
-        "user_query": user_query
-    })
+    chain = decision_prompt | get_chat_model("decision")
+    response = await chain.ainvoke(
+        {
+            "current_action": user_action,
+            "user_query": user_query,
+        }
+    )
 
     response_text = response.content if hasattr(response, "content") else str(response)
-    response_text = response_text.strip().upper()
-
-    update_data = {
-        "classification": response_text,
+    return {
+        "classification": response_text.strip().upper(),
         "action": "",
-        "response_type": ""
+        "response_type": "",
     }
-    return update_data
+
 
 async def light_weight_llm_node(state: LangGraphState, config: RunnableConfig):
     redis_client = config["configurable"].get("redis_client")
     thread_id = config["configurable"].get("thread_id", "")
 
-    # 3. 내부 툴 호출 시 await 추가
-    # doc_id는 thread_id를 사용하여 고유 키 생성. 첫 요청 시 last_hash는 "".
-    last_hash, redis_approach_key = await first_start_call(
+    last_hash, redis_key = await first_start_call(
         last_hash=state.last_hash or "",
         doc_id=thread_id,
         document=state.html_list,
         redis_client=redis_client,
     )
-    update_data = { # Redis/State 호환성을 위해 None 대신  # 기존 필드 값 변경
+
+    return {
         "last_hash": last_hash,
-        "redis_original_key": redis_approach_key,  # 새 필드 값 추가
+        "redis_original_key": redis_key,
     }
-    return update_data
+
 
 def _extract_html_from_llm_response(content: str) -> str:
-    """LLM 응답에서 ```html ... ``` 블록 또는 <html>~</html> 구간 추출."""
     content = (content or "").strip()
     if "```html" in content:
         start = content.find("```html") + len("```html")
@@ -91,85 +94,81 @@ def _extract_html_from_llm_response(content: str) -> str:
 
 async def response_node(state: LangGraphState, config: RunnableConfig):
     """
-    response_type별로 이미 채워진 state를 그대로 넘기거나,
-    final_edit인 경우에만 RAG+LLM으로 Quill 호환 HTML을 생성해 state에 반영.
+    final_edit가 아닌 경우는 기존 state의 결과를 그대로 사용하고,
+    final_edit인 경우에만 최종 HTML 문서를 재생성한다.
     """
     generated_title = ""
-    if state.is_session_init == False and state.action != "exception":
-        generated_title = await summarize_query_to_title(query=state.query)
-        is_session = True
+    if not state.is_session_init and state.action != "exception":
+        try:
+            generated_title = await summarize_query_to_title(query=state.query)
+        except Exception:
+            generated_title = ""
 
+    response_type = (
+        state.get("response_type", "")
+        if isinstance(state, dict)
+        else getattr(state, "response_type", "")
+    ) or ""
 
-    response_type = getattr(state, "response_type", "") or (state.get("response_type") if isinstance(state, dict) else "")
-
-def exception_node(state: LangGraphState, config = RunnableConfig):
-    print("🚫 예외 처리 노드 진입: 사용자 의도 재분석 중...")
-    query = state.query
-    
-    # 예외 처리 프롬프트 실행
-    chain = exception_handler_prompt | fast_model
-    # history가 있다면 state에서 가져오고, 없으면 빈 문자열 처리 (현재 state 구조상 history 필드가 명시적으로 안보여서 임시 처리)
-    history = getattr(state, "history", "이전 대화 없음") 
-    
-    response = chain.invoke({"input": query, "history": history})
-    
-    # LLM 응답 파싱 (JSON 형태라고 가정)
-    # 실제 구현 시에는 OutputParser를 쓰는 것이 안전하지만, 여기서는 content 접근으로 처리
-    import json
-    result = json.loads(response.content)
-    
-    action = result.get("action", "GENERAL")
-    reply = result.get("reply")
-
-    print(f"🤖 Exception 판단 결과: {action}")
-
-    update_data = {
-        "exception_next_action": action,
-        "final_response": reply if action == "GENERAL" else None # 잡담인 경우 답변을 final_response에 담음
-    }
-    return update_data
-    # final_edit가 아니면 이미 이전 노드에서 final_response/final_edit_response가 설정됨 → 패스스루
     if response_type != "final_edit":
-        res_content = state.get("final_response") if isinstance(state, dict) else getattr(state, "final_response", "")
-        return{
+        result_content = (
+            state.get("final_response", "")
+            if isinstance(state, dict)
+            else getattr(state, "final_response", "")
+        )
+        return {
             "ai_generated_title": generated_title,
-            "messages": [AIMessage(content=f"결과를 생성했습니다: {str(res_content)}")]
+            "messages": [AIMessage(content=f"결과를 생성했습니다: {str(result_content)}")],
         }
 
-    # final_edit: 수정 목록을 바탕으로 Quill 프로토콜 RAG + LLM으로 최종 HTML 생성
-    final_edit_data = getattr(state, "final_response", None) or getattr(state, "final_edit_response", None)
-    if isinstance(state, dict):
-        final_edit_data = final_edit_data or state.get("final_edit_response") or state.get("final_response")
-    user_query = getattr(state, "query", "") or (state.get("query") if isinstance(state, dict) else "")
+    final_edit_data = (
+        state.get("final_edit_response") or state.get("final_response")
+        if isinstance(state, dict)
+        else getattr(state, "final_edit_response", None) or getattr(state, "final_response", None)
+    )
+    user_query = (
+        state.get("query", "")
+        if isinstance(state, dict)
+        else getattr(state, "query", "")
+    ) or ""
 
     try:
         from chatbot.langchain_service.tools.response_tool import get_retrieved_elements
 
         docs = await get_retrieved_elements.ainvoke(user_query or "Quill HTML 문서 구조")
-        retrieved_str = "\n".join(getattr(d, "page_content", str(d)) for d in (docs or [])) if docs else ""
+        retrieved_str = "\n".join(
+            getattr(doc, "page_content", str(doc))
+            for doc in (docs or [])
+        ) if docs else ""
 
         system_msg = html_response_template.format(
             retrieved_elements=retrieved_str or "(검색된 태그 없음)",
             user_query=user_query or "수정된 문장을 반영한 HTML 문서 작성",
         )
-        edit_list_str = str(final_edit_data) if final_edit_data is not None else ""
-        human_msg = f"수정된 문장 목록:\n{edit_list_str}\n\n위 수정 사항을 반영하여 Quill 호환 HTML 문서를 작성해주세요."
+        human_msg = (
+            f"수정된 문장 목록:\n{final_edit_data}\n\n"
+            "위 수정 사항을 반영하여 Quill 호환 HTML 문서를 작성해주세요."
+        )
 
-        prompt = ChatPromptTemplate.from_messages([
-            ("system", system_msg),
-            ("human", "{input}"),
-        ])
-        llm = ChatOpenAI(model_name="gpt-4o", temperature=0)
+        prompt = ChatPromptTemplate.from_messages(
+            [
+                ("system", system_msg),
+                ("human", "{input}"),
+            ]
+        )
+        llm = get_chat_model("html_render")
         chain = prompt | llm
         result = await chain.ainvoke({"input": human_msg})
         content = result.content if hasattr(result, "content") else str(result)
         html = _extract_html_from_llm_response(content)
 
         if html:
-            # 분리되었던 Base64 이미지를 다시 결합 (Restoration)
             redis_client = config["configurable"].get("redis_client")
-            redis_key = getattr(state, "redis_original_key", None) or (state.get("redis_original_key") if isinstance(state, dict) else None)
-            
+            redis_key = (
+                state.get("redis_original_key")
+                if isinstance(state, dict)
+                else getattr(state, "redis_original_key", None)
+            )
             if redis_client and redis_key:
                 image_map = await load_image_payload_map(redis_key, redis_client)
                 html = restore_base64_images_in_html(html, image_map)
@@ -178,12 +177,14 @@ def exception_node(state: LangGraphState, config = RunnableConfig):
                 "ai_generated_title": generated_title,
                 "final_response": html,
                 "final_edit_response": html,
-                "messages": [AIMessage(content="요청하신 수정을 반영하여 HTML 문서를 새로 작성했습니다.")],
+                "messages": [
+                    AIMessage(content="요청하신 수정을 반영하여 HTML 문서를 새로 작성했습니다.")
+                ],
             }
     except Exception:
-        pass  # RAG/LLM 실패 시 기존 편집 목록 유지
+        pass
 
     return {
         "ai_generated_title": generated_title,
         "messages": [AIMessage(content="죄송합니다. 응답 생성 중 오류가 발생했습니다.")],
-    } # AI의 생성 응답을 완성된 형태로 직렬화 하지 않았기 때문에 코드 수정 필요 -> Redis 대화 저장 때문에 임시로 설정
+    }

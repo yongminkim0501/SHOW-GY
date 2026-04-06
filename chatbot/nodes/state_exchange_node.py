@@ -119,6 +119,7 @@ async def transform_main_from_negative(state: NegativeState, config: RunnableCon
 async def transform_negative_to_edit(state: LangGraphState) -> dict:
     # 1. 원본 데이터 확보 (메인 State)
     original_key = state.redis_original_key
+    selected_negative_id = _get(state, "selected_negative_id", "") or ""
     # final_response: 부정문 노드는 negative_id_list, negative_sentence_list(문자열 리스트), negative_sentence_reason 반환
     # EditState.negative_sentence_list는 list[dict] 기대 → 여기서 변환
     negative_sentences: list = []
@@ -142,6 +143,16 @@ async def transform_negative_to_edit(state: LangGraphState) -> dict:
                 negative_sentences.append(item)
         elif isinstance(sentences, dict):
             negative_sentences = [sentences] if sentences else []
+
+    # 사용자가 선택한 부정문이 있다면 편집 대상을 해당 문장으로 좁힌다.
+    if selected_negative_id:
+        filtered_negative_sentences = [
+            item
+            for item in negative_sentences
+            if str(item.get("id", "")) == str(selected_negative_id)
+        ]
+        if filtered_negative_sentences:
+            negative_sentences = filtered_negative_sentences
 
     # 2. 서브 그래프 규격(EditState)에 맞춰 매핑
     use_internal_llm = len(negative_sentences) == 0

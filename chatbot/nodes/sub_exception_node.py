@@ -2,8 +2,9 @@ import os
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_openai import ChatOpenAI, OpenAIEmbeddings
+from langchain_openai import OpenAIEmbeddings
 
+from chatbot.config.model_router import get_chat_model
 from core.config import settings
 
 os.environ["OPENAI_API_KEY"] = settings.OPEN_AI_API_KEY
@@ -93,7 +94,7 @@ async def analytics_node(state: ExceptionState, config: RunnableConfig):
                 ("placeholder","{agent_scratchpad}"),
             ])
 
-            llm = ChatOpenAI(model = "gpt-4o")
+            llm = get_chat_model("exception")
             agent = create_openai_functions_agent(llm, tool_list, prompt)
             executor = AgentExecutor(agent=agent, tools = tool_list, verbose = True)
             
@@ -107,7 +108,7 @@ async def analytics_node(state: ExceptionState, config: RunnableConfig):
         except Exception as e:
             # Agent 실행 실패 시 간단한 LLM 호출로 대체
             print(f"Agent 실행 실패, LLM으로 대체: {e}")
-            llm = ChatOpenAI(model = "gpt-4o")
+            llm = get_chat_model("exception")
             response = await llm.ainvoke(f"다음 질의문을 분석해주세요: {query}")
             update_data = {
                 "err_msg": response.content if hasattr(response, 'content') else str(response)
@@ -115,7 +116,7 @@ async def analytics_node(state: ExceptionState, config: RunnableConfig):
             return update_data
     else:
         # Agent를 사용할 수 없는 경우 간단한 LLM 호출로 대체
-        llm = ChatOpenAI(model_name = "gpt-4o")
+        llm = get_chat_model("exception")
         response = await llm.ainvoke(f"다음 질의문을 분석해주세요: {query}")
         update_data = {
             "err_msg": response.content if hasattr(response, 'content') else str(response)

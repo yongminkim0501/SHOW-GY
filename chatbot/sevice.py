@@ -4,9 +4,9 @@ from typing import Any, Dict, Tuple
 from langchain_core.messages import HumanMessage
 from langchain_core.prompts import ChatPromptTemplate
 
+from chatbot.config.model_router import get_chat_model
 from core.exceptions import ActionError
 from schemas.schema import ChatRequest, LLMResponse
-from chatbot.config.llm import fast_model
 from chatbot.workflows.workflow import app as langgraph_app
 
 SUPPORTED_INTENTS = {"rewrite", "summarize", "insert", "delete", "tone_change"}
@@ -164,7 +164,7 @@ async def _generate_edited_text(
         return ""
 
     try:
-        chain = delta_edit_prompt | fast_model
+        chain = delta_edit_prompt | get_chat_model("editor_delta")
         response = await chain.ainvoke(
             {
                 "intent": intent,
