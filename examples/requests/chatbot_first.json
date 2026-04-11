@@ -1,4 +1,5 @@
 {
+  "mode": "chat",
   "thread_id": "demo-thread-001",
   "action": "first",
   "query": "이 문서의 핵심 주제를 먼저 정리해줘",

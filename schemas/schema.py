@@ -61,6 +61,7 @@ class CapabilitiesPayload(BaseModel):
 class ChatRequest(BaseModel):
     # legacy flow
     thread_id: Optional[str] = None  # user_id
+    mode: Optional[Literal["chat", "editor"]] = None
     action: Optional[str] = None
 
     query: Optional[str] = None

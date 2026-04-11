@@ -8,3 +8,4 @@
 4. `chatbot_edit_document.json`
 
 에디터 델타 편집은 `chatbot_editor_rewrite.json`을 `/api/v1/chatbot/editor/request`로 보내면 됩니다.
+권장 방식은 `mode=editor`를 넣고 `/api/v1/chatbot/request`로 보내는 것입니다.

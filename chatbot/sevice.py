@@ -5,6 +5,7 @@ from langchain_core.messages import HumanMessage
 from langchain_core.prompts import ChatPromptTemplate
 
 from chatbot.config.model_router import get_chat_model
+from chatbot.document_normalizer import delta_ops_to_plain_text, normalize_request_document
 from core.exceptions import ActionError
 from schemas.schema import ChatRequest, LLMResponse
 from chatbot.workflows.workflow import app as langgraph_app
@@ -72,10 +73,21 @@ after_text: {after_text}
 
 def _is_editor_delta_request(request: ChatRequest) -> bool:
     return (
-        request.schema_version in {"1.0", "1.1"}
+        request.doc is not None
+        and request.doc.delta is not None
         and request.user_request is not None
         and request.cursor is not None
     )
+
+
+def resolve_request_mode(request: ChatRequest) -> str:
+    if request.mode in {"chat", "editor"}:
+        return request.mode
+    if request.schema_version in {"1.0", "1.1"}:
+        return "editor"
+    if _is_editor_delta_request(request):
+        return "editor"
+    return "chat"
 
 
 def _normalize_intent(request: ChatRequest) -> str:
@@ -115,17 +127,7 @@ def _resolve_index_length(request: ChatRequest) -> Tuple[int, int]:
 def _flatten_plain_text_from_delta(request: ChatRequest) -> str:
     if not request.doc or not request.doc.delta:
         return ""
-
-    parts = []
-    for op in request.doc.delta.ops:
-        if not isinstance(op, dict):
-            continue
-        inserted = op.get("insert")
-        if isinstance(inserted, str):
-            parts.append(inserted)
-        elif isinstance(inserted, dict):
-            parts.append("\uFFFC")
-    return "".join(parts)
+    return delta_ops_to_plain_text(request.doc.delta.ops)
 
 
 def _resolve_selected_text(request: ChatRequest, index: int, length: int) -> str:
@@ -287,15 +289,16 @@ async def chatbot_editor_request(request: ChatRequest) -> Dict[str, Any]:
 
 
 async def first_action(request, config):
-    # json_document가 있으면 html_list로 사용, 없으면 빈 리스트
-    html_list = request.json_document if request.json_document else []
-    raw_input_docs = (request.document or "").strip()
+    normalized_document = normalize_request_document(request)
+    html_list = normalized_document.get("tree") or []
+    plain_text = (normalized_document.get("plain_text") or "").strip()
+    normalized_html = normalized_document.get("html") or request.document or ""
     initial_state = {
         "html_list": html_list,  # 파싱된 트리 구조
         "query": request.query or "",
-        "document": request.document or "",# 원본 HTML (참고용)
-        "input_docs_check": bool(raw_input_docs),
-        "input_docs": raw_input_docs,
+        "document": plain_text or normalized_html,
+        "input_docs_check": bool(plain_text),
+        "input_docs": plain_text,
         "messages": [HumanMessage(content=request.query or "")]
     }
     final_state = await langgraph_app.ainvoke(initial_state, config=config)

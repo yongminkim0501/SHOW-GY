@@ -21,10 +21,13 @@ curl -X POST http://localhost:8000/api/v1/chatbot/request \
 에디터 요청 예시:
 
 ```bash
-curl -X POST http://localhost:8000/api/v1/chatbot/editor/request \
+curl -X POST http://localhost:8000/api/v1/chatbot/request \
   -H "Content-Type: application/json" \
   -d @examples/requests/chatbot_editor_rewrite.json
 ```
+
+`/chatbot/request`는 이제 `mode=chat`과 `mode=editor`를 모두 받을 수 있습니다.  
+`/chatbot/editor/request`는 하위 호환용으로 유지됩니다.
 
 ## Model Routing
 
@@ -44,3 +47,7 @@ curl -X POST http://localhost:8000/api/v1/chatbot/editor/request \
 - `internal`
 
 `internal`은 OpenAI 호환 서버를 기준으로 붙습니다. 팀원이 로컬 모델 서버를 열면 `INTERNAL_MODEL_BASE_URL`과 `INTERNAL_MODEL_NAME`만 채워서 연결할 수 있습니다.
+
+## Docs
+
+- [단일 엔드포인트 + Delta 입력 표준화 설계안](./map/단일_엔드포인트_델타_표준화_설계안.md)

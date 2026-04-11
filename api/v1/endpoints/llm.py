@@ -7,29 +7,30 @@ from fastapi.responses import StreamingResponse
 
 from api.v1.depends import get_db_session, get_redis_client
 
-from chatbot.sevice import chatbot_request, chatbot_editor_request
+from chatbot.sevice import chatbot_request, chatbot_editor_request, resolve_request_mode
 
 from schemas.schema import LLMResponse, ChatRequest
 
 router = APIRouter(tags=["챗봇"])
 
 
-@router.post("/chatbot/request", response_model=LLMResponse, status_code=status.HTTP_202_ACCEPTED)
+@router.post("/chatbot/request", response_model=Any, status_code=status.HTTP_202_ACCEPTED)
 async def llm_request(
     request: ChatRequest,
     redis_client: Any = Depends(get_redis_client),
     db: Session = Depends(get_db_session),
 ):
-    if request.schema_version in {"1.0", "1.1"}:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="schema_version 요청은 /api/v1/chatbot/editor/request 엔드포인트를 사용해주세요.",
-        )
+    request_mode = resolve_request_mode(request)
 
     print(
-        f"[chatbot] legacy 요청 진입: action={request.action or ''} "
+        f"[chatbot] 요청 진입: mode={request_mode} action={request.action or ''} "
         f"thread_id={request.thread_id or ''}"
     )
+    if request_mode == "editor":
+        result = await chatbot_editor_request(request=request)
+        print(f"[chatbot] editor 응답 완료: operation={result.get('operation')}")
+        return result
+
     result = await chatbot_request(request=request, redis_client=redis_client, db=db)
 
     if not isinstance(result, LLMResponse):
@@ -59,13 +60,15 @@ async def llm_request(
 async def llm_editor_request(
     request: ChatRequest,
 ):
-    if request.schema_version not in {"1.0", "1.1"}:
+    request.mode = "editor"
+
+    if resolve_request_mode(request) != "editor":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="editor 요청은 schema_version(1.0 또는 1.1)이 필요합니다.",
+            detail="editor 요청은 doc.delta, user_request, cursor가 필요합니다.",
         )
 
-    print(f"[chatbot] editor 요청 진입: schema_version={request.schema_version}")
+    print(f"[chatbot] editor 요청 진입: schema_version={request.schema_version or ''}")
     result = await chatbot_editor_request(request=request)
     print(f"[chatbot] editor 응답 완료: operation={result.get('operation')}")
     return result
@@ -77,10 +80,10 @@ async def llm_request(
         redis_client: Any = Depends(get_redis_client),
         db: Session = Depends(get_db_session)
 ):
-    if request.schema_version in {"1.0", "1.1"}:
+    if resolve_request_mode(request) == "editor":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="editor 요청은 스트리밍을 지원하지 않습니다. /api/v1/chatbot/editor/request를 사용해주세요.",
+            detail="editor 요청은 스트리밍을 지원하지 않습니다. 일반 /api/v1/chatbot/request를 사용해주세요.",
         )
 
     """
