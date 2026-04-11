@@ -1,6 +1,7 @@
 import hashlib
 import json
 import re
+from html import escape
 from typing import Dict, List, Tuple
 
 from schemas.schema import *
@@ -153,6 +154,13 @@ def split_base64_images_from_tree(nested_list: list[dict]) -> Tuple[list[dict], 
             if isinstance(copied_content, str):
                 copied["content"] = _replace_data_uri_with_cid(copied_content, image_map)
 
+            attrs = copied.get("attrs")
+            if isinstance(attrs, dict):
+                copied["attrs"] = {
+                    key: _replace_data_uri_with_cid(value, image_map) if isinstance(value, str) else value
+                    for key, value in attrs.items()
+                }
+
             children = copied.get("children", [])
             if isinstance(children, list):
                 copied["children"] = _walk(children)
@@ -189,6 +197,12 @@ def _restore_base64_images_in_tree(nodes: list[dict], image_map: Dict[str, str])
             content = copied.get("content")
             if isinstance(content, str):
                 copied["content"] = restore_base64_images_in_html(content, image_map)
+            attrs = copied.get("attrs")
+            if isinstance(attrs, dict):
+                copied["attrs"] = {
+                    key: restore_base64_images_in_html(value, image_map) if isinstance(value, str) else value
+                    for key, value in attrs.items()
+                }
             children = copied.get("children", [])
             if isinstance(children, list):
                 copied["children"] = _walk(children)
@@ -240,6 +254,7 @@ def prepare_for_redis(nested_list: list[dict]):
                 id=curr_id,
                 type=node["type"],
                 content=node.get("content"),
+                attrs=node.get("attrs"),
                 parent_id=parent_id,
                 child_ids=child_ids
             ).model_dump()  # Pydantic 모델을 dict로 변환
@@ -390,6 +405,7 @@ def _node_to_html(node: dict, negative_indices: set = None, current_idx: list = 
     node_type = node.get("type", "")
     content = node.get("content", "") or ""
     children = node.get("children", [])
+    attrs = dict(node.get("attrs") or {})
     
     # 텍스트 콘텐츠가 있는 노드인지 확인 (실제 문장)
     has_text_content = bool(clean_html(content))
@@ -416,30 +432,52 @@ def _node_to_html(node: dict, negative_indices: set = None, current_idx: list = 
     
     # 노드 타입별 HTML 태그 매핑
     tag_map = {
-        "h1": "h1", "h2": "h2", "h3": "h3",
+        "h1": "h1", "h2": "h2", "h3": "h3", "h4": "h4", "h5": "h5", "h6": "h6",
         "p": "p", "paragraph": "p",
         "strong": "strong", "bold": "strong",
-        "em": "em", "italic": "em",
+        "em": "em", "italic": "em", "u": "u",
         "ul": "ul", "ol": "ol", "li": "li",
         "blockquote": "blockquote",
         "code": "code", "pre": "pre",
         "span": "span", "div": "div",
+        "a": "a",
+        "img": "img",
+        "table": "table", "thead": "thead", "tbody": "tbody", "tr": "tr", "td": "td", "th": "th",
     }
     
     tag = tag_map.get(node_type, "")
+
+    def render_attrs(attrs_dict: dict) -> str:
+        if not attrs_dict:
+            return ""
+        rendered = []
+        for key, value in attrs_dict.items():
+            if value in (None, False, ""):
+                continue
+            if value is True:
+                rendered.append(key)
+                continue
+            rendered.append(f'{key}="{escape(str(value), quote=True)}"')
+        if not rendered:
+            return ""
+        return " " + " ".join(rendered)
     
     # 특수 처리: list-item (data-list 속성)
     if node_type == "list-item" or node_type == "li":
-        data_list = node.get("data-list", "bullet")
+        data_list = attrs.get("data-list") or node.get("data-list", "bullet")
+        attrs["data-list"] = data_list
         if content or children_html:
-            return f'<li data-list="{data_list}">{content}{children_html}</li>\n'
+            return f'<li{render_attrs(attrs)}>{content}{children_html}</li>\n'
         return ""
+
+    if tag == "img":
+        return f"<img{render_attrs(attrs)} />\n"
     
     # 일반 태그
     if tag:
         inner = content + children_html
         if inner.strip():
-            return f"<{tag}>{inner}</{tag}>\n"
+            return f"<{tag}{render_attrs(attrs)}>{inner}</{tag}>\n"
         return ""
     
     # 태그 없는 경우 (루트 또는 텍스트 노드)

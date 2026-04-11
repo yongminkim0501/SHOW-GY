@@ -45,3 +45,41 @@ class TestRequestStandardization:
         )
 
         assert resolve_request_mode(request) == "editor"
+
+    def test_normalize_request_document_preserves_basic_quill_formats(self):
+        request = ChatRequest(
+            mode="chat",
+            action="first",
+            query="문서 평가해줘",
+            doc=DocumentPayload(
+                delta=DeltaPayload(
+                    ops=[
+                        {"insert": "보고서 제목"},
+                        {"insert": "\n", "attributes": {"header": 1}},
+                        {"insert": "핵심 항목"},
+                        {"insert": "\n", "attributes": {"list": "bullet"}},
+                        {"insert": "중요", "attributes": {"bold": True, "color": "#ff0000"}},
+                        {"insert": " 문장", "attributes": {"italic": True, "underline": True}},
+                        {"insert": "\n", "attributes": {"align": "center"}},
+                    ]
+                ),
+            ),
+        )
+
+        normalized = normalize_request_document(request)
+
+        assert "<h1>보고서 제목</h1>" in normalized["html"]
+        assert "<ul>" in normalized["html"]
+        assert 'data-list="bullet"' in normalized["html"]
+        assert "<strong>" in normalized["html"]
+        assert "color: #ff0000" in normalized["html"]
+        assert "<em>" in normalized["html"]
+        assert "<u>" in normalized["html"]
+        assert 'text-align: center' in normalized["html"]
+
+        assert normalized["tree"][0]["type"] == "h1"
+        assert normalized["tree"][1]["type"] == "ul"
+        assert normalized["tree"][1]["children"][0]["type"] == "li"
+        paragraph = normalized["tree"][2]
+        assert paragraph["type"] == "p"
+        assert paragraph["attrs"]["style"] == "text-align: center"

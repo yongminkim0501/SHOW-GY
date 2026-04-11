@@ -84,6 +84,7 @@ class FlatNode(BaseModel):
     id: str
     type: str
     content: Optional[str] = None
+    attrs: Optional[Dict[str, Any]] = None
     parent_id: Optional[str] = None
     child_ids: List[str] = Field(default_factory=list)
 
