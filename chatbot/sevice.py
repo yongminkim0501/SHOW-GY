@@ -289,10 +289,13 @@ async def chatbot_editor_request(request: ChatRequest) -> Dict[str, Any]:
 async def first_action(request, config):
     # json_document가 있으면 html_list로 사용, 없으면 빈 리스트
     html_list = request.json_document if request.json_document else []
+    raw_input_docs = (request.document or "").strip()
     initial_state = {
         "html_list": html_list,  # 파싱된 트리 구조
         "query": request.query or "",
         "document": request.document or "",# 원본 HTML (참고용)
+        "input_docs_check": bool(raw_input_docs),
+        "input_docs": raw_input_docs,
         "messages": [HumanMessage(content=request.query or "")]
     }
     final_state = await langgraph_app.ainvoke(initial_state, config=config)

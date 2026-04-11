@@ -4,6 +4,11 @@ from langchain_core.runnables import RunnableConfig
 
 from chatbot.states.state import MainTopicState
 from chatbot.langchain_service.repos import get_document_as_sentence_list
+from chatbot.langchain_service.tools.input_document_rag_tool import (
+    extract_input_document_seed_texts,
+    has_input_documents,
+    retrieve_input_document_context,
+)
 from chatbot.langchain_service.tools import (
     get_naver_list, get_google_list, generate_main_topic_sentence,
     extract_final_response_sentence_candidate, generate_search_query,
@@ -22,6 +27,7 @@ async def generate_query_node(state: MainTopicState, config: RunnableConfig) -> 
         )
     except Exception:
         document_data = []
+    document_data.extend(extract_input_document_seed_texts(state.input_docs))
     query_for_search = (state.search_query or state.query or "").strip() if hasattr(state, "query") else (state.search_query or "")
     try:
         query_response: str = await generate_search_query(document=document_data, query=query_for_search)
@@ -35,6 +41,7 @@ async def parallel_search_node(state: MainTopicState):
     """외부 검색(네이버/구글/Jina) 실패 시 빈 리스트로 넘겨 문서만으로 주제문 생성 가능하게 함."""
     print("각 검색 엔진으로 검색 진행")
     generated_search_query = state.search_query or ""
+    existing_context = state.main_topic if isinstance(state.main_topic, list) else []
 
     response_content_list = []
     try:
@@ -71,19 +78,26 @@ async def parallel_search_node(state: MainTopicState):
     except Exception:
         response_content_list = []
 
-    return {"main_topic": response_content_list}
+    merged_context = existing_context + response_content_list
+    return {"main_topic": merged_context}
 
 
 async def input_document_node(state: MainTopicState):
-    '''
-    :param state:
-    : 상세 설명
-    - input document 혹은 DB 검색이 필요하다고 표현되었을 경우
-     -> 이 부분에 대한 제어가 개발이 들어 가야 함 (+아직 미개발)
-    :return:
-    '''
-    print("입력 문서 RAG를 통하여 LLM 입력 데이터로 처리")
-    return {}  # None 대신 빈 딕셔너리 반환 권장
+    """
+    사용자가 함께 보낸 긴 문서를 chunk로 나눈 뒤,
+    질의와 가장 관련 있는 근거 구간만 retrieval하여 주제문 생성에 사용한다.
+    """
+    print("입력 문서를 RAG로 검색하여 주제문 생성 근거를 준비")
+    retrieval_query = (state.search_query or state.query or "").strip() or "문서 핵심 주제"
+    retrieved_context = await retrieve_input_document_context(
+        state.input_docs,
+        query=retrieval_query,
+    )
+    if not retrieved_context:
+        return {"main_topic": state.main_topic if isinstance(state.main_topic, list) else []}
+
+    existing_context = state.main_topic if isinstance(state.main_topic, list) else []
+    return {"main_topic": existing_context + retrieved_context}
 
 
 async def topic_generation_node(state: MainTopicState, config: RunnableConfig):
@@ -106,8 +120,9 @@ async def topic_generation_node(state: MainTopicState, config: RunnableConfig):
 
 
 async def input_document_dispatcher_node(state: MainTopicState):
+    has_input_docs = has_input_documents(state.input_docs)
     update_data = {
         "needs_pass": True,
-        "has_input_docs": False
+        "has_input_docs": has_input_docs
     }
     return update_data

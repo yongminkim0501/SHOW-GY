@@ -5,9 +5,19 @@ from chatbot.langchain_service.repos.redis_common_repo import render_html_with_h
 
 async def transform_to_sub(state: LangGraphState) -> dict:
     # 메인 State에서 서브 그래프에 필요한 데이터만 추출해서 dict로 반환
+    raw_input_docs = (state.input_docs or state.document or "").strip()
+    input_docs = []
+    if raw_input_docs:
+        input_docs.append({
+            "content": raw_input_docs,
+            "source": "request.document",
+        })
+
     return {
-        "query" : state.query,
-        "redis_original_id" : state.redis_original_key
+        "query": state.query,
+        "redis_original_id": state.redis_original_key,
+        "input_docs": input_docs,
+        "input_docs_check": bool(input_docs),
     }
 
 # 2. 서브 State -> 메인 State 변환 함수
