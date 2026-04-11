@@ -10,6 +10,90 @@ from chatbot.langchain_service.tools import edit_tool_by_negative_sentence_not_r
 from chatbot.states.state import EditState
 
 
+def _normalize_sentence_text(value) -> str:
+    if value is None:
+        return ""
+    return " ".join(str(value).split()).strip()
+
+
+def _resolve_allowed_edit_indices(
+    negative_data: List[dict],
+    original_document_list: List[str],
+) -> set[int]:
+    allowed_indices: set[int] = set()
+    for item in negative_data or []:
+        if not isinstance(item, dict):
+            continue
+
+        raw_id = item.get("id", item.get("sentence_idx"))
+        if raw_id not in (None, ""):
+            try:
+                candidate_index = int(str(raw_id))
+                if 0 <= candidate_index < len(original_document_list):
+                    allowed_indices.add(candidate_index)
+                    continue
+            except (TypeError, ValueError):
+                pass
+
+        sentence = _normalize_sentence_text(item.get("sentence"))
+        if not sentence:
+            continue
+        for index, original_sentence in enumerate(original_document_list):
+            if _normalize_sentence_text(original_sentence) == sentence:
+                allowed_indices.add(index)
+                break
+
+    return allowed_indices
+
+
+def _normalize_edit_document_list(
+    edit_document_list,
+    *,
+    original_document_list: List[str],
+    allowed_indices: set[int] | None = None,
+) -> List[dict]:
+    if not isinstance(edit_document_list, list):
+        return []
+
+    normalized_edits: List[dict] = []
+    seen_indices: set[int] = set()
+
+    for item in edit_document_list:
+        if not isinstance(item, dict):
+            continue
+
+        raw_index = item.get("sentence_idx", item.get("index"))
+        try:
+            sentence_idx = int(str(raw_index))
+        except (TypeError, ValueError):
+            continue
+
+        if sentence_idx < 0 or sentence_idx >= len(original_document_list):
+            continue
+        if allowed_indices is not None and sentence_idx not in allowed_indices:
+            continue
+        if sentence_idx in seen_indices:
+            continue
+
+        edited_sentence = _normalize_sentence_text(
+            item.get("editted_sentence", item.get("edited_sentence"))
+        )
+        if not edited_sentence:
+            continue
+        if edited_sentence == _normalize_sentence_text(original_document_list[sentence_idx]):
+            continue
+
+        normalized_edits.append(
+            {
+                "sentence_idx": sentence_idx,
+                "editted_sentence": edited_sentence,
+            }
+        )
+        seen_indices.add(sentence_idx)
+
+    return normalized_edits
+
+
 async def edit_dispatcher_node(state: EditState):
     negative_data = state.negative_sentence_list or []
     normalized_negative_data = [item for item in negative_data if isinstance(item, dict)]
@@ -75,6 +159,11 @@ async def edit_node_by_negative_main_topic(state: EditState, config: RunnableCon
     )
     print(f"edit_node의 original_document_list : {original_document_list}")
     negative_data = state.negative_sentence_list
+    allowed_indices = (
+        _resolve_allowed_edit_indices(negative_data, original_document_list)
+        if negative_data
+        else None
+    )
     print(f"edit_node의 negative_data : {negative_data}")
     if state.use_internal_llm or not negative_data:
         edit_document_list = await _fallback_edit_by_internal_llm(
@@ -93,6 +182,11 @@ async def edit_node_by_negative_main_topic(state: EditState, config: RunnableCon
                 original_document_list=original_document_list,
                 style_profile=state.style_profile,
             )
+    edit_document_list = _normalize_edit_document_list(
+        edit_document_list,
+        original_document_list=original_document_list,
+        allowed_indices=allowed_indices,
+    )
     print(f"edit_node의 edit_document_list: {edit_document_list}")
     
     # 수정된 HTML 렌더링
