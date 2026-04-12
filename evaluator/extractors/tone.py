@@ -1,9 +1,12 @@
 from .util import _NUMBERED, _PAREN, _QUOTE
 
+import logging
 import re
 from typing import Dict, Any, List
 from kiwipiepy import Kiwi
 
+
+logger = logging.getLogger(__name__)
 
 kiwi = Kiwi()
 
@@ -45,13 +48,13 @@ def _identify_style(tokens: List[Any]) -> str:
     tag = last_token.tag
 
     if tag in ("EF", "ETN"):
-        print(last_token)
+        logger.debug(last_token)
         for style, patterns in ENDING_PATTERNS.items():
             if any(form.endswith(p) for p in patterns):
                 return style
             
     if tag.startswith("N"):
-        print(last_token)
+        logger.debug(last_token)
         return "개조식"
                 
     return "unknown" 
@@ -78,7 +81,7 @@ def extract_tone(text: str) -> Dict[str, Any]:
     
     sentences = kiwi.split_into_sents(clean_text)
     total_sentences = len(sentences)
-    print(total_sentences)
+    logger.debug(total_sentences)
     if total_sentences == 0:
         return default
 
@@ -86,7 +89,7 @@ def extract_tone(text: str) -> Dict[str, Any]:
     unknown_count = 0
 
     for s in sentences:
-        print(s.text)
+        logger.debug(s.text)
         tokens = kiwi.tokenize(s.text)
         style = _identify_style(tokens)
 

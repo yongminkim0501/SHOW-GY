@@ -1,5 +1,8 @@
+import logging
 from typing import Dict
 
+
+logger = logging.getLogger(__name__)
 
 # 문장 부호 목록
 PUNCTUATION_CHARS = [",", ":", ";", "(", "[", "{"]
@@ -32,7 +35,7 @@ def extract_punctuation(text: str) -> Dict[str, float]:
         if char in PUNCTUATION_CHARS:
             punctuation_count += 1
         if char in PAREN_CHARS:
-            punctuation_count += 1
+            paren_count += 1
 
     return {
         "punctuation_rate": punctuation_count / total_char_count,

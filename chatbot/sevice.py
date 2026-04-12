@@ -547,6 +547,14 @@ async def exception(config):
     }
 
 async def chatbot_request(db, redis_client, request: ChatRequest):
+    import time
+    from chatbot.metrics import track_action, track_workflow_node
+    from chatbot.handlers.simple_handlers import (
+        classify_intent, handle_summary, handle_qa, handle_general_chat,
+        handle_apply_leader_style,
+        extract_text_from_delta,
+    )
+
     config = {
         "configurable": {
             "thread_id": request.thread_id or "",
@@ -558,23 +566,60 @@ async def chatbot_request(db, redis_client, request: ChatRequest):
     if not request.action:
         raise ActionError()
 
-    if request.action == "first":
-        response = await first_action(request = request, config = config)
+    track_action(request.action)
+    _start = time.time()
+
+    def _doc_text() -> str:
+        return extract_text_from_delta(request.delta_document) or (request.document or "")
+
+    async def _dispatch_simple(intent: str):
+        """summary/qa/general_chat/apply_leader_style simple handler 호출."""
+        query = request.query or ""
+        if intent == "SUMMARY":
+            return await handle_summary(query, _doc_text())
+        if intent == "QA":
+            return await handle_qa(query, _doc_text())
+        if intent == "GENERAL_CHAT":
+            return await handle_general_chat(query)
+        if intent == "APPLY_LEADER_STYLE":
+            return await handle_apply_leader_style(
+                query=query,
+                document_text=_doc_text(),
+                style_profile=getattr(request, "style_profile", "") or "",
+            )
+        return None
+
+    if request.action == "summary":
+        response = await _dispatch_simple("SUMMARY")
+    elif request.action == "qa":
+        response = await _dispatch_simple("QA")
+    elif request.action == "general_chat":
+        response = await _dispatch_simple("GENERAL_CHAT")
+
+    elif request.action == "first":
+        # first action: query 자동 분류 → simple handler 또는 기존 워크플로우로 라우팅
+        intent = await classify_intent(request.query or "")
+        simple_response = await _dispatch_simple(intent)
+        response = simple_response if simple_response is not None else await first_action(
+            request=request, config=config
+        )
 
     elif request.action == "selection_main_topic":
-        response = await selection_main_topic(request = request, config = config)
+        response = await selection_main_topic(request=request, config=config)
 
     elif request.action == "selection_negative_topic":
-        response = await selection_negative_topic(request = request, config = config)
+        response = await selection_negative_topic(request=request, config=config)
 
     elif request.action == "edit_document":
-        response = await edit_document(config = config)
+        response = await edit_document(config=config)
 
     elif request.action == "exception":
-        response = await exception(config = config)
+        response = await exception(config=config)
 
-    else :
+    else:
         raise ActionError()
+
+    track_workflow_node(f"action_{request.action}", time.time() - _start)
 
     # response에서 response_type과 message 추출
     response_type = response.get("response_type", "")

@@ -27,6 +27,15 @@ def reciprocal_rank_fusion(
 
     sorted_urls = sorted(scores, key=scores.get, reverse=True)  # type: ignore
     logger.info("RRF 통합: %d개 고유 URL, 상위 점수=%.4f", len(sorted_urls), scores[sorted_urls[0]] if sorted_urls else 0)
+
+    # 메트릭: RRF 점수 분포의 엔트로피
+    try:
+        from chatbot.metrics import track_search
+        rrf_scores = [scores[u] for u in sorted_urls]
+        track_search("rrf", len(sorted_urls), rrf_scores)
+    except Exception:
+        pass
+
     return sorted_urls
 
 
@@ -69,6 +78,15 @@ async def rerank_by_jina(
         data = response.json()
         results = data.get("results", [])
         logger.info("Jina Reranker: %d개 결과 반환, 최고 점수=%.4f", len(results), results[0]["score"] if results else 0)
+
+        # 메트릭: reranker 점수 분포 엔트로피
+        try:
+            from chatbot.metrics import track_search
+            rerank_scores = [r["score"] for r in results if "score" in r]
+            track_search("jina_reranker", len(results), rerank_scores)
+        except Exception:
+            pass
+
         return results
 
     except Exception as e:
