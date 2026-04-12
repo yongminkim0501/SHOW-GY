@@ -128,7 +128,8 @@ def move_file_to_trash_by_name(team_id: str, user_id: str, file_name: str):
 
     trash_dir = _validate_path_within_base(base_team_path / "members" / user_id / "trash")
     trash_dir.mkdir(parents=True, exist_ok=True)
-    dest_path = trash_dir / file_name
+    # 동일 파일명 충돌 시 덮어쓰기로 인한 데이터 손실 방지
+    dest_path = trash_dir / f"{uuid.uuid4().hex}_{file_name}"
 
     try:
         shutil.move(str(src_path), str(dest_path))
@@ -151,7 +152,8 @@ def move_file_to_user_trash(source_path: str, team_id: str, user_id: str) -> str
         BASE_DIR / "teams" / team_id / "members" / user_id / "trash"
     )
     trash_dir.mkdir(parents=True, exist_ok=True)
-    dest = trash_dir / src.name
+    # 같은 파일명을 두 번 휴지통으로 옮길 때 덮어쓰기로 인한 데이터 손실 방지
+    dest = trash_dir / f"{uuid.uuid4().hex}_{src.name}"
 
     try:
         shutil.move(str(src), str(dest))

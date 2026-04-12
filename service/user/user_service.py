@@ -2,6 +2,7 @@ from typing import Any
 
 from fastapi import Response
 
+from core.config import settings
 from core.exceptions import InvalidPassword, UserAlradyExistsByUserID, UserNotFound
 from core.security import create_jwt_token, hash_password, verify_password
 from models import User
@@ -96,21 +97,24 @@ class UserService:
 
         await self.token_repository.save_token(token=refresh_token, user_id=user_id)
 
+        # secure=False: 개발 환경(HTTP localhost)에서 쿠키 정상 동작 보장
+        # 운영(HTTPS) 배포 시 ENV=production 체크 후 secure=True로 전환
+        _secure = settings.ENV == "production"
         response.set_cookie(
             key="access_token",
             value=access_token,
             httponly=True,
-            secure=True,
+            secure=_secure,
             samesite="lax",
-            max_age=3600 # 예: 1시간
+            max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         )
         response.set_cookie(
             key="refresh_token",
             value=refresh_token,
             httponly=True,
-            secure=True,
+            secure=_secure,
             samesite="lax",
-            max_age=86400 * 7 # 7일
+            max_age=settings.REFRESH_TOKEN_EXPIRE_MINUTES * 60,
         )
 
         return UserLoginResponse(

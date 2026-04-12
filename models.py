@@ -111,6 +111,17 @@ class RecentDocument(Base):
         onupdate=func.now() # 접근 시간은 계속해서 업데이트
     )
 
+class DocumentProfile(Base):
+    """문서 스타일 프로파일 — evaluator의 build_profile() 결과를 저장"""
+    __tablename__ = "document_profile"
+    id = Column(INTEGER(unsigned=True), primary_key=True, autoincrement=True)
+    document_id = Column(INTEGER(unsigned=True), nullable=False, unique=True, index=True)
+    profile_data = Column(JSON, nullable=False)      # build_profile() 전체 결과
+    version = Column(VARCHAR(20), nullable=True)      # 프로파일 스키마 버전 (e.g. "v1.0.0")
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+
 class ProfileImage(Base):
     __tablename__ = "profile_image"
     user_id = Column(VARCHAR(20), primary_key=True,nullable=False)

@@ -62,6 +62,7 @@ class DocumentStatusUpdateRequest(BaseModel):
     status: Literal["pending", "approved"]
 
 class DocumentDataSchema(BaseModel):
+    id: int
     title: str
     file_path : str
     team_id : str

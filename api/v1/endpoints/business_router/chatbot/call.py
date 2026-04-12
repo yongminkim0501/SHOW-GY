@@ -1,3 +1,4 @@
+import logging
 import traceback
 
 from fastapi import APIRouter, Depends, Query
@@ -10,6 +11,8 @@ from schemas.chatbot_schema import ChatbotExceptionData, EditorSelectionRequest
 from service.chatbot.chatbot_service import ChatBotService
 from service.document.document_service import DocumentService
 from service.document.ban_repo import BanRepository
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -44,8 +47,12 @@ async def call_chatbot_unified(
                     ban_word_list = await ban_repo.get_ban_word_list(approver_id=approver_id)
                 if ban_context is None:
                     ban_context = await ban_repo.get_ban_context(approver_id=approver_id)
-        except Exception:
-            pass
+        except Exception as e:
+            # 스타일/금칙어 조회 실패는 챗봇 호출 자체를 막지는 않지만 추적은 필요
+            logger.warning(
+                f"[chatbot/call] approver 컨텍스트 조회 실패 doc_id={document_id}: "
+                f"{type(e).__name__}: {e}"
+            )
 
     try:
         return await chatbot_service.request_llm(
@@ -65,7 +72,7 @@ async def call_chatbot_unified(
         )
     except Exception as e:
         err_msg = str(e).strip() or "요청 처리 중 오류가 발생했습니다."
-        print(f"[chatbot/call/chatbot] 예외: {type(e).__name__}: {e}\n{traceback.format_exc()}")
+        logger.error(f"[chatbot/call/chatbot] 예외: {type(e).__name__}: {e}\n{traceback.format_exc()}")
         return JSONResponse(
             status_code=200,
             content={
@@ -144,7 +151,7 @@ async def call_llm_follow_up(
         )
     except Exception as e:
         err_msg = str(e).strip() or "후속 요청 처리 중 오류가 발생했습니다."
-        print(f"[chatbot/call] 후속 요청 예외: {type(e).__name__}: {e}\n{traceback.format_exc()}")
+        logger.error(f"[chatbot/call] 후속 요청 예외: {type(e).__name__}: {e}\n{traceback.format_exc()}")
         return JSONResponse(
             status_code=200,
             content={

@@ -155,12 +155,23 @@ class DocumentService:
             source_document_id=doc_id,
         )
 
-        # 복사본에 대한 관계 레코드 생성
+        # 복사본에 대한 관계 레코드 생성 (원본 approver_id 상속)
+        original_relation = await self.repo.get_document_relation(doc_id)
         await self.repo.create_document_relation(
             document_id=copy_doc.id,
             team_id=team_id,
             creator_id=user_id,
+            approver_id=original_relation.approver_id if original_relation else None,
         )
+
+        # 원본 프로파일을 복사본에 그대로 복사 (편집 직후 평가가 가능하도록)
+        original_profile_row = await self.repo.get_document_profile_row(doc_id)
+        if original_profile_row is not None:
+            await self.repo.save_document_profile(
+                document_id=copy_doc.id,
+                profile_data=original_profile_row.profile_data,
+                version=original_profile_row.version,
+            )
 
         return {
             "copy_document_id": copy_doc.id,

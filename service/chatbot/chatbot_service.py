@@ -1,8 +1,11 @@
 import json
+import logging
 import uuid
 import httpx
 import datetime
 from typing import Any, Dict, Optional
+
+logger = logging.getLogger(__name__)
 from core.config import settings
 from schemas import (
     ChatbotCallRequest,
@@ -29,6 +32,31 @@ def _get_http_client() -> httpx.AsyncClient:
     return _shared_http_client
 
 
+# "팀장 스타일 적용" 트리거 — 사용자 query가 이 패턴을 포함하면
+# 후처리 단계에서 format_hints / pdf_style_hint를 응답에 주입한다.
+_LEADER_STYLE_TRIGGERS = (
+    "팀장 스타일",
+    "팀장님 스타일",
+    "팀장스타일",
+    "팀장님스타일",
+    "팀장 톤",
+    "팀장님 톤",
+    "팀장 어조",
+    "@@팀장",
+    "@팀장",
+    "leader style",
+    "leader's style",
+    "approver style",
+)
+
+
+def _is_leader_style_request(query: Optional[str]) -> bool:
+    if not query:
+        return False
+    q = query.lower()
+    return any(t.lower() in q for t in _LEADER_STYLE_TRIGGERS)
+
+
 class ChatBotService:
     def __init__(self, repo, document_service, redis_client):
         self.repo = repo
@@ -44,7 +72,13 @@ class ChatBotService:
         fr = data.get("final_response") if isinstance(data, dict) else data
 
         if response_type == "selection_main_topic":
-            return ChatbotMainTopicData(final_response=fr if isinstance(fr, list) else []).model_dump()
+            ref_sources = []
+            if isinstance(data, dict):
+                ref_sources = data.get("reference_sources") or []
+            return ChatbotMainTopicData(
+                final_response=fr if isinstance(fr, list) else [],
+                reference_sources=ref_sources if isinstance(ref_sources, list) else [],
+            ).model_dump()
 
         if response_type == "negative_selection":
             if not isinstance(fr, dict): return ChatbotNegativeSelectionData().model_dump()
@@ -62,14 +96,25 @@ class ChatBotService:
             ).model_dump()
 
         if response_type in ("final_edit", "edit_document"):
-            # AI가 HTML 문자열로 반환하면 Quill Delta로 변환
+            # AI가 HTML 문자열로 반환하면 Quill Delta로 변환 (fallback용)
             if isinstance(fr, dict) and "ops" in fr:
                 payload = fr
             elif isinstance(fr, str) and fr.strip():
                 payload = html_to_delta(fr)
             else:
                 payload = {"ops": []}
-            return ChatbotFinalEditData(final_response=payload).model_dump()
+
+            # 삭제/수정된 문장 정보 추출 (프론트에서 surgical 편집용)
+            removed = []
+            edited = []
+            if isinstance(data, dict):
+                removed = data.get("removed_sentences") or []
+                edited = data.get("edited_sentences") or []
+            return ChatbotFinalEditData(
+                final_response=payload,
+                removed_sentences=removed,
+                edited_sentences=edited,
+            ).model_dump()
 
         return ChatbotExceptionData(final_response=str(fr), exception_final_response=str(fr)).model_dump()
 
@@ -132,6 +177,30 @@ class ChatBotService:
             response_type = RESPONSE_TYPE_MAP.get(response_type, response_type)
             serialized_data = await self.serialize_llm_data(response_type, result.get("data"))
 
+            # 4-A. "팀장 스타일 적용" 트리거 후처리
+            #   - 편집(final_edit/edit_document) 응답이고 query에 트리거가 있으면
+            #     팀장 누적 스타일을 끌어와서 format_hints + pdf_style_hint 주입
+            #   - 프론트는 format_hints를 quill.formatText로 즉시 적용,
+            #     pdf_style_hint는 안내 메시지로만 사용
+            if (
+                response_type in ("final_edit", "edit_document")
+                and _is_leader_style_request(query)
+                and document_id
+                and str(document_id).isdigit()
+            ):
+                try:
+                    leader_hints = await self._fetch_leader_style_hints(int(document_id))
+                    if leader_hints:
+                        if leader_hints.get("format_hints"):
+                            serialized_data["format_hints"] = leader_hints["format_hints"]
+                        if leader_hints.get("pdf_style_hint"):
+                            serialized_data["pdf_style_hint"] = leader_hints["pdf_style_hint"]
+                except Exception as hint_err:
+                    logger.warning(
+                        f"[chatbot] 팀장 스타일 hint 주입 실패 doc_id={document_id}: "
+                        f"{type(hint_err).__name__}: {hint_err}"
+                    )
+
             # 5. [Redis 저장] AI 응답 기록
             ai_message = json.dumps({
                 "role": "assistant",
@@ -168,6 +237,65 @@ class ChatBotService:
             return self._build_exception_response("AI 서버 응답 형식 오류", "invalid_response")
         except Exception as e:
             return self._build_exception_response(str(e), "exception")
+
+    async def _fetch_leader_style_hints(self, document_id: int) -> Optional[Dict[str, Any]]:
+        """문서의 팀장 누적 스타일에서 format_hints / pdf_style_hint 생성.
+
+        - format_hints: 에디터에 즉시 적용 (quill.formatText)
+        - pdf_style_hint: 안내 메시지에만 사용 (마진/페이지 — PDF 내보내기 시 적용)
+        """
+        repo = self.document_service.repo
+
+        # 문서 → 승인자 → 누적 데이터
+        approver_id = await repo.get_approver_id_by_document(document_id)
+        if not approver_id:
+            return None
+
+        # ApproverPreference 조회 (raw)
+        from sqlalchemy import select as _select
+        from models import ApproverPreference as _ApproverPreference
+
+        stmt = _select(_ApproverPreference).where(
+            _ApproverPreference.approver_id == approver_id
+        )
+        result = await repo.db.execute(stmt)
+        pref = result.scalars().first()
+        if not pref or not pref.accumulated_data:
+            return None
+
+        accumulated = pref.accumulated_data
+
+        # ── format_hints (Quill에 적용 가능한 것만) ──
+        format_hints: Dict[str, Any] = {}
+        top_fonts = accumulated.get("top_fonts") or []
+        if top_fonts:
+            format_hints["font"] = top_fonts[0]["name"]
+
+        # ── pdf_style_hint (마진, 페이지 크기) ──
+        pdf_style_hint: Dict[str, Any] = {}
+        margins = accumulated.get("avg_margins") or {}
+        if any(margins.get(k) for k in ("top", "left", "bottom", "right")):
+            pdf_style_hint["margins"] = {
+                "top": round(float(margins.get("top", 0))),
+                "bottom": round(float(margins.get("bottom", 0))),
+                "left": round(float(margins.get("left", 0))),
+                "right": round(float(margins.get("right", 0))),
+            }
+        page_sizes = accumulated.get("common_page_sizes") or []
+        if page_sizes:
+            first = page_sizes[0]
+            pdf_style_hint["pageSize"] = {
+                "width": round(float(first.get("width", 0)), 1),
+                "height": round(float(first.get("height", 0)), 1),
+            }
+
+        if not format_hints and not pdf_style_hint:
+            return None
+
+        return {
+            "format_hints": format_hints or None,
+            "pdf_style_hint": pdf_style_hint or None,
+        }
 
     async def request_editor_selection(self, request, user_id: str) -> Dict[str, Any]:
         """드래그 선택 편집 요청을 AI 서버의 /chatbot/editor/request로 프록시."""
@@ -215,8 +343,10 @@ class ChatBotService:
             redis_key = f"dialog:{sid}"
             try:
                 await self.redis_client.delete_redis_data(redis_key)
-            except Exception:
-                pass
+            except Exception as e:
+                logger.warning(
+                    f"[chatbot] Redis 세션 삭제 실패 key={redis_key}: {type(e).__name__}: {e}"
+                )
 
         return len(session_ids)
 

@@ -5,6 +5,8 @@ from pydantic import BaseModel, Field, model_validator
 class ChatbotMainTopicData(BaseModel):
     """response_type == "selection_main_topic" 일 때 data."""
     final_response: List[Dict[str, Any]] = Field(default_factory=list)
+    # 검색 엔진(Google/Naver/Jina) 결과 — 프론트 참고자료 탭용
+    reference_sources: List[Dict[str, Any]] = Field(default_factory=list)
 
 class ChatbotNegativeSelectionData(BaseModel):
     """부정문 선택 관련 데이터 모델 (프론트 스펙: data 직접 필드)"""
@@ -16,6 +18,13 @@ class ChatbotNegativeSelectionData(BaseModel):
 class ChatbotFinalEditData(BaseModel):
     """최종 편집 데이터 모델 — Delta 형식으로 응답"""
     final_response: Dict[str, Any] = Field(default_factory=dict)
+    removed_sentences: List[str] = Field(default_factory=list)
+    edited_sentences: List[Dict[str, Any]] = Field(default_factory=list)
+    # 팀장 스타일 적용 트리거 시 — 프론트가 quill.formatText로 즉시 적용
+    # 예: {"font": "NanumGothic", "lineHeight": "1.6"}
+    format_hints: Optional[Dict[str, Any]] = None
+    # 시각 메타 (PDF 내보내기 시 적용용) — 프론트가 안내 메시지에만 사용
+    pdf_style_hint: Optional[Dict[str, Any]] = None
 
 class ChatbotExceptionData(BaseModel):
     """예외 상황 데이터 모델"""
@@ -37,6 +46,10 @@ ChatbotAction = Literal[
     "selection_negative_topic",
     "edit_document",
     "exception",
+    # 새 intent — 단순 LLM 응답
+    "summary",       # 문서 요약
+    "qa",            # 문서 질의응답
+    "general_chat",  # 일반 대화 (인사, 도움말 등)
 ]
 
 class QuillDelta(BaseModel):
@@ -72,6 +85,9 @@ class ChatbotCallRequest(BaseModel):
             raise ValueError("action이 selection_main_topic일 때 topic_id는 필수입니다.")
         if self.action == "selection_negative_topic" and not self.negative_id:
             raise ValueError("action이 selection_negative_topic일 때 negative_id는 필수입니다.")
+        # 새 simple intents: query만 필수
+        if self.action in ("summary", "qa", "general_chat") and not self.query:
+            raise ValueError(f"action이 {self.action}일 때 query는 필수입니다.")
         return self
 
 
