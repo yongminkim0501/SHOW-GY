@@ -319,14 +319,16 @@ class ChatBotService:
         except Exception as e:
             return {"operation": "error", "edits": [], "explain": str(e)}
 
-    async def get_response_list(self, user_id: str, document_id: str, session_id: str):
-        """특정 세션의 전체 대화 내역 조회 (rpush로 저장된 리스트를 lrange로 조회)"""
+    async def get_response_list(self, user_id: str, document_id: str, session_id: str, max_items: int = 200):
+        """특정 세션의 대화 내역 조회 (최근 max_items건, 메모리 보호)."""
         chatbot_key = f"dialog:{user_id}:{document_id}:{session_id}"
         raw_list = await self.redis_client.get_list_data(key=chatbot_key)
         if not raw_list:
             return []
+        # 긴 세션 보호: 최근 N건만
+        trimmed = raw_list[-max_items:] if len(raw_list) > max_items else raw_list
         result = []
-        for item in raw_list:
+        for item in trimmed:
             try:
                 result.append(json.loads(item) if isinstance(item, (str, bytes)) else item)
             except (json.JSONDecodeError, TypeError):

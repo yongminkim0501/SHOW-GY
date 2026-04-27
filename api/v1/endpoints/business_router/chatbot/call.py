@@ -165,3 +165,33 @@ async def call_llm_follow_up(
                 "title": "",
             },
         )
+
+
+@router.get("/sessions/{document_id}")
+async def get_chat_sessions(
+    document_id: str,
+    chatbot_service: ChatBotService = Depends(get_chatbot_service),
+    current_user: User = Depends(get_current_user),
+):
+    """특정 문서의 모든 채팅 세션 목록 반환."""
+    sessions = await chatbot_service.repo.get_sessions_by_document(
+        user_id=current_user.user_id,
+        document_id=document_id,
+    )
+    return {"status": "success", "data": sessions}
+
+
+@router.get("/history/{document_id}")
+async def get_chat_history(
+    document_id: str,
+    session_id: str = Query(..., description="대화 세션 ID"),
+    chatbot_service: ChatBotService = Depends(get_chatbot_service),
+    current_user: User = Depends(get_current_user),
+):
+    """특정 세션의 전체 대화 내역 조회 (Redis)."""
+    history = await chatbot_service.get_response_list(
+        user_id=current_user.user_id,
+        document_id=document_id,
+        session_id=session_id,
+    )
+    return {"status": "success", "data": history}

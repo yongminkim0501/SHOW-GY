@@ -78,6 +78,26 @@ class ChatbotRepository:
             await self.db.rollback()
             raise
 
+    async def get_sessions_by_document(self, user_id: str, document_id: str) -> list[dict]:
+        """특정 사용자+문서의 모든 세션 목록을 최신순으로 반환."""
+        stmt = (
+            select(
+                ChatbotSession.id,
+                ChatbotSession.title,
+                ChatbotSession.document_id,
+            )
+            .where(
+                ChatbotSession.user_id == user_id,
+                ChatbotSession.document_id == document_id,
+            )
+            .order_by(ChatbotSession.id.desc())
+        )
+        result = await self.db.execute(stmt)
+        return [
+            {"session_id": row.id, "title": row.title, "document_id": row.document_id}
+            for row in result.all()
+        ]
+
     async def check_session_exists(self, session_id: str) -> bool:
         """
         DB에 해당 session_id가 존재하는지 확인합니다.
