@@ -597,12 +597,46 @@ async def chatbot_request(db, redis_client, request: ChatRequest):
         response = await _dispatch_simple("GENERAL_CHAT")
 
     elif request.action == "first":
-        # first action: query 자동 분류 → simple handler 또는 기존 워크플로우로 라우팅
-        intent = await classify_intent(request.query or "")
-        simple_response = await _dispatch_simple(intent)
-        response = simple_response if simple_response is not None else await first_action(
-            request=request, config=config
-        )
+        # first action: 2단계 분류로 불필요한 LLM 호출 제거
+        # Step 1: 키워드 빠른 매칭 (LLM 호출 없이 simple handler 대상 판별)
+        from chatbot.handlers.simple_handlers import _LEADER_STYLE_KEYWORDS
+        q = (request.query or "").strip()
+        q_lower = q.lower()
+
+        fast_intent = None
+        # 팀장 스타일 — 키워드 즉시 매칭
+        if any(k.lower() in q_lower for k in _LEADER_STYLE_KEYWORDS):
+            fast_intent = "APPLY_LEADER_STYLE"
+        # 요약 패턴
+        elif any(kw in q_lower for kw in ("요약", "줄여", "핵심만", "한 줄로")):
+            fast_intent = "SUMMARY"
+        # 인사/감사 패턴
+        elif q_lower in ("안녕", "안녕하세요", "고마워", "감사", "도움말", "help"):
+            fast_intent = "GENERAL_CHAT"
+        # 워크플로우 직행 패턴 (classify_intent LLM 호출 스킵 — 3초 절약)
+        elif any(kw in q_lower for kw in ("분석", "주제", "이상한", "부정문", "어색한", "찾아줘", "검토")):
+            fast_intent = "WORKFLOW"
+
+        if fast_intent == "WORKFLOW":
+            # 워크플로우 직행 — classify_intent 스킵
+            response = await first_action(request=request, config=config)
+        elif fast_intent:
+            # 키워드 매칭 성공 → LLM 호출 없이 simple handler
+            simple_response = await _dispatch_simple(fast_intent)
+            response = simple_response if simple_response is not None else await first_action(
+                request=request, config=config
+            )
+        else:
+            # 애매한 query → LLM 분류 필요
+            intent = await classify_intent(q)
+            if intent in ("SUMMARY", "QA", "GENERAL_CHAT", "APPLY_LEADER_STYLE"):
+                simple_response = await _dispatch_simple(intent)
+                response = simple_response if simple_response is not None else await first_action(
+                    request=request, config=config
+                )
+            else:
+                # MAIN_TOPIC/NEGATIVE/EDIT/EXCEPTION → 바로 workflow
+                response = await first_action(request=request, config=config)
 
     elif request.action == "selection_main_topic":
         response = await selection_main_topic(request=request, config=config)
