@@ -164,35 +164,57 @@ async def response_node(state: LangGraphState, config: RunnableConfig):
 
 
 def exception_node(state: LangGraphState, config = RunnableConfig):
-    print("예외 처리 노드 진입: 사용자 의도 재분석 중...")
+    import json
+    import logging
+    _logger = logging.getLogger(__name__)
+    _logger.info("예외 처리 노드 진입: 사용자 의도 재분석 중...")
     query = state.query
 
     # 예외 처리 프롬프트 실행
     chain = exception_handler_prompt | fast_model
     history = getattr(state, "history", "이전 대화 없음")
 
-    response = chain.invoke({"input": query, "history": history})
+    # LLM 호출 자체 실패 → GENERAL fallback
+    try:
+        response = chain.invoke({"input": query, "history": history})
+        raw = getattr(response, "content", "") or ""
+    except Exception as e:
+        _logger.error(f"[exception_node] LLM 호출 실패: {type(e).__name__}: {e}")
+        return {
+            "exception_next_action": "GENERAL",
+            "final_response": "죄송합니다. 일시적인 오류로 요청을 처리하지 못했습니다.",
+        }
 
-    import json
-    result = json.loads(response.content)
+    # JSON 파싱 실패 → GENERAL fallback (raw 텍스트를 reply로 활용)
+    try:
+        result = json.loads(raw)
+        action = result.get("action", "GENERAL")
+        reply = result.get("reply")
+    except (json.JSONDecodeError, TypeError) as e:
+        _logger.warning(
+            f"[exception_node] JSON 파싱 실패, raw 응답을 GENERAL로 처리: {e}"
+        )
+        action = "GENERAL"
+        reply = raw.strip() or "죄송합니다. 응답을 이해하지 못했습니다."
 
-    action = result.get("action", "GENERAL")
-    reply = result.get("reply")
+    _logger.info(f"Exception 판단 결과: {action}")
 
-    print(f"Exception 판단 결과: {action}")
-
-    update_data = {
+    return {
         "exception_next_action": action,
-        "final_response": reply if action == "GENERAL" else None
+        "final_response": reply if action == "GENERAL" else None,
     }
-    return update_data
 
 
 async def heavy_weight_llm_node(state: LangGraphState, config: RunnableConfig):
-    """미구현 — 워크플로우 그래프 등록용 stub."""
-    return {}
-
-
-async def process_selection_node(state: LangGraphState, config: RunnableConfig):
-    """미구현 — 워크플로우 그래프 등록용 stub."""
-    return {}
+    """예외 후 EDIT 재시도 경로 — heavy LLM 본 구현이 도입되기 전까지는
+    사용자에게 graceful한 안내 메시지로 대체한다 (빈 응답 방지)."""
+    import logging
+    logging.getLogger(__name__).warning(
+        "[heavy_weight_llm_node] 본 구현 대기 — fallback 응답 반환"
+    )
+    return {
+        "final_response": (
+            "요청하신 추가 편집 작업은 현재 준비 중입니다. "
+            "잠시 후 다시 시도하거나 다른 방식으로 요청해 주세요."
+        ),
+    }

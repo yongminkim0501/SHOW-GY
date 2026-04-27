@@ -38,6 +38,7 @@ async def parallel_search_node(state: MainTopicState):
     generated_search_query = state.search_query or ""
 
     response_content_list = []
+    reference_sources: list[dict] = []  # 프론트 참고자료 탭으로 전달
     try:
         google_response_data, naver_response_data = await asyncio.gather(
             get_google_list(query=generated_search_query),
@@ -55,6 +56,25 @@ async def parallel_search_node(state: MainTopicState):
                 search_results=google_results,
                 top_n=3,
             )
+
+        # ─── 참고자료 sources 수집 (URL/title/snippet) ─────────
+        for item in google_results[:5]:
+            if isinstance(item, dict) and item.get("link"):
+                reference_sources.append({
+                    "source": "google",
+                    "url": item.get("link"),
+                    "title": item.get("title") or "",
+                    "snippet": item.get("snippet") or "",
+                })
+        for link in naver_links[:5]:
+            if isinstance(link, str) and link:
+                reference_sources.append({
+                    "source": "naver",
+                    "url": link,
+                    "title": "",
+                    "snippet": "",
+                })
+
         google_links = [item.get("link") for item in google_results if isinstance(item, dict) and item.get("link")]
 
         google_jina_data, naver_jina_data = await asyncio.gather(
@@ -64,6 +84,17 @@ async def parallel_search_node(state: MainTopicState):
         )
         google_jina_data = google_jina_data if isinstance(google_jina_data, list) else []
         naver_jina_data = naver_jina_data if isinstance(naver_jina_data, list) else []
+
+        # Jina가 반환한 title/url로 reference_sources 보강 (snippet은 content[:200])
+        for jr in (google_jina_data + naver_jina_data):
+            if isinstance(jr, dict) and jr.get("url"):
+                # 이미 같은 URL이 있으면 title/snippet 보강만
+                existing = next((r for r in reference_sources if r.get("url") == jr.get("url")), None)
+                if existing:
+                    if not existing.get("title") and jr.get("title"):
+                        existing["title"] = jr.get("title")
+                    if not existing.get("snippet") and jr.get("content"):
+                        existing["snippet"] = (jr.get("content") or "")[:200]
 
         results = await asyncio.gather(
             get_data_in_jina_list(jina_response_list=google_jina_data),
@@ -81,7 +112,7 @@ async def parallel_search_node(state: MainTopicState):
     except Exception:
         response_content_list = []
 
-    return {"main_topic": response_content_list}
+    return {"main_topic": response_content_list, "reference_sources": reference_sources}
 
 
 async def input_document_node(state: MainTopicState):
@@ -103,11 +134,26 @@ async def topic_generation_node(state: MainTopicState, config: RunnableConfig):
     main_topic = state.main_topic
 
     # Redis 및 LLM 주제문 생성부 비동기 처리
-    document_data = await get_document_as_sentence_list(redis_key = state.redis_original_id, redis_client = redis_client)
-    generate_response = await generate_main_topic_sentence(main_topic=main_topic, document_data=document_data)
+    document_data = await get_document_as_sentence_list(
+        redis_key=state.redis_original_id, redis_client=redis_client
+    )
 
-    # 데이터 추출 가공부 비동기 처리
-    final_response_list_dict = await extract_final_response_sentence_candidate(generate_response)
+    # LLM 호출은 토큰 한도/네트워크 등으로 실패할 수 있음 — 워크플로우는 종료시키되
+    # 사용자에게는 친화적 메시지로 안내
+    try:
+        generate_response = await generate_main_topic_sentence(
+            main_topic=main_topic, document_data=document_data
+        )
+        final_response_list_dict = await extract_final_response_sentence_candidate(
+            generate_response
+        )
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).error(
+            f"[topic_generation_node] 주제문 생성 실패: {type(e).__name__}: {e}"
+        )
+        # 빈 리스트로 마무리 — 상위 노드가 final_response를 보고 안내 분기
+        final_response_list_dict = []
 
     update_data = {
         "final_response": final_response_list_dict

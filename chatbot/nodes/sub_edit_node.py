@@ -1,3 +1,4 @@
+import logging
 import re
 from typing import List
 from langchain_core.runnables import RunnableConfig
@@ -9,6 +10,8 @@ from chatbot.langchain_service.repos.redis_common_repo import render_html_with_h
 from chatbot.langchain_service.tools import edit_tool_by_negative_sentence_not_reason
 from chatbot.config.llm import fast_model
 from chatbot.states.state import EditState
+
+logger = logging.getLogger(__name__)
 
 
 def _split_to_sentences(doc_list: List[str]) -> List[str]:
@@ -78,21 +81,21 @@ async def _fallback_edit_by_internal_llm(
 
 # 1. 노드 함수를 async def로 변경
 async def edit_node_by_negative_main_topic(state: EditState, config: RunnableConfig):
-    print("edit_서브 그래프의 edit_node_by_negative_main_topic 노드 진입 ")
+    logger.info("edit_서브 그래프의 edit_node_by_negative_main_topic 노드 진입 ")
     redis_client = config["configurable"].get("redis_client")
 
-    print(f"edit_state의 적용 여부 확인 {state}")
+    logger.debug(f"edit_state의 적용 여부 확인 {state}")
     # 2. Redis 데이터 조회 도구를 비동기(await)로 호출
     original_document_list: List[str] = await get_document_as_sentence_list(
         redis_key = state.redis_original_key,
         redis_client = redis_client
     )
     negative_data = state.negative_sentence_list
-    print(f"edit_node의 negative_data : {negative_data}")
+    logger.debug(f"edit_node의 negative_data : {negative_data}")
 
     # 전체 텍스트를 하나로 합쳐서 부정문을 직접 제거 (청크 경계 문제 회피)
     full_text = " ".join(s.strip() for s in original_document_list if s.strip())
-    print(f"edit_node의 full_text (길이={len(full_text)}): {full_text[:200]}...")
+    logger.debug(f"edit_node의 full_text (길이={len(full_text)}): {full_text[:200]}...")
 
     negative_texts = []
     for neg in (negative_data or []):
@@ -107,17 +110,17 @@ async def edit_node_by_negative_main_topic(state: EditState, config: RunnableCon
             full_text = full_text.replace(neg_text, "")
             removed_count += 1
             actually_removed.append(neg_text)
-            print(f"edit_node: 부정문 제거 → '{neg_text[:60]}'")
+            logger.debug(f"edit_node: 부정문 제거 → '{neg_text[:60]}'")
 
     # 연속 공백 정리
     full_text = re.sub(r'\s{2,}', ' ', full_text).strip()
-    print(f"edit_node: {removed_count}개 부정문 제거, 결과 텍스트 길이={len(full_text)}")
+    logger.info(f"edit_node: {removed_count}개 부정문 제거, 결과 텍스트 길이={len(full_text)}")
 
     # 문장 단위로 분리하여 HTML 변환 (폴백용)
     edited_sentences = _split_to_sentences([full_text])
     edit_document_list = []
     edited_html = "".join(f"<p>{s}</p>" for s in edited_sentences if s.strip())
-    print(f"edit_node의 edited_html 생성 완료: 길이={len(edited_html)}")
+    logger.info(f"edit_node의 edited_html 생성 완료: 길이={len(edited_html)}")
 
     update_data = {
         "edit_document_list": edit_document_list,

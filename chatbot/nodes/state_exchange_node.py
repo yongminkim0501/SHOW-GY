@@ -20,12 +20,15 @@ async def transform_from_sub(state: dict) -> dict:
     if isinstance(state, dict):
         # state.get() 대신 안전한 접근 또는 dict direct access
         final_data = state.get("final_response")
+        ref_sources = state.get("reference_sources") or []
     else:
         final_data = getattr(state, "final_response", None)
+        ref_sources = getattr(state, "reference_sources", None) or []
 
     return {
         "response_type": "selection_main_topic",
         "final_response": final_data,
+        "reference_sources": ref_sources,
     }
 
 def _get(state, key: str, default=None):

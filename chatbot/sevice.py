@@ -547,6 +547,14 @@ async def exception(config):
     }
 
 async def chatbot_request(db, redis_client, request: ChatRequest):
+    import time
+    from chatbot.metrics import track_action, track_workflow_node
+    from chatbot.handlers.simple_handlers import (
+        classify_intent, handle_summary, handle_qa, handle_general_chat,
+        handle_apply_leader_style,
+        extract_text_from_delta,
+    )
+
     config = {
         "configurable": {
             "thread_id": request.thread_id or "",
@@ -558,23 +566,94 @@ async def chatbot_request(db, redis_client, request: ChatRequest):
     if not request.action:
         raise ActionError()
 
-    if request.action == "first":
-        response = await first_action(request = request, config = config)
+    track_action(request.action)
+    _start = time.time()
+
+    def _doc_text() -> str:
+        return extract_text_from_delta(request.delta_document) or (request.document or "")
+
+    async def _dispatch_simple(intent: str):
+        """summary/qa/general_chat/apply_leader_style simple handler 호출."""
+        query = request.query or ""
+        if intent == "SUMMARY":
+            return await handle_summary(query, _doc_text())
+        if intent == "QA":
+            return await handle_qa(query, _doc_text())
+        if intent == "GENERAL_CHAT":
+            return await handle_general_chat(query)
+        if intent == "APPLY_LEADER_STYLE":
+            return await handle_apply_leader_style(
+                query=query,
+                document_text=_doc_text(),
+                style_profile=getattr(request, "style_profile", "") or "",
+            )
+        return None
+
+    if request.action == "summary":
+        response = await _dispatch_simple("SUMMARY")
+    elif request.action == "qa":
+        response = await _dispatch_simple("QA")
+    elif request.action == "general_chat":
+        response = await _dispatch_simple("GENERAL_CHAT")
+
+    elif request.action == "first":
+        # first action: 2단계 분류로 불필요한 LLM 호출 제거
+        # Step 1: 키워드 빠른 매칭 (LLM 호출 없이 simple handler 대상 판별)
+        from chatbot.handlers.simple_handlers import _LEADER_STYLE_KEYWORDS
+        q = (request.query or "").strip()
+        q_lower = q.lower()
+
+        fast_intent = None
+        # 팀장 스타일 — 키워드 즉시 매칭
+        if any(k.lower() in q_lower for k in _LEADER_STYLE_KEYWORDS):
+            fast_intent = "APPLY_LEADER_STYLE"
+        # 요약 패턴
+        elif any(kw in q_lower for kw in ("요약", "줄여", "핵심만", "한 줄로")):
+            fast_intent = "SUMMARY"
+        # 인사/감사 패턴
+        elif q_lower in ("안녕", "안녕하세요", "고마워", "감사", "도움말", "help"):
+            fast_intent = "GENERAL_CHAT"
+        # 워크플로우 직행 패턴 (classify_intent LLM 호출 스킵 — 3초 절약)
+        elif any(kw in q_lower for kw in ("분석", "주제", "이상한", "부정문", "어색한", "찾아줘", "검토")):
+            fast_intent = "WORKFLOW"
+
+        if fast_intent == "WORKFLOW":
+            # 워크플로우 직행 — classify_intent 스킵
+            response = await first_action(request=request, config=config)
+        elif fast_intent:
+            # 키워드 매칭 성공 → LLM 호출 없이 simple handler
+            simple_response = await _dispatch_simple(fast_intent)
+            response = simple_response if simple_response is not None else await first_action(
+                request=request, config=config
+            )
+        else:
+            # 애매한 query → LLM 분류 필요
+            intent = await classify_intent(q)
+            if intent in ("SUMMARY", "QA", "GENERAL_CHAT", "APPLY_LEADER_STYLE"):
+                simple_response = await _dispatch_simple(intent)
+                response = simple_response if simple_response is not None else await first_action(
+                    request=request, config=config
+                )
+            else:
+                # MAIN_TOPIC/NEGATIVE/EDIT/EXCEPTION → 바로 workflow
+                response = await first_action(request=request, config=config)
 
     elif request.action == "selection_main_topic":
-        response = await selection_main_topic(request = request, config = config)
+        response = await selection_main_topic(request=request, config=config)
 
     elif request.action == "selection_negative_topic":
-        response = await selection_negative_topic(request = request, config = config)
+        response = await selection_negative_topic(request=request, config=config)
 
     elif request.action == "edit_document":
-        response = await edit_document(config = config)
+        response = await edit_document(config=config)
 
     elif request.action == "exception":
-        response = await exception(config = config)
+        response = await exception(config=config)
 
-    else :
+    else:
         raise ActionError()
+
+    track_workflow_node(f"action_{request.action}", time.time() - _start)
 
     # response에서 response_type과 message 추출
     response_type = response.get("response_type", "")
