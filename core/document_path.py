@@ -161,6 +161,39 @@ def move_file_to_user_trash(source_path: str, team_id: str, user_id: str) -> str
     except Exception as e:
         raise DocumentPathError(detail=f"파일 이동 중 오류 발생: {str(e)}")
 
+
+def restore_file_from_user_trash(source_path: str, team_id: str, user_id: str) -> str:
+    """
+    휴지통 폴더의 파일을 사용자 drafts 폴더로 복원.
+    반환값은 복원된 파일의 절대 경로 문자열.
+    """
+    _validate_safe_name(team_id, "team_id")
+    _validate_safe_name(user_id, "user_id")
+    src = _validate_path_within_base(Path(source_path))
+    if not src.exists():
+        raise DocumentPathError(detail=f"휴지통 파일이 존재하지 않습니다: {source_path}")
+
+    drafts_dir = _validate_path_within_base(
+        BASE_DIR / "teams" / team_id / "members" / user_id / "drafts"
+    )
+    drafts_dir.mkdir(parents=True, exist_ok=True)
+
+    # trash 이동 시 붙은 uuid prefix(32자리 hex + "_") 제거하여 원래 이름 추정
+    original_name = src.name
+    if len(original_name) > 33 and original_name[32] == "_":
+        try:
+            int(original_name[:32], 16)
+            original_name = original_name[33:]
+        except ValueError:
+            pass
+
+    dest = drafts_dir / f"{uuid.uuid4().hex}_{original_name}"
+    try:
+        shutil.move(str(src), str(dest))
+        return str(dest)
+    except Exception as e:
+        raise DocumentPathError(detail=f"파일 복원 중 오류 발생: {str(e)}")
+
 def move_document(target_path:str, move_path:str)->bool:
     """
     document의 위치를 이동해야 할 경우 사용

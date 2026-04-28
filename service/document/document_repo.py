@@ -6,7 +6,7 @@ from sqlalchemy.types import Integer
 from sqlalchemy.orm import aliased
 from bs4 import BeautifulSoup
 
-from models import Document, DocumentRelation, RecentDocument, AllTrashDocument, UserTeam, ApproverPreference, DocumentProfile
+from models import Document, DocumentRelation, RecentDocument, AllTrashDocument, UserTeam, ApproverPreference, DocumentProfile, PDFDocumentMetaData
 from schemas import DocumentDataSchema
 
 class DocumentRepository:
@@ -91,18 +91,31 @@ class DocumentRepository:
             stmt_trash = delete(AllTrashDocument).where(
                 (AllTrashDocument.document_id.in_(int_ids)) & (AllTrashDocument.user_id == user_id)
             )
-            stmt_document = delete(Document).where(Document.id.in_(int_ids))
             stmt_relation = delete(DocumentRelation).where(
                 (DocumentRelation.document_id.in_(int_ids)) & (DocumentRelation.creator_id == user_id)
             )
             stmt_recent = delete(RecentDocument).where(
                 (RecentDocument.document_id.in_(int_ids)) & (RecentDocument.user_id == user_id)
             )
+            # 연관 메타/프로파일 정리 (FK 미설정이라 명시적으로 삭제)
+            stmt_profile = delete(DocumentProfile).where(DocumentProfile.document_id.in_(int_ids))
+            stmt_metadata = delete(PDFDocumentMetaData).where(PDFDocumentMetaData.document_id.in_(int_ids))
+            # 복사본의 source_document_id가 dangling reference가 되지 않도록 NULL 처리
+            stmt_unlink_copies = (
+                update(Document)
+                .where(Document.source_document_id.in_(int_ids))
+                .values(source_document_id=None)
+            )
+            stmt_document = delete(Document).where(Document.id.in_(int_ids))
 
-            await self.db.execute(stmt_document)
-            await self.db.execute(stmt_relation)
+            # 자식 row 먼저, 그 다음 본체 순서로 실행 (FK 없어도 일관성 유지)
             await self.db.execute(stmt_trash)
+            await self.db.execute(stmt_relation)
             await self.db.execute(stmt_recent)
+            await self.db.execute(stmt_profile)
+            await self.db.execute(stmt_metadata)
+            await self.db.execute(stmt_unlink_copies)
+            await self.db.execute(stmt_document)
             await self.db.commit()
             return True
 
@@ -127,6 +140,45 @@ class DocumentRepository:
             )
             self.db.add(trash)
 
+            await self.db.commit()
+        except Exception:
+            await self.db.rollback()
+            raise
+
+    async def move_to_trash_atomic(self, user_id: str, document_id: int, new_path: str) -> None:
+        """휴지통 이동을 단일 트랜잭션으로 처리.
+        - file_path 갱신, AllTrashDocument 등록, is_delete=True
+        - 중간 실패 시 모두 롤백되어 부분 상태가 남지 않음.
+        """
+        try:
+            stmt_path = (
+                update(Document)
+                .where(Document.id == document_id)
+                .values(file_path=new_path, is_delete=True)
+            )
+            await self.db.execute(stmt_path)
+            self.db.add(AllTrashDocument(user_id=user_id, document_id=document_id))
+            await self.db.commit()
+        except Exception:
+            await self.db.rollback()
+            raise
+
+    async def restore_from_trash_atomic(self, user_id: str, document_id: int, new_path: str) -> None:
+        """휴지통 복원을 단일 트랜잭션으로 처리.
+        - file_path 갱신(trash → drafts), is_delete=False, AllTrashDocument 제거
+        """
+        try:
+            stmt_doc = (
+                update(Document)
+                .where(Document.id == document_id)
+                .values(is_delete=False, file_path=new_path)
+            )
+            stmt_trash = delete(AllTrashDocument).where(
+                (AllTrashDocument.document_id == document_id)
+                & (AllTrashDocument.user_id == user_id)
+            )
+            await self.db.execute(stmt_doc)
+            await self.db.execute(stmt_trash)
             await self.db.commit()
         except Exception:
             await self.db.rollback()
@@ -336,10 +388,17 @@ class DocumentRepository:
         """문서 접근 권한 검증.
         - creator 또는 approver 본인
         - 또는 같은 팀(UserTeam)의 멤버
+        - 휴지통(is_delete=True) 문서는 접근 불가 (휴지통 라우트에서 별도 조회)
         """
         stmt = (
             select(DocumentRelation.creator_id, DocumentRelation.approver_id, DocumentRelation.team_id)
-            .where(DocumentRelation.document_id == document_id)
+            .join(Document, Document.id == DocumentRelation.document_id)
+            .where(
+                and_(
+                    DocumentRelation.document_id == document_id,
+                    Document.is_delete == False,
+                )
+            )
         )
         result = await self.db.execute(stmt)
         row = result.first()

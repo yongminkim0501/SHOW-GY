@@ -336,11 +336,11 @@ class ChatBotService:
         return result
 
     async def delete_dialog_by_document(self, document_id: str):
-        """문서 삭제 시 해당 문서의 모든 대화 내역(Redis + DB) 정리"""
+        """문서 삭제 시 해당 문서의 모든 대화 내역(Redis + DB + AI 체크포인트) 정리"""
         # 1. DB에서 세션 삭제하고 session_id 목록 확보
         session_ids = await self.repo.delete_sessions_by_document(document_id=str(document_id))
 
-        # 2. Redis에서 대화 내역 삭제 (키 패턴: dialog:*:{document_id}:*)
+        # 2. Redis에서 대화 내역 삭제 (키 패턴: dialog:{session_key})
         for sid in session_ids:
             redis_key = f"dialog:{sid}"
             try:
@@ -348,6 +348,25 @@ class ChatBotService:
             except Exception as e:
                 logger.warning(
                     f"[chatbot] Redis 세션 삭제 실패 key={redis_key}: {type(e).__name__}: {e}"
+                )
+
+        # 3. AI 서버에 LangGraph 체크포인트 정리 요청 (실패해도 백엔드 흐름은 계속)
+        if session_ids:
+            try:
+                cleanup_url = f"{settings.SERVER_URL}/api/v1/chatbot/cleanup-sessions"
+                client = _get_http_client()
+                resp = await client.post(
+                    cleanup_url,
+                    json={"thread_ids": session_ids},
+                    timeout=10.0,
+                )
+                if resp.status_code != 200:
+                    logger.warning(
+                        f"[chatbot] AI cleanup 응답 비정상: status={resp.status_code} body={resp.text[:200]}"
+                    )
+            except Exception as e:
+                logger.warning(
+                    f"[chatbot] AI cleanup 호출 실패: {type(e).__name__}: {e}"
                 )
 
         return len(session_ids)
