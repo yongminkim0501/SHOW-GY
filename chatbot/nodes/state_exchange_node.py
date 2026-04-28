@@ -1,3 +1,7 @@
+import logging
+
+logger = logging.getLogger(__name__)
+
 from langchain_core.runnables import RunnableConfig
 from chatbot.states.state import LangGraphState, ExceptionState, NegativeState
 from chatbot.langchain_service.repos.redis_common_repo import render_html_with_highlights
@@ -26,12 +30,15 @@ async def transform_from_sub(state: dict) -> dict:
     if isinstance(state, dict):
         # state.get() 대신 안전한 접근 또는 dict direct access
         final_data = state.get("final_response")
+        ref_sources = state.get("reference_sources") or []
     else:
         final_data = getattr(state, "final_response", None)
+        ref_sources = getattr(state, "reference_sources", None) or []
 
     return {
         "response_type": "selection_main_topic",
         "final_response": final_data,
+        "reference_sources": ref_sources,
     }
 
 def _get(state, key: str, default=None):
@@ -47,19 +54,19 @@ async def transform_main_to_negative(state: LangGraphState) -> dict:
     # 주제문 선택 후: selected_topic_id로 final_response(주제문 리스트)에서 선택된 주제문 텍스트 추출
     sid = _get(state, "selected_topic_id", "") or ""
     fr = _get(state, "final_response")
-    print(f"[부정문] transform_main_to_negative: redis_original_key={redis_original_key!r}, main_topic(초기)={main_topic[:80]!r}..., selected_topic_id={sid!r}, final_response type={type(fr).__name__}, len={len(fr) if isinstance(fr, (list, dict)) else 'N/A'}")
+    logger.debug(f"[부정문] transform_main_to_negative: redis_original_key={redis_original_key!r}, main_topic(초기)={main_topic[:80]!r}..., selected_topic_id={sid!r}, final_response type={type(fr).__name__}, len={len(fr) if isinstance(fr, (list, dict)) else 'N/A'}")
     if not main_topic:
         if isinstance(fr, list) and sid:
             for i, item in enumerate(fr):
                 if isinstance(item, dict):
                     kid = item.get("key_id")
-                    print(f"[부정문]   final_response[{i}] key_id={kid!r}, match={kid == sid}")
+                    logger.debug(f"[부정문]   final_response[{i}] key_id={kid!r}, match={kid == sid}")
                     if kid == sid:
                         main_topic = item.get("main_topic_sentence") or item.get("topic") or ""
-                        print(f"[부정문]   매칭됨 → main_topic={main_topic[:80]!r}...")
+                        logger.debug(f"[부정문]   매칭됨 → main_topic={main_topic[:80]!r}...")
                         break
         else:
-            print(f"[부정문]   main_topic 미설정: fr is list={isinstance(fr, list)}, sid 비어있음={not sid}")
+            logger.debug(f"[부정문]   main_topic 미설정: fr is list={isinstance(fr, list)}, sid 비어있음={not sid}")
 
     return {
         "main_topic": main_topic,
@@ -102,9 +109,9 @@ async def transform_main_from_negative(state: NegativeState, config: RunnableCon
                 negative_indices=negative_indices,
                 edits=None  # 부정문 선정 단계에서는 편집 없음
             )
-            print(f"[부정문] highlighted_html 생성 완료: 길이={len(highlighted_html)}, 부정문 인덱스={negative_indices}")
+            logger.debug(f"[부정문] highlighted_html 생성 완료: 길이={len(highlighted_html)}, 부정문 인덱스={negative_indices}")
         except Exception as e:
-            print(f"[부정문] highlighted_html 생성 실패: {e}")
+            logger.debug(f"[부정문] highlighted_html 생성 실패: {e}")
     
     # final_data에 highlighted_html 추가
     if isinstance(final_data, dict):
@@ -154,12 +161,14 @@ async def transform_negative_to_edit(state: LangGraphState) -> dict:
         elif isinstance(sentences, dict):
             negative_sentences = [sentences] if sentences else []
 
-    # 사용자가 선택한 부정문이 있다면 편집 대상을 해당 문장으로 좁힌다.
+    # 사용자가 선택한 부정문이 있다면 편집 대상을 해당 문장(들)으로 좁힌다.
+    # selected_negative_id는 단일("3") 또는 다중("1,3,5") 쉼표 구분 문자열을 모두 지원.
     if selected_negative_id:
+        selected_set = {s.strip() for s in str(selected_negative_id).split(",") if s.strip()}
         filtered_negative_sentences = [
             item
             for item in negative_sentences
-            if str(item.get("id", "")) == str(selected_negative_id)
+            if str(item.get("id", "")) in selected_set
         ]
         if filtered_negative_sentences:
             negative_sentences = filtered_negative_sentences
@@ -178,10 +187,12 @@ async def transform_negative_to_edit(state: LangGraphState) -> dict:
 async def transform_main_from_edit(state: dict) -> dict:
     # 서브 그래프 결과(state)에서 편집된 응답 추출
     final_edit = state.get("final_edit_response") if isinstance(state, dict) else getattr(state, "final_edit_response", None)
-    print(f"[편집] transform_from_edit: final_edit_response type={type(final_edit).__name__}, len={len(final_edit) if isinstance(final_edit, (list, dict)) else 'N/A'}")
+    removed = state.get("removed_sentences") if isinstance(state, dict) else getattr(state, "removed_sentences", [])
+    logger.debug(f"[편집] transform_from_edit: final_edit_response type={type(final_edit).__name__}, removed_sentences={len(removed) if removed else 0}개")
     update_data = {
         "response_type": "final_edit",
-        "final_response": final_edit
+        "final_response": final_edit,
+        "removed_sentences": removed or [],
     }
     return update_data
 

@@ -6,6 +6,8 @@ load_dotenv()
 
 class Settings(BaseSettings):
     API_V1_STR: str = "/api/v1"
+    ENV: str = "local"
+    CORS_ORIGINS: str = "*"
 
     @property
     def MEDIA_DIR(self) -> str:
@@ -55,11 +57,40 @@ class Settings(BaseSettings):
 
     GROQ_API_KEY : str
 
-    HEAVY_MODEL: str = "llama-3.3-70b-versatile"
-    LIGHT_MODEL: str = "llama-3.1-8b-instant"
+    # LLM 백엔드 선택: "groq" | "gemini"
+    LLM_PROVIDER: str = "gemini"
+
+    # Groq용 모델
+    GROQ_HEAVY_MODEL: str = "llama-3.3-70b-versatile"
+    GROQ_LIGHT_MODEL: str = "llama-3.1-8b-instant"
+
+    # Gemini용 모델 (무료 한도 1M TPM, 1500 RPD)
+    # gemini-2.0-flash는 신규 사용자에게 닫혔으므로 2.5 계열 사용
+    GEMINI_HEAVY_MODEL: str = "gemini-2.5-flash"
+    GEMINI_LIGHT_MODEL: str = "gemini-2.5-flash"
+
+    # 하위 호환 (기존 코드가 settings.HEAVY_MODEL을 참조해도 동작하도록)
+    @property
+    def HEAVY_MODEL(self) -> str:
+        return self.GEMINI_HEAVY_MODEL if self.LLM_PROVIDER == "gemini" else self.GROQ_HEAVY_MODEL
+
+    @property
+    def LIGHT_MODEL(self) -> str:
+        return self.GEMINI_LIGHT_MODEL if self.LLM_PROVIDER == "gemini" else self.GROQ_LIGHT_MODEL
+
+    # Gemini API 키 (없으면 GOOGLE_SEARCH_API_KEY 재사용 — 같은 GCP 프로젝트인 경우)
+    GOOGLE_API_KEY: str = ""
+
+    @property
+    def EFFECTIVE_GOOGLE_API_KEY(self) -> str:
+        return self.GOOGLE_API_KEY or self.GOOGLE_SEARCH_API_KEY
+
+    # OpenAI 모델 (model_router의 openai 백엔드용)
     OPENAI_CHAT_MODEL: str = "gpt-4o"
     OPENAI_MINI_MODEL: str = "gpt-4o-mini"
 
+    # Task 기반 모델 라우팅 (chatbot/config/model_router.py 참조)
+    # NOTE: model_router는 현재 groq/openai/internal 만 지원. LLM_PROVIDER=gemini는 별도 통합 작업 필요.
     MODEL_BACKEND_DEFAULT: str = "groq"
     MODEL_BACKEND_DEFAULT_FAST: str = ""
     MODEL_BACKEND_DEFAULT_HEAVY: str = ""
@@ -87,6 +118,7 @@ class Settings(BaseSettings):
     MODEL_NAME_HTML_RENDER: str = ""
     MODEL_NAME_EXCEPTION: str = ""
 
+    # 사내(internal) 모델 (model_router의 internal 백엔드용)
     INTERNAL_MODEL_BASE_URL: str = ""
     INTERNAL_MODEL_API_KEY: str = "test"
     INTERNAL_MODEL_NAME: str = ""

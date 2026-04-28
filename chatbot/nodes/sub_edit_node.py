@@ -1,97 +1,30 @@
+import logging
+import re
 from typing import List
 from langchain_core.runnables import RunnableConfig
 from langchain_core.output_parsers import JsonOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 
-from chatbot.config.model_router import get_chat_model
 from chatbot.langchain_service.repos import get_document_as_sentence_list
 from chatbot.langchain_service.repos.redis_common_repo import render_html_with_highlights
 from chatbot.langchain_service.tools import edit_tool_by_negative_sentence_not_reason
+from chatbot.config.model_router import get_chat_model
 from chatbot.states.state import EditState
 
-
-def _normalize_sentence_text(value) -> str:
-    if value is None:
-        return ""
-    return " ".join(str(value).split()).strip()
+logger = logging.getLogger(__name__)
 
 
-def _resolve_allowed_edit_indices(
-    negative_data: List[dict],
-    original_document_list: List[str],
-) -> set[int]:
-    allowed_indices: set[int] = set()
-    for item in negative_data or []:
-        if not isinstance(item, dict):
-            continue
-
-        raw_id = item.get("id", item.get("sentence_idx"))
-        if raw_id not in (None, ""):
-            try:
-                candidate_index = int(str(raw_id))
-                if 0 <= candidate_index < len(original_document_list):
-                    allowed_indices.add(candidate_index)
-                    continue
-            except (TypeError, ValueError):
-                pass
-
-        sentence = _normalize_sentence_text(item.get("sentence"))
-        if not sentence:
-            continue
-        for index, original_sentence in enumerate(original_document_list):
-            if _normalize_sentence_text(original_sentence) == sentence:
-                allowed_indices.add(index)
-                break
-
-    return allowed_indices
-
-
-def _normalize_edit_document_list(
-    edit_document_list,
-    *,
-    original_document_list: List[str],
-    allowed_indices: set[int] | None = None,
-) -> List[dict]:
-    if not isinstance(edit_document_list, list):
-        return []
-
-    normalized_edits: List[dict] = []
-    seen_indices: set[int] = set()
-
-    for item in edit_document_list:
-        if not isinstance(item, dict):
-            continue
-
-        raw_index = item.get("sentence_idx", item.get("index"))
-        try:
-            sentence_idx = int(str(raw_index))
-        except (TypeError, ValueError):
-            continue
-
-        if sentence_idx < 0 or sentence_idx >= len(original_document_list):
-            continue
-        if allowed_indices is not None and sentence_idx not in allowed_indices:
-            continue
-        if sentence_idx in seen_indices:
-            continue
-
-        edited_sentence = _normalize_sentence_text(
-            item.get("editted_sentence", item.get("edited_sentence"))
-        )
-        if not edited_sentence:
-            continue
-        if edited_sentence == _normalize_sentence_text(original_document_list[sentence_idx]):
-            continue
-
-        normalized_edits.append(
-            {
-                "sentence_idx": sentence_idx,
-                "editted_sentence": edited_sentence,
-            }
-        )
-        seen_indices.add(sentence_idx)
-
-    return normalized_edits
+def _split_to_sentences(doc_list: List[str]) -> List[str]:
+    """긴 텍스트 청크를 개별 문장으로 분리."""
+    sentences = []
+    for chunk in doc_list:
+        # 마침표/물음표/느낌표 뒤에서 분리 (단, 약어 등은 고려)
+        parts = re.split(r'(?<=[.?!])\s+', chunk.strip())
+        for part in parts:
+            part = part.strip()
+            if part:
+                sentences.append(part)
+    return sentences
 
 
 async def edit_dispatcher_node(state: EditState):
@@ -125,7 +58,7 @@ async def _fallback_edit_by_internal_llm(
 
 출력 형식:
 [
-  {"sentence_idx": 0, "editted_sentence": "수정 문장"}
+  {"sentence_idx": 0, "edited_sentence": "수정 문장"}
 ]
 """),
         ("human", """
@@ -148,66 +81,51 @@ async def _fallback_edit_by_internal_llm(
 
 # 1. 노드 함수를 async def로 변경
 async def edit_node_by_negative_main_topic(state: EditState, config: RunnableConfig):
-    print("edit_서브 그래프의 edit_node_by_negative_main_topic 노드 진입 ")
+    logger.info("edit_서브 그래프의 edit_node_by_negative_main_topic 노드 진입 ")
     redis_client = config["configurable"].get("redis_client")
 
-    print(f"edit_state의 적용 여부 확인 {state}")
+    logger.debug(f"edit_state의 적용 여부 확인 {state}")
     # 2. Redis 데이터 조회 도구를 비동기(await)로 호출
     original_document_list: List[str] = await get_document_as_sentence_list(
         redis_key = state.redis_original_key,
         redis_client = redis_client
     )
-    print(f"edit_node의 original_document_list : {original_document_list}")
     negative_data = state.negative_sentence_list
-    allowed_indices = (
-        _resolve_allowed_edit_indices(negative_data, original_document_list)
-        if negative_data
-        else None
-    )
-    print(f"edit_node의 negative_data : {negative_data}")
-    if state.use_internal_llm or not negative_data:
-        edit_document_list = await _fallback_edit_by_internal_llm(
-            original_document_list=original_document_list,
-            style_profile=state.style_profile,
-        )
-    else:
-        try:
-            edit_document_list = await edit_tool_by_negative_sentence_not_reason(
-                original_document_list=original_document_list,
-                negative_data=negative_data,
-                style_profile=state.style_profile,
-            )
-        except Exception:
-            edit_document_list = await _fallback_edit_by_internal_llm(
-                original_document_list=original_document_list,
-                style_profile=state.style_profile,
-            )
-    edit_document_list = _normalize_edit_document_list(
-        edit_document_list,
-        original_document_list=original_document_list,
-        allowed_indices=allowed_indices,
-    )
-    print(f"edit_node의 edit_document_list: {edit_document_list}")
-    
-    # 수정된 HTML 렌더링
-    edited_html = ""
-    try:
-        edited_html = await render_html_with_highlights(
-            redis_key=state.redis_original_key,
-            redis_client=redis_client,
-            negative_indices=None,  # 편집 완료 후에는 빨간 밑줄 없음
-            edits=edit_document_list  # 수정 사항 적용
-        )
-        print(f"edit_node의 edited_html 생성 완료: 길이={len(edited_html)}")
-    except Exception as e:
-        print(f"edit_node의 edited_html 생성 실패: {e}")
-        # 실패 시 문장 리스트를 HTML로 간단히 변환
-        edited_full_document = _apply_edits_to_document(original_document_list, edit_document_list)
-        edited_html = "<br>".join(edited_full_document)
-    
+    logger.debug(f"edit_node의 negative_data : {negative_data}")
+
+    # 전체 텍스트를 하나로 합쳐서 부정문을 직접 제거 (청크 경계 문제 회피)
+    full_text = " ".join(s.strip() for s in original_document_list if s.strip())
+    logger.debug(f"edit_node의 full_text (길이={len(full_text)}): {full_text[:200]}...")
+
+    negative_texts = []
+    for neg in (negative_data or []):
+        neg_sentence = neg.get("sentence", "") if isinstance(neg, dict) else str(neg)
+        if neg_sentence.strip():
+            negative_texts.append(neg_sentence.strip())
+
+    removed_count = 0
+    actually_removed = []
+    for neg_text in negative_texts:
+        if neg_text in full_text:
+            full_text = full_text.replace(neg_text, "")
+            removed_count += 1
+            actually_removed.append(neg_text)
+            logger.debug(f"edit_node: 부정문 제거 → '{neg_text[:60]}'")
+
+    # 연속 공백 정리
+    full_text = re.sub(r'\s{2,}', ' ', full_text).strip()
+    logger.info(f"edit_node: {removed_count}개 부정문 제거, 결과 텍스트 길이={len(full_text)}")
+
+    # 문장 단위로 분리하여 HTML 변환 (폴백용)
+    edited_sentences = _split_to_sentences([full_text])
+    edit_document_list = []
+    edited_html = "".join(f"<p>{s}</p>" for s in edited_sentences if s.strip())
+    logger.info(f"edit_node의 edited_html 생성 완료: 길이={len(edited_html)}")
+
     update_data = {
         "edit_document_list": edit_document_list,
-        "final_edit_response": edited_html  # 수정된 HTML 반환
+        "final_edit_response": edited_html,
+        "removed_sentences": actually_removed,  # 백엔드에서 Delta 서지컬 삭제용
     }
 
     return update_data
@@ -227,7 +145,7 @@ def _apply_edits_to_document(original_list: List[str], edits: List[dict]) -> Lis
     result = original_list.copy()
     for edit_item in edits:
         idx = edit_item.get("sentence_idx")
-        new_sentence = edit_item.get("editted_sentence", "")
+        new_sentence = edit_item.get("edited_sentence") or edit_item.get("editted_sentence") or ""
         if idx is not None and 0 <= idx < len(result):
             result[idx] = new_sentence
     return result

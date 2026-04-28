@@ -3,24 +3,24 @@ from typing import List, Any
 
 from langchain_core.output_parsers import JsonOutputParser
 
-from chatbot.config.model_router import get_chat_model
 from chatbot.prompts.prompt import generate_query_prompt, generate_main_topic_prompt
+from chatbot.config.model_router import get_chat_model
 from core.exceptions import JsonDecoderErrorCall
 from chatbot.langchain_service.repos import get_google_search_site_list_repo, get_jina_data, get_naver_list_repo
 
 
 # 1. 외부 API 연동 함수 비동기화
 async def get_naver_list(query: str) -> List[str]:
-    # 리포지토리 호출 시 await 적용
-    return await get_naver_list_repo(query=query)
+    result = await get_naver_list_repo(query=query)
+    return result if isinstance(result, list) else []
 
 
-async def get_google_list(query: str) -> List[str]:
-    # 리포지토리 호출 시 await 적용
+async def get_google_list(query: str) -> List[dict]:
+    """Google 검색 결과를 dict 리스트로 반환 (title, link, snippet 포함)."""
     response_dict_data = await get_google_search_site_list_repo(query=query)
-
-    links = [item.get("link") for item in response_dict_data]
-    return links
+    if not isinstance(response_dict_data, list):
+        return []
+    return response_dict_data
 
 
 # 2. LLM 호출 함수 비동기화 (ainvoke 사용)
@@ -41,6 +41,29 @@ async def get_url_content_by_jina(link_list) -> List[dict]:
     return await get_jina_data(urls=link_list)
 
 
+def _truncate_document_for_llm(document_data, max_chars: int = 8000):
+    """Groq TPM(6000) 한도 내로 문서 입력을 잘라낸다.
+    한국어 기준 8000자 ≈ 4000~4500 토큰 → 프롬프트/검색컨텍스트/출력 여유 확보."""
+    if isinstance(document_data, list):
+        truncated: list = []
+        total = 0
+        for sentence in document_data:
+            s = str(sentence)
+            if total + len(s) > max_chars:
+                break
+            truncated.append(sentence)
+            total += len(s)
+        if len(truncated) < len(document_data):
+            print(
+                f"[main_topic] 문서 길이 초과로 잘라냄: "
+                f"{len(document_data)} → {len(truncated)} 문장 ({total}자)"
+            )
+        return truncated
+    if isinstance(document_data, str):
+        return document_data[:max_chars]
+    return document_data
+
+
 async def generate_main_topic_sentence(main_topic, document_data) -> List[dict]:
     prompt = generate_main_topic_prompt
     parser = JsonOutputParser()
@@ -50,10 +73,13 @@ async def generate_main_topic_sentence(main_topic, document_data) -> List[dict]:
     chain = prompt | get_chat_model("main_topic") | parser
     search_context = str(main_topic) if main_topic else "검색 결과가 없습니다."
 
+    # 입력이 너무 길면 LLM 호출 전에 안전한 길이로 자르기 (Groq TPM 방어)
+    safe_document = _truncate_document_for_llm(document_data)
+
     # chain 호출 시 await ainvoke 적용 (prompt | fast_model | parser 이므로 결과는 이미 파싱된 list/dict)
     llm_response = await chain.ainvoke({
         "main_topic": search_context,
-        "document_data": document_data,
+        "document_data": safe_document,
         "format_instructions": format_instructions
     })
 

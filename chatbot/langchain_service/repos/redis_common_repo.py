@@ -540,7 +540,7 @@ async def render_html_with_highlights(
     if edits:
         for e in edits:
             idx = e.get("sentence_idx")
-            sentence = e.get("editted_sentence", "")
+            sentence = e.get("edited_sentence") or e.get("editted_sentence") or ""
             if idx is not None:
                 edit_dict[idx] = sentence
     
