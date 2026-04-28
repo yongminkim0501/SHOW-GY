@@ -4,7 +4,7 @@ from typing import List, Any
 from langchain_core.output_parsers import JsonOutputParser
 
 from chatbot.prompts.prompt import generate_query_prompt, generate_main_topic_prompt
-from chatbot.config.llm import fast_model
+from chatbot.config.model_router import get_chat_model
 from core.exceptions import JsonDecoderErrorCall
 from chatbot.langchain_service.repos import get_google_search_site_list_repo, get_jina_data, get_naver_list_repo
 
@@ -26,7 +26,7 @@ async def get_google_list(query: str) -> List[dict]:
 # 2. LLM 호출 함수 비동기화 (ainvoke 사용)
 async def generate_search_query(document: list[str], query: str) -> str:
     prompt = generate_query_prompt
-    chain = prompt | fast_model
+    chain = prompt | get_chat_model("search_query")
     # invoke -> ainvoke + await로 변경
     llm_response = await chain.ainvoke({
         "document": document,
@@ -70,7 +70,7 @@ async def generate_main_topic_sentence(main_topic, document_data) -> List[dict]:
 
     format_instructions = parser.get_format_instructions()
 
-    chain = prompt | fast_model | parser
+    chain = prompt | get_chat_model("main_topic") | parser
     search_context = str(main_topic) if main_topic else "검색 결과가 없습니다."
 
     # 입력이 너무 길면 LLM 호출 전에 안전한 길이로 자르기 (Groq TPM 방어)

@@ -8,7 +8,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from chatbot.langchain_service.repos import get_document_as_sentence_list
 from chatbot.langchain_service.repos.redis_common_repo import render_html_with_highlights
 from chatbot.langchain_service.tools import edit_tool_by_negative_sentence_not_reason
-from chatbot.config.llm import fast_model
+from chatbot.config.model_router import get_chat_model
 from chatbot.states.state import EditState
 
 logger = logging.getLogger(__name__)
@@ -71,7 +71,7 @@ async def _fallback_edit_by_internal_llm(
 수정이 필요한 문장만 JSON 리스트로 반환하세요.
 """),
     ])
-    chain = fallback_prompt | fast_model | parser
+    chain = fallback_prompt | get_chat_model("edit_fallback") | parser
     response_data = await chain.ainvoke({
         "original_document": original_document_list,
         "style_profile": style_profile or "",

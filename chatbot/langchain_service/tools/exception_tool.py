@@ -1,3 +1,5 @@
+import re
+
 import torch
 from sentence_transformers import SentenceTransformer, util
 
@@ -34,24 +36,76 @@ embedding_query = [
     "틀린 부분 고쳐줘", "어색한 문장 수정해줘", "문서 편집해줘", "내용 수정해줘",
     "이 문서를 평가하고 수정해줘", "문서 평가해줘", "글을 검토하고 수정해줘"
 ]
-model = SentenceTransformer('snunlp/KR-SBERT-V40K-klueNLI-augSTS')
 
 threshold = 0.6
+_MODEL_NAME = "snunlp/KR-SBERT-V40K-klueNLI-augSTS"
+_MODEL = None
+_MODEL_LOAD_FAILED = False
+
+
+def _get_model():
+    global _MODEL, _MODEL_LOAD_FAILED
+
+    if _MODEL is not None:
+        return _MODEL
+    if _MODEL_LOAD_FAILED:
+        return None
+
+    try:
+        _MODEL = SentenceTransformer(_MODEL_NAME)
+    except Exception as exc:
+        _MODEL_LOAD_FAILED = True
+        print(f"[exception_tool] SentenceTransformer 로드 실패, 휴리스틱 폴백 사용: {exc}")
+        _MODEL = None
+
+    return _MODEL
+
+
+def _tokenize(text: str) -> set[str]:
+    return set(re.findall(r"[가-힣A-Za-z0-9_]+", (text or "").lower()))
+
+
+def _fallback_similarity(user_text: str, references: list[str]) -> float:
+    user_tokens = _tokenize(user_text)
+    if not user_tokens:
+        return 0.0
+
+    best = 0.0
+    for reference in references:
+        reference_tokens = _tokenize(reference)
+        if not reference_tokens:
+            continue
+        union = user_tokens | reference_tokens
+        if not union:
+            continue
+        score = len(user_tokens & reference_tokens) / len(union)
+        best = max(best, score)
+    return best
+
 
 def default_embedding():
-    response = model.encode(embedding_query, convert_to_tensor = True)
-    return response
+    model = _get_model()
+    if model is None:
+        return embedding_query
+    return model.encode(embedding_query, convert_to_tensor=True)
+
 
 def get_embedding(data):
-    response = model.encode(data, convert_to_tensor = True)
-    return response
+    model = _get_model()
+    if model is None:
+        return data or ""
+    return model.encode(data or "", convert_to_tensor=True)
 
-def compare_threshold(score:float)->bool:
-    if score >= threshold:
-        return True
-    return False
+
+def compare_threshold(score: float) -> bool:
+    return score >= threshold
+
 
 def get_max_cos_operation(user_input_embedding, reference_embedding):
+    if isinstance(user_input_embedding, str) or isinstance(reference_embedding, list):
+        user_text = user_input_embedding if isinstance(user_input_embedding, str) else ""
+        references = reference_embedding if isinstance(reference_embedding, list) else embedding_query
+        return _fallback_similarity(user_text, references)
+
     cos_scores = util.cos_sim(user_input_embedding, reference_embedding)
-    max_score = torch.max(cos_scores).item()
-    return max_score
+    return torch.max(cos_scores).item()

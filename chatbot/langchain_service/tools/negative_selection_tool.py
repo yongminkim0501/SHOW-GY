@@ -2,7 +2,7 @@ from typing import List
 
 from langchain_core.output_parsers import JsonOutputParser
 
-from chatbot.config.llm import fast_model
+from chatbot.config.model_router import get_chat_model
 from chatbot.prompts.prompt import negative_selection_prompt
 from chatbot.langchain_service.repos import get_all_document_by_sentence_list
 
@@ -16,7 +16,7 @@ async def get_original_data(redis_original_key: str, redis_client):
 async def check_document_by_main_topic(main_topic: str, original_document: List[str]) -> dict:
     prompt = negative_selection_prompt
     parser = JsonOutputParser()
-    chain = prompt | fast_model | parser
+    chain = prompt | get_chat_model("negative_selection") | parser
 
     # 문서를 명시적으로 번호 매겨서 전달 (LLM이 인덱스를 정확히 파악하도록)
     numbered_document = "\n".join(

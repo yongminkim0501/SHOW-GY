@@ -7,7 +7,7 @@ from chatbot.prompts.prompt import decision_prompt, exception_handler_prompt
 from chatbot.states.state import RouteDecision, LangGraphState
 from chatbot.prompts.prompt import decision_prompt, html_response_template
 from chatbot.states.state import LangGraphState
-from chatbot.config.llm import fast_model
+from chatbot.config.model_router import get_chat_model
 from schemas.schema import CheckBanListResponse
 from chatbot.langchain_service.tools import first_start_call, check_ban_list, summarize_query_to_title
 
@@ -39,7 +39,7 @@ async def dispatcher_node(state: LangGraphState):
         return update_data
 
     prompt = decision_prompt
-    chain = prompt | fast_model
+    chain = prompt | get_chat_model("decision")
 
     response = await chain.ainvoke({
         "current_action": user_action,
@@ -133,7 +133,7 @@ async def response_node(state: LangGraphState, config: RunnableConfig):
             ("system", system_msg),
             ("human", "{input}"),
         ])
-        from chatbot.config.llm import heavy_model as llm
+        llm = get_chat_model("html_render")
         chain = prompt | llm
         result = await chain.ainvoke({"input": human_msg})
         content = result.content if hasattr(result, "content") else str(result)
@@ -171,7 +171,7 @@ def exception_node(state: LangGraphState, config = RunnableConfig):
     query = state.query
 
     # 예외 처리 프롬프트 실행
-    chain = exception_handler_prompt | fast_model
+    chain = exception_handler_prompt | get_chat_model("exception")
     history = getattr(state, "history", "이전 대화 없음")
 
     # LLM 호출 자체 실패 → GENERAL fallback

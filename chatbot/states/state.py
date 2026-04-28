@@ -22,7 +22,6 @@ class LangGraphState(BaseModel):
     classification : str | None = "first" # dispatcher 에서 필요
     selection_bool : bool = False
     selection : str | None = "" # 이게 굳이 selection한 주제문을 가져올 필요 없이, 문장의 번호로 유지하는 게 맞지 않나
-    negative_sentence_id : List[str] | None = None
     final_response : Any | None = None
     exception_next_action : Literal["RESTART", "EDIT", "GENERAL"] | None = None # Exception 노드에서 결정된 다음 행동
     # [추가] Dispatcher가 판단한 경로를 저장할 필드
@@ -50,6 +49,7 @@ class LangGraphState(BaseModel):
     approve_user : str = Field(default="")
     main_topic : str = Field(default="")
     selected_topic_id : str = Field(default="")  # 주제문 선택 시 설정 → 부정문 단계에서 main_topic 추출용
+    selected_negative_id : str = Field(default="")  # 사용자가 고른 부정문 ID (다중일 경우 "1,3,5" 쉼표 구분)
 
     redis_original_key : str = Field(default="")
 

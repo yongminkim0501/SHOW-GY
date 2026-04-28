@@ -9,7 +9,7 @@ from core.exceptions import ActionError
 
 logger = logging.getLogger(__name__)
 from schemas.schema import ChatRequest, LLMResponse
-from chatbot.config.llm import fast_model
+from chatbot.config.model_router import get_chat_model
 from chatbot.workflows.workflow import app as langgraph_app
 
 SUPPORTED_INTENTS = {"rewrite", "summarize", "insert", "delete", "tone_change"}
@@ -75,10 +75,21 @@ after_text: {after_text}
 
 def _is_editor_delta_request(request: ChatRequest) -> bool:
     return (
-        request.schema_version in {"1.0", "1.1"}
+        request.doc is not None
+        and request.doc.delta is not None
         and request.user_request is not None
         and request.cursor is not None
     )
+
+
+def resolve_request_mode(request: ChatRequest) -> str:
+    if request.mode in {"chat", "editor"}:
+        return request.mode
+    if request.schema_version in {"1.0", "1.1"}:
+        return "editor"
+    if _is_editor_delta_request(request):
+        return "editor"
+    return "chat"
 
 
 def _normalize_intent(request: ChatRequest) -> str:
@@ -167,7 +178,7 @@ async def _generate_edited_text(
         return ""
 
     try:
-        chain = delta_edit_prompt | fast_model
+        chain = delta_edit_prompt | get_chat_model("editor_delta")
         response = await chain.ainvoke(
             {
                 "intent": intent,

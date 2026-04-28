@@ -23,18 +23,18 @@ topic_sub_graph.add_node("5_topic_sentence_node", topic_generation_node)
 topic_sub_graph.add_node("input_document_dispatcher_node", input_document_dispatcher_node)
 
 topic_sub_graph.add_edge(START, "generate_search_node")
+topic_sub_graph.add_edge("generate_search_node", "input_document_dispatcher_node")
 topic_sub_graph.add_conditional_edges(
     "input_document_dispatcher_node",
     conditional_input_document_route, # type: ignore
     {
         "input_document": "input_document_node",
-        "skip_to_next": "5_topic_sentence_node"
+        "skip_to_next": "parallel_search_node"
     }
 )
 
-topic_sub_graph.add_edge("generate_search_node", "parallel_search_node")
+topic_sub_graph.add_edge("input_document_node", "parallel_search_node")
 topic_sub_graph.add_edge("parallel_search_node", "5_topic_sentence_node")
-topic_sub_graph.add_edge("input_document_node", "5_topic_sentence_node")
 topic_sub_graph.add_edge("5_topic_sentence_node", END)
 
 sub_selection_topic_graph = topic_sub_graph.compile()

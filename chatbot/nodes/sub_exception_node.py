@@ -1,7 +1,7 @@
 from langchain_core.runnables import RunnableConfig
 from langchain_core.prompts import ChatPromptTemplate
 
-from chatbot.config.llm import heavy_model, fast_model
+from chatbot.config.model_router import get_chat_model
 
 from chatbot.states.state import ExceptionState
 
@@ -63,7 +63,7 @@ tool_list = [make_context, get_qdrant_data, get_rdb_data]
 async def analytics_node(state: ExceptionState, config: RunnableConfig):
     query = state.exception_query
 
-    response = await heavy_model.ainvoke(f"다음 질의문을 분석해주세요: {query}")
+    response = await get_chat_model("exception").ainvoke(f"다음 질의문을 분석해주세요: {query}")
     update_data = {
         "err_msg": response.content if hasattr(response, 'content') else str(response)
     }

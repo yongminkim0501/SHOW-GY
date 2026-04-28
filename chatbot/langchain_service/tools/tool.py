@@ -1,8 +1,8 @@
 import re
 from typing import List
-from langchain_openai import ChatOpenAI
 
 
+from chatbot.config.model_router import get_chat_model
 from core.config import settings
 from core.security import create_unique_key, hash_data
 from schemas.schema import CheckBanListResponse, BanListResponse, Ban_type
@@ -98,7 +98,7 @@ async def save_sentence_unit(redis_key: str, document: str, redis_client) -> boo
     return True
 
 async def summarize_query_to_title(query: str, main_topic: str = None):
-    from chatbot.config.llm import fast_model as llm
+    llm = get_chat_model("title")
 
     # 주제 정보가 있다면 더 구체적으로 요청
     context = f"주제: {main_topic}\n질문: {query}" if main_topic else f"질문: {query}"

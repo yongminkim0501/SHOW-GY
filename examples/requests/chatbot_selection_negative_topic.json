@@ -1,0 +1,6 @@
+{
+  "mode": "chat",
+  "thread_id": "demo-thread-001",
+  "action": "selection_negative_topic",
+  "negative_id": "REPLACE_WITH_NEGATIVE_ID_FROM_PREVIOUS_RESPONSE"
+}
