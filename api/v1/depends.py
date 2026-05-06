@@ -1,6 +1,6 @@
 from redis import Redis
 from sqlalchemy.ext.asyncio import AsyncSession  
-from fastapi import Depends, Cookie, HTTPException
+from fastapi import Depends, Cookie, HTTPException, Header
 
 from models import User
 from service.chatbot.chatbot_db import ChatbotRepository
@@ -113,3 +113,10 @@ async def get_chatbot_service(repo:ChatbotRepository = Depends(get_chatbot_repo)
                               )->ChatBotService:
     return ChatBotService(repo = repo, document_service=document_service, redis_client = redis_client)
 
+async def verify_admin_token(x_admin_token: str | None = Header(None)):
+    """단순 토큰 비교 admin 인증. ADMIN_TOKEN env 미설정 시 503으로 admin API 비활성."""
+    expected = os.getenv("ADMIN_TOKEN", "")
+    if not expected:
+        raise HTTPException(status_code=503, detail="ADMIN_TOKEN 미설정 — admin API 비활성")
+    if x_admin_token != expected:
+        raise HTTPException(status_code=401, detail="유효하지 않은 admin token")
