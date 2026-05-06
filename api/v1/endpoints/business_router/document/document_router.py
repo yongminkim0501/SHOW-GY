@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.v1.depends import get_current_user, get_db, get_document_service, get_team_service, get_chatbot_service
 from core.document_path import get_user_draft_upload_path
-from models import ApproverPreference, Document, DocumentRelation, User
+from models import ApproverPreference, Document, DocumentRelation, RecentDocument, User
 from schemas import RecentDocumentResponse, GetTrashResponse, DeleteResponse, GetAllDocumentResponse
 from schemas.document_schema import DocumentStatusUpdateRequest, DocumentTrashResponse
 from service.document.document_service import DocumentService
@@ -23,6 +23,28 @@ router = APIRouter()
 ALLOWED_EXTENSIONS = {".pdf", ".docx", ".xlsx", ".md", ".txt"}
 UPLOAD_CHUNK_SIZE = 1024 * 1024  # 1MB
 MAX_UPLOAD_SIZE = 50 * 1024 * 1024  # 50MB
+
+
+async def _touch_recent_document(db: AsyncSession, user_id: str, document_id: int) -> None:
+    """최근 문서 트래킹 — 사용자가 문서를 열거나 만들 때 RecentDocument 테이블에 upsert.
+    있으면 accessed_at 갱신, 없으면 신규 insert. 실패해도 호출자 흐름은 깨지지 않게 try/except.
+    (모델은 onupdate=func.now()로 자동 갱신되도록 되어있어 단순 ORM 변경만 해도 시간 자동 반영)
+    """
+    try:
+        stmt = select(RecentDocument).where(
+            RecentDocument.user_id == user_id,
+            RecentDocument.document_id == document_id,
+        )
+        result = await db.execute(stmt)
+        row = result.scalars().first()
+        if row:
+            row.accessed_at = datetime.now()
+        else:
+            db.add(RecentDocument(user_id=user_id, document_id=document_id))
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        # 트래킹 실패는 사용자 응답에 영향 없게 무음 처리
 
 @router.post("/all", response_model = GetAllDocumentResponse)
 async def get_all_document(
@@ -78,12 +100,15 @@ async def get_document_detail(
         document_id: int,
         user: User = Depends(get_current_user),
         document_service: DocumentService = Depends(get_document_service),
+        db: AsyncSession = Depends(get_db),
 ):
     """단건 문서 조회 — Library에서 문서 클릭 시 사용."""
     await _require_document_access(document_service, user.user_id, document_id)
     doc = await document_service.repo.get_document_by_id(document_id)
     if not doc:
         raise HTTPException(status_code=404, detail="문서를 찾을 수 없습니다.")
+    # 최근 문서 트래킹 (실패해도 응답 정상)
+    await _touch_recent_document(db, user.user_id, document_id)
     return {
         "status": "success",
         "data": {
@@ -145,7 +170,7 @@ async def get_leader_style_for_document(
     result = await db.execute(stmt)
     pref = result.scalars().first()
 
-    if not pref or not pref.accumulated_data:
+    if not pref or not pref.accumulated_data or not isinstance(pref.accumulated_data, dict):
         return {
             "status": "success",
             "has_data": False,
@@ -384,6 +409,9 @@ async def upload_document(
     # 4. 추출 파이프라인은 백그라운드로 실행 (응답 블로킹 방지)
     background_tasks.add_task(run_extraction_pipeline, db, new_doc.id)
 
+    # 5. 최근 문서 트래킹 — 업로드 직후 즉시 최근 목록에 잡히도록
+    await _touch_recent_document(db, creator_id, new_doc.id)
+
     return new_doc
 
 @router.post("/approve/{document_id}")
@@ -538,6 +566,16 @@ async def save_document_content(
     delta_document = body.get("delta_document")
     if not delta_document:
         raise HTTPException(status_code=400, detail="delta_document가 필요합니다.")
+
+    # title 변경 옵션 — 클라이언트가 제목을 함께 저장할 때 사용
+    title_raw = body.get("title")
+    if title_raw is not None:
+        title = str(title_raw).strip()
+        if not title:
+            raise HTTPException(status_code=400, detail="제목은 비워둘 수 없습니다.")
+        if len(title) > 200:
+            raise HTTPException(status_code=400, detail="제목이 너무 깁니다 (최대 200자).")
+        doc.title = title
 
     current_data = doc.extracted_data or {}
     current_data["delta_document"] = delta_document

@@ -26,7 +26,7 @@ def _get_http_client() -> httpx.AsyncClient:
     global _shared_http_client
     if _shared_http_client is None or _shared_http_client.is_closed:
         _shared_http_client = httpx.AsyncClient(
-            timeout=60.0,
+            timeout=300.0,  # QA: Gemini + LangGraph 다단계 처리 60s 초과 사례 다수. 운영 시 재검토.
             limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
         )
     return _shared_http_client
@@ -260,7 +260,7 @@ class ChatBotService:
         )
         result = await repo.db.execute(stmt)
         pref = result.scalars().first()
-        if not pref or not pref.accumulated_data:
+        if not pref or not pref.accumulated_data or not isinstance(pref.accumulated_data, dict):
             return None
 
         accumulated = pref.accumulated_data

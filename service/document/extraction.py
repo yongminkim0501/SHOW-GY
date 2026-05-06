@@ -1,4 +1,5 @@
 import asyncio
+import html
 import logging
 import os
 import pdfplumber
@@ -15,6 +16,18 @@ from .embedding_service import TextProcessor, EmbeddingProvider
 from .vector_repo import VectorRepository
 
 logger = logging.getLogger(__name__)
+
+# PyMuPDF span flags 비트 (PyMuPDF 문서 기준)
+_FLAG_SUPERSCRIPT = 1 << 0
+_FLAG_ITALIC = 1 << 1
+_FLAG_SERIFED = 1 << 2
+_FLAG_MONOSPACED = 1 << 3
+_FLAG_BOLD = 1 << 4
+
+# 정렬 추론 임계값
+_ALIGN_LEFT_RATIO = 0.4
+_ALIGN_RIGHT_RATIO = 0.6
+_ALIGN_CENTER_LINE_WIDTH_RATIO = 0.7
 
 
 def _extract_text_with_llamaparse(file_path: str) -> str:
@@ -464,6 +477,287 @@ def _process_pdf_sync(file_path: str):
             "has_text": bool(full_text.strip())
         }
 
+
+# ───────────────────────────────────────────────────────────────────────────
+# [신규] PDF → 비주얼 충실도 HTML 추출 파이프라인 (Phase 1+2+3)
+# 설계: docs/superpowers/specs/2026-05-06-pdf-visual-fidelity-design.md
+#
+# 기존 _process_pdf_sync(LlamaParse)는 그대로 유지하고, 이 함수는 병렬로 실행되어
+# 시각 정보(표 컬럼 너비, 굵기/기울임/색상, 정렬)를 보존한 HTML을 생성한다.
+# 실패 시 빈 dict 반환 → frontend가 기존 markdown 경로로 자동 fallback.
+# ───────────────────────────────────────────────────────────────────────────
+
+
+def _bbox_overlaps(inner: tuple, outer: tuple, tolerance: float = 5.0) -> bool:
+    """inner의 중심점이 outer 안에 들어가는지(여유 tolerance px). 표-단락 분리용."""
+    if not inner or not outer:
+        return False
+    cx = (inner[0] + inner[2]) / 2
+    cy = (inner[1] + inner[3]) / 2
+    return (
+        outer[0] - tolerance <= cx <= outer[2] + tolerance
+        and outer[1] - tolerance <= cy <= outer[3] + tolerance
+    )
+
+
+def _infer_align(line_bbox: tuple, page_width: float) -> str:
+    """라인 bbox의 X중심 vs 페이지 너비로 left/center/right 추론.
+    설계 임계값: spec 문서 Phase 3 참고."""
+    if not line_bbox or page_width <= 0:
+        return "left"
+    x0, _, x1, _ = line_bbox
+    line_center = (x0 + x1) / 2
+    line_width = x1 - x0
+    center_ratio = line_center / page_width
+
+    # 중앙 정렬: 중심이 가운데이고 라인이 페이지를 가득 채우지 않을 때
+    if (
+        _ALIGN_LEFT_RATIO <= center_ratio <= _ALIGN_RIGHT_RATIO
+        and line_width < page_width * _ALIGN_CENTER_LINE_WIDTH_RATIO
+    ):
+        return "center"
+    # 우측 정렬: 라인 끝이 페이지 우측에 붙어있고 좌측 여백이 큼
+    left_margin = x0
+    right_margin = page_width - x1
+    if center_ratio > _ALIGN_RIGHT_RATIO and right_margin < left_margin * 0.5:
+        return "right"
+    return "left"
+
+
+def _color_to_css(color_int: int) -> str:
+    """PyMuPDF의 정수 RGB(0xRRGGBB) → CSS rgb(...) 문자열. 검정은 빈 문자열."""
+    if not color_int:
+        return ""
+    r = (color_int >> 16) & 0xFF
+    g = (color_int >> 8) & 0xFF
+    b = color_int & 0xFF
+    if (r, g, b) == (0, 0, 0):
+        return ""
+    return f"rgb({r},{g},{b})"
+
+
+def _span_style_key(span: dict) -> tuple:
+    """단편화 mitigation: 인접 span이 같은 스타일이면 병합.
+    키는 (bold, italic, color)로만 구분 (font/size 차이는 무시 — Phase 4 영역)."""
+    flags = span.get("flags", 0) or 0
+    return (
+        bool(flags & _FLAG_BOLD),
+        bool(flags & _FLAG_ITALIC),
+        span.get("color", 0) or 0,
+    )
+
+
+def _wrap_text(text: str, bold: bool, italic: bool, color: int) -> str:
+    """텍스트에 굵기/기울임/색상 inline 적용."""
+    if not text:
+        return ""
+    out = html.escape(text)
+    color_css = _color_to_css(color)
+    if color_css:
+        out = f'<span style="color:{color_css}">{out}</span>'
+    if italic:
+        out = f"<em>{out}</em>"
+    if bold:
+        out = f"<strong>{out}</strong>"
+    return out
+
+
+def _line_to_html(line: dict, page_width: float) -> str:
+    """PyMuPDF line dict → <p style="text-align:..."> HTML.
+    같은 스타일 인접 span 병합 후 wrap."""
+    spans = line.get("spans") or []
+    if not spans:
+        return ""
+
+    # 같은 스타일 인접 span 텍스트 병합
+    merged: list[tuple[tuple, str]] = []  # [(style_key, text)]
+    for sp in spans:
+        text = sp.get("text", "") or ""
+        if not text:
+            continue
+        key = _span_style_key(sp)
+        if merged and merged[-1][0] == key:
+            merged[-1] = (key, merged[-1][1] + text)
+        else:
+            merged.append((key, text))
+
+    if not merged:
+        return ""
+
+    parts = [_wrap_text(t, k[0], k[1], k[2]) for k, t in merged]
+    inner = "".join(parts)
+    if not inner.strip():
+        return ""
+
+    align = _infer_align(line.get("bbox"), page_width)
+    if align == "left":
+        return f"<p>{inner}</p>"
+    return f'<p style="text-align:{align}">{inner}</p>'
+
+
+def _table_to_html(cells: list, col_widths_pct: list[float]) -> str:
+    """pdfplumber 표 cells (list[list[str|None]]) + 컬럼 비율(%) → HTML <table>.
+    table-layout: fixed + colgroup width로 컬럼 비율 잠금."""
+    if not cells:
+        return ""
+    parts = ['<table style="width:100%;table-layout:fixed;border-collapse:collapse">']
+    if col_widths_pct:
+        parts.append("<colgroup>")
+        for w in col_widths_pct:
+            parts.append(f'<col style="width:{w:.2f}%">')
+        parts.append("</colgroup>")
+    for row in cells:
+        parts.append("<tr>")
+        for cell in row:
+            text = (cell or "").strip()
+            cell_html = html.escape(text).replace("\n", "<br>")
+            parts.append(f'<td style="border:1px solid #d1d5db;padding:6px 8px">{cell_html}</td>')
+        parts.append("</tr>")
+    parts.append("</table>")
+    return "".join(parts)
+
+
+def _count_markdown_tables(md: str) -> int:
+    """GFM 표 개수 추정 — 구분선(|---|---|) 라인을 카운트.
+    visual_html 품질 게이트용: pdfplumber가 표를 못 잡으면 markdown fallback 시켜야 함."""
+    if not md:
+        return 0
+    count = 0
+    for line in md.split("\n"):
+        s = line.strip()
+        if not s.startswith("|"):
+            continue
+        body = s.strip("|").strip()
+        if not body:
+            continue
+        cells = body.split("|")
+        # 모든 셀이 -, :, 공백으로만 구성되어 있으면 구분선
+        if cells and all(set(c.strip()) <= set("-:") for c in cells if c.strip()):
+            count += 1
+    return count
+
+
+def _extract_table_regions(file_path: str) -> dict[int, list[dict]]:
+    """pdfplumber로 페이지별 표 영역 추출. Returns: {page_num: [{bbox, cells, col_widths_pct}, ...]}"""
+    out: dict[int, list[dict]] = {}
+    try:
+        with pdfplumber.open(file_path) as pdf:
+            for page_idx, page in enumerate(pdf.pages):
+                page_tables = []
+                for table in page.find_tables():
+                    bbox = table.bbox  # (x0, y0, x1, y1)
+                    cells = table.extract() or []
+                    # table.columns: 컬럼 경계 x좌표 리스트 (n+1개)
+                    cols = list(getattr(table, "columns", None) or [])
+                    col_widths_pct: list[float] = []
+                    if cols and len(cols) >= 2:
+                        total = cols[-1] - cols[0]
+                        if total > 0:
+                            for i in range(len(cols) - 1):
+                                col_widths_pct.append((cols[i + 1] - cols[i]) / total * 100)
+                    # columns 정보 못 받았으면 셀 개수로 균등 분배
+                    if not col_widths_pct and cells:
+                        ncols = max((len(row) for row in cells), default=0)
+                        if ncols > 0:
+                            col_widths_pct = [100.0 / ncols] * ncols
+                    page_tables.append({
+                        "bbox": bbox,
+                        "cells": cells,
+                        "col_widths_pct": col_widths_pct,
+                    })
+                if page_tables:
+                    out[page_idx] = page_tables
+    except Exception as e:
+        logger.warning(f"[visual] pdfplumber 표 추출 실패: {e}")
+    return out
+
+
+def _process_pdf_visual_sync(file_path: str, markdown_text: str = "") -> dict:
+    """PDF → 시각 충실도 HTML. 실패 시 {} 반환 → frontend가 markdown fallback.
+
+    Phase 1: 표 컬럼 너비 (pdfplumber + table-layout: fixed + colgroup)
+    Phase 2: 굵기/기울임/색상 (PyMuPDF span flags + color)
+    Phase 3: 정렬 (bbox X 분석)
+
+    Args:
+        file_path: PDF 경로
+        markdown_text: LlamaParse markdown 결과 (품질 게이트용 reference)
+
+    품질 게이트: pdfplumber가 표를 못 잡았는데 markdown엔 표가 있으면,
+    각 셀이 단락으로 흩어지는 깨진 결과 발생 → 무효화하여 markdown fallback 강제.
+    """
+    try:
+        table_regions_by_page = _extract_table_regions(file_path)
+
+        doc = fitz.open(file_path)
+        html_parts: list[str] = []
+
+        for page_idx, page in enumerate(doc):
+            page_width = float(page.rect.width)
+            page_tables = table_regions_by_page.get(page_idx, [])
+            page_table_bboxes = [t["bbox"] for t in page_tables]
+
+            # 페이지의 텍스트 블록 (PyMuPDF dict)
+            page_dict = page.get_text("dict")
+            blocks = page_dict.get("blocks", []) or []
+
+            # 표 출력 추적: 같은 표를 두 번 안 그리도록
+            tables_emitted: set[int] = set()
+
+            for block in blocks:
+                if block.get("type") != 0:  # 0 = text, 1 = image
+                    continue
+                block_bbox = block.get("bbox")
+
+                # 이 블록이 어느 표 영역과 겹치는지
+                covering_table_idx = None
+                for ti, tbb in enumerate(page_table_bboxes):
+                    if _bbox_overlaps(block_bbox, tbb):
+                        covering_table_idx = ti
+                        break
+
+                if covering_table_idx is not None:
+                    # 표 영역 내 텍스트 블록은 일반 단락으로 안 그리고,
+                    # 첫 진입 시점에 표 전체를 한 번만 출력.
+                    if covering_table_idx not in tables_emitted:
+                        tinfo = page_tables[covering_table_idx]
+                        html_parts.append(_table_to_html(tinfo["cells"], tinfo["col_widths_pct"]))
+                        tables_emitted.add(covering_table_idx)
+                    continue
+
+                # 일반 텍스트 블록 → 라인별 <p>
+                for line in block.get("lines", []) or []:
+                    line_html = _line_to_html(line, page_width)
+                    if line_html:
+                        html_parts.append(line_html)
+
+            # 페이지에서 텍스트 블록이 표 영역과 안 겹친 표(드물지만 안전망)
+            for ti, tinfo in enumerate(page_tables):
+                if ti not in tables_emitted:
+                    html_parts.append(_table_to_html(tinfo["cells"], tinfo["col_widths_pct"]))
+                    tables_emitted.add(ti)
+
+        doc.close()
+        result_html = "\n".join(html_parts)
+
+        # 품질 게이트: markdown엔 표가 있는데 우리는 못 잡았으면 무효화
+        # (pdfplumber가 명시적 grid 없는 표를 놓치는 케이스가 흔함 — 이때 셀이 단락으로 흩어짐)
+        md_table_count = _count_markdown_tables(markdown_text)
+        visual_table_count = result_html.count("<table")
+        if md_table_count > visual_table_count:
+            logger.warning(
+                f"[visual] 표 누락 감지 — markdown {md_table_count}개 vs visual {visual_table_count}개. "
+                f"markdown fallback 강제."
+            )
+            return {}
+
+        return {"visual_html": result_html}
+    except Exception as e:
+        # 실패해도 기존 흐름은 영향 없음 (frontend fallback)
+        logger.warning(f"[visual] _process_pdf_visual_sync 실패 — markdown fallback: {e}")
+        return {}
+
+
 # [메인 함수] 비동기 파이프라인 수정
 async def run_extraction_pipeline(db: AsyncSession, doc_id: int):
     # 1. 문서 조회 (비동기)
@@ -476,8 +770,25 @@ async def run_extraction_pipeline(db: AsyncSession, doc_id: int):
         return
 
     try:
-        # 2. PDF 처리 (비동기 스레드 실행)
+        # 2. PDF 처리 (비동기 스레드 실행) — 기존 LlamaParse markdown 파이프라인
         extraction_result = await asyncio.to_thread(_process_pdf_sync, doc.file_path)
+
+        # 2-b. [DISABLED 2026-05-06] 시각 충실도 HTML 파이프라인
+        # spec: docs/superpowers/specs/2026-05-06-pdf-visual-fidelity-design.md
+        # 사유: pdfplumber 표 검출률이 낮은 PDF에서 깨짐 + LlamaParse markdown 렌더가 이미 양호.
+        # 함수 정의(_process_pdf_visual_sync 외)는 남겨두어 추후 재활성화 가능.
+        # 다시 켜려면 아래 try 블록 주석 해제.
+        #
+        # try:
+        #     visual_result = await asyncio.to_thread(
+        #         _process_pdf_visual_sync,
+        #         doc.file_path,
+        #         extraction_result.get("text", "") or "",
+        #     )
+        #     if visual_result.get("visual_html"):
+        #         extraction_result["visual_html"] = visual_result["visual_html"]
+        # except Exception as visual_err:
+        #     logger.warning(f"[visual] 추가 추출 실패 (markdown으로 fallback) doc_id={doc_id}: {visual_err}")
 
         # 3. RDB 먼저 업데이트 (성공 상태 확정)
         doc.extracted_data = extraction_result
