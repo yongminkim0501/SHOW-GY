@@ -7,6 +7,7 @@ from core.handlers import global_exception_handler
 from api.v1.api import router as router_v1
 from core.config import settings
 from middleware.prometheus_middleware import PrometheusMiddleware
+from middleware.call_log_middleware import CallLogMiddleware
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 app = FastAPI()
@@ -21,6 +22,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.add_middleware(PrometheusMiddleware)
+app.add_middleware(CallLogMiddleware)
 
 app.include_router(router_v1, prefix=settings.API_V1_STR)
 
