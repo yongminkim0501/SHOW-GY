@@ -37,6 +37,7 @@ class LangGraphState(BaseModel):
 
     input_docs_check : bool = Field(default=False)
     input_docs : str = Field(default="")
+    document : str = Field(default="")  # 원본 HTML (sevice.py:initial_state가 채움. state_exchange_node가 fallback으로 사용)
 
     input_check : bool = Field(default=False)
     f_word_check : bool = Field(default=False)

@@ -1,11 +1,12 @@
 from functools import lru_cache
 
+from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_groq import ChatGroq
 from langchain_openai import ChatOpenAI
 
 from core.config import settings
 
-SUPPORTED_BACKENDS = {"groq", "openai", "internal"}
+SUPPORTED_BACKENDS = {"groq", "openai", "internal", "gemini"}
 
 TASK_BACKEND_FIELDS = {
     "default_fast": "MODEL_BACKEND_DEFAULT_FAST",
@@ -49,8 +50,13 @@ def _setting_value(name: str) -> str:
 def _default_model_for_backend(task: str, backend: str) -> str:
     if backend == "groq":
         if task == "default_heavy":
-            return settings.HEAVY_MODEL
-        return settings.LIGHT_MODEL
+            return settings.GROQ_HEAVY_MODEL
+        return settings.GROQ_LIGHT_MODEL
+
+    if backend == "gemini":
+        if task == "default_heavy":
+            return settings.GEMINI_HEAVY_MODEL
+        return settings.GEMINI_LIGHT_MODEL
 
     if backend == "openai":
         if task == "title":
@@ -93,6 +99,18 @@ def get_chat_model(task: str, temperature: float = 0.0):
         return ChatGroq(
             model=model_name,
             temperature=temperature,
+        )
+
+    if backend == "gemini":
+        api_key = settings.EFFECTIVE_GOOGLE_API_KEY
+        if not api_key:
+            raise ModelRoutingError(
+                f"{task} 태스크는 gemini 백엔드로 설정되었지만 GOOGLE_API_KEY/GOOGLE_SEARCH_API_KEY가 모두 비어 있습니다."
+            )
+        return ChatGoogleGenerativeAI(
+            model=model_name,
+            temperature=temperature,
+            google_api_key=api_key,
         )
 
     if backend == "openai":

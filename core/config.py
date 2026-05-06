@@ -90,8 +90,8 @@ class Settings(BaseSettings):
     OPENAI_MINI_MODEL: str = "gpt-4o-mini"
 
     # Task 기반 모델 라우팅 (chatbot/config/model_router.py 참조)
-    # NOTE: model_router는 현재 groq/openai/internal 만 지원. LLM_PROVIDER=gemini는 별도 통합 작업 필요.
-    MODEL_BACKEND_DEFAULT: str = "groq"
+    # 지원 백엔드: groq | gemini | openai | internal
+    MODEL_BACKEND_DEFAULT: str = "gemini"
     MODEL_BACKEND_DEFAULT_FAST: str = ""
     MODEL_BACKEND_DEFAULT_HEAVY: str = ""
     MODEL_BACKEND_DECISION: str = ""
@@ -101,9 +101,9 @@ class Settings(BaseSettings):
     MODEL_BACKEND_EDIT: str = ""
     MODEL_BACKEND_EDIT_FALLBACK: str = ""
     MODEL_BACKEND_EDITOR_DELTA: str = ""
-    MODEL_BACKEND_TITLE: str = "openai"
-    MODEL_BACKEND_HTML_RENDER: str = "openai"
-    MODEL_BACKEND_EXCEPTION: str = "openai"
+    MODEL_BACKEND_TITLE: str = ""  # OpenAI quota 소진으로 임시 default(gemini) fallback. 복구 시 "openai" 복원
+    MODEL_BACKEND_HTML_RENDER: str = ""  # 동일
+    MODEL_BACKEND_EXCEPTION: str = ""  # 동일
 
     MODEL_NAME_DEFAULT_FAST: str = ""
     MODEL_NAME_DEFAULT_HEAVY: str = ""

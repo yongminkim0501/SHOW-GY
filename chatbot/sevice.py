@@ -406,6 +406,21 @@ async def first_action(request, config):
     }
 
 async def selection_main_topic(request, config):
+    # 방어: 체크포인트가 없으면(다른 thread_id 또는 stale 세션) 임의로 그래프 처음부터 돌리지 말고
+    # 즉시 명확한 에러 반환. 사용자가 "주제 선택" UI를 누르려면 이전에 주제문 생성이 완료된 상태여야 함.
+    pre_state = await langgraph_app.aget_state(config)
+    pre_values = pre_state.values if hasattr(pre_state, "values") else pre_state
+    if not isinstance(pre_values, dict) or not pre_values:
+        logger.warning(f"[주제문] selection_main_topic: 체크포인트 없음. config={config}")
+        return {
+            "status": "error",
+            "response_type": "exception",
+            "data": {
+                "response_type": "exception",
+                "final_response": "이전 챗봇 컨텍스트를 찾을 수 없습니다. 문서를 다시 불러오거나 새로 질문해주세요.",
+            },
+        }
+
     await langgraph_app.aupdate_state(
         config,
         {
@@ -454,6 +469,21 @@ async def selection_negative_topic(request, config):
     # 현재 state에서 negative_sentence_list를 가져와 선택된 ID만 필터링
     current_state = await langgraph_app.aget_state(config)
     state_values = current_state.values if hasattr(current_state, "values") else current_state
+
+    # 방어: 체크포인트가 없거나(다른 thread_id로 들어온 경우 등) 부정문 단계에 도달하지 못한 상태에서
+    # 구조화 액션이 들어오면, 임의로 그래프를 처음부터 돌리지 말고 즉시 명확한 에러를 반환한다.
+    # (이 케이스는 보통 프론트의 documentId drift 또는 stale 세션에서 발생.)
+    if not isinstance(state_values, dict) or not state_values:
+        logger.warning(f"[부정문] selection_negative_topic: 체크포인트 없음. config={config}")
+        return {
+            "status": "error",
+            "response_type": "exception",
+            "data": {
+                "response_type": "exception",
+                "final_response": "이전 챗봇 컨텍스트를 찾을 수 없습니다. 문서를 다시 불러오거나 새로 질문해주세요.",
+            },
+        }
+
     fr = state_values.get("final_response") if isinstance(state_values, dict) else None
     filtered_negatives = []
     if isinstance(fr, dict):
@@ -506,6 +536,20 @@ async def selection_negative_topic(request, config):
     }
 
 async def edit_document(config):
+    # 방어: 체크포인트 없으면 즉시 에러. (selection_negative_topic / selection_main_topic 와 동일 사유)
+    pre_state = await langgraph_app.aget_state(config)
+    pre_values = pre_state.values if hasattr(pre_state, "values") else pre_state
+    if not isinstance(pre_values, dict) or not pre_values:
+        logger.warning(f"[편집] edit_document: 체크포인트 없음. config={config}")
+        return {
+            "status": "error",
+            "response_type": "exception",
+            "data": {
+                "response_type": "exception",
+                "final_response": "이전 챗봇 컨텍스트를 찾을 수 없습니다. 문서를 다시 불러오거나 새로 질문해주세요.",
+            },
+        }
+
     await langgraph_app.aupdate_state(
         config,
         {"action": "edit_document", "response_type": ""},  # response_type 제거 → edit 분기
