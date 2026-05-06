@@ -1,72 +1,48 @@
 'use client';
 
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { ApiLog } from '@/types/monitoring';
-import { Activity, CheckCircle, XCircle, Clock } from 'lucide-react';
+import { sumCounter, estimateHistogramQuantile, type MetricSample } from '@/lib/metrics-parser';
 
-interface StatsCardsProps {
-  logs: ApiLog[];
+interface Props {
+  samples: MetricSample[];
 }
 
-export function StatsCards({ logs }: StatsCardsProps) {
-  const totalRequests = logs.length;
-  
-  const successCount = logs.filter(log => log.status >= 200 && log.status < 300).length;
-  const errorCount = logs.filter(log => log.status >= 400).length;
-  const successRate = totalRequests > 0 ? (successCount / totalRequests) * 100 : 0;
-  
-  const avgResponseTime = totalRequests > 0
-    ? logs.reduce((sum, log) => sum + log.response_time, 0) / totalRequests
-    : 0;
+function Card({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return (
+    <div className="rounded-lg border bg-white px-4 py-3">
+      <div className="text-xs text-gray-500">{label}</div>
+      <div className="mt-1 text-2xl font-bold">{value}</div>
+      {sub && <div className="text-xs text-gray-400">{sub}</div>}
+    </div>
+  );
+}
 
-  const stats = [
-    {
-      title: 'Total Requests',
-      value: totalRequests,
-      icon: Activity,
-      color: 'text-teal-500',
-    },
-    {
-      title: 'Avg Response Time',
-      value: `${avgResponseTime.toFixed(0)}ms`,
-      icon: Clock,
-      color: 'text-teal-500',
-    },
-    {
-      title: 'Success Rate',
-      value: `${successRate.toFixed(1)}%`,
-      icon: CheckCircle,
-      color: 'text-teal-500',
-    },
-    {
-      title: 'Error Count',
-      value: errorCount,
-      icon: XCircle,
-      color: 'text-red-400',
-    },
-  ];
+export function StatsCards({ samples }: Props) {
+  const total = sumCounter(samples, 'request_count_total');
+  const total5xx = ['500', '502', '503', '504'].reduce(
+    (acc, s) => acc + sumCounter(samples, 'request_count_total', { status: s }),
+    0,
+  );
+  const total4xx = ['400', '401', '403', '404', '422'].reduce(
+    (acc, s) => acc + sumCounter(samples, 'request_count_total', { status: s }),
+    0,
+  );
+  const p95Sec = estimateHistogramQuantile(samples, 'request_duration_seconds', 0.95);
+  const p95Ms = p95Sec * 1000;
 
   return (
-    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-      {stats.map((stat) => {
-        const Icon = stat.icon;
-        return (
-          <Card 
-            key={stat.title}
-            className="bg-white border border-gray-200 shadow-sm"
-          >
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xs font-medium text-gray-500 uppercase tracking-wide">
-                {stat.title}
-              </CardTitle>
-              <Icon className={`h-5 w-5 ${stat.color}`} />
-            </CardHeader>
-            <CardContent>
-              <div className="text-3xl font-bold text-gray-800">{stat.value}</div>
-            </CardContent>
-          </Card>
-        );
-      })}
+    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <Card label="총 호출" value={total.toLocaleString()} />
+      <Card
+        label="5xx (서버 에러)"
+        value={total5xx.toLocaleString()}
+        sub={total > 0 ? `${((total5xx / total) * 100).toFixed(2)}%` : undefined}
+      />
+      <Card
+        label="4xx (클라이언트 에러)"
+        value={total4xx.toLocaleString()}
+        sub={total > 0 ? `${((total4xx / total) * 100).toFixed(2)}%` : undefined}
+      />
+      <Card label="p95 latency" value={`${p95Ms.toFixed(0)}ms`} />
     </div>
   );
 }

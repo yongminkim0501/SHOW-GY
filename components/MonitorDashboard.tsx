@@ -1,88 +1,57 @@
 'use client';
 
-import { useWebSocket } from '@/hooks/useWebSocket';
-import { StatsCards } from '@/components/StatsCards';
-import { ResponseTimeChart } from '@/components/ResponseTimeChart';
-import { LogTable } from '@/components/LogTable';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { RefreshCw, Trash2, Wifi, WifiOff } from 'lucide-react';
+import { useMemo } from 'react';
+import { useApiPolling } from '@/hooks/useApiPolling';
+import { adminFetch, fetchMetricsText } from '@/lib/admin-api';
+import { parsePrometheus, type MetricSample } from '@/lib/metrics-parser';
+import { StatsCards } from './StatsCards';
+import { ResponseTimeChart } from './ResponseTimeChart';
+import { LogTable } from './LogTable';
 
-export function MonitorDashboard() {
-  const { logs, connectionStatus, connect, disconnect, clearLogs } = useWebSocket();
+interface RecentCallsResponse {
+  status: string;
+  count: number;
+  data: Array<{
+    id: string;
+    ts: string;
+    method: string;
+    path: string;
+    query: string;
+    status_code: string;
+    duration_ms: string;
+    user_id: string;
+    client_ip: string;
+  }>;
+}
 
-  const isConnected = connectionStatus === 'connected';
-  const isConnecting = connectionStatus === 'connecting';
+export default function MonitorDashboard() {
+  const metricsState = useApiPolling<MetricSample[]>(
+    async () => parsePrometheus(await fetchMetricsText()),
+    5000,
+  );
+
+  const callsState = useApiPolling<RecentCallsResponse>(
+    () => adminFetch<RecentCallsResponse>('/api/v1/admin/recent-calls?limit=200'),
+    5000,
+  );
+
+  const errorMessage = useMemo(() => {
+    const errs: string[] = [];
+    if (metricsState.error) errs.push(`/metrics: ${metricsState.error.message}`);
+    if (callsState.error) errs.push(`/recent-calls: ${callsState.error.message}`);
+    return errs.length ? errs.join(' · ') : null;
+  }, [metricsState.error, callsState.error]);
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="container mx-auto p-8 space-y-6">
-        {/* 헤더 */}
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-semibold text-gray-700">API Monitoring Dashboard</h1>
-            <p className="text-gray-500 mt-1 text-sm">
-              실시간 API 반응
-            </p>
-          </div>
-          
-          <div className="flex items-center gap-3">
-            {/* 연결 상태 */}
-            <Badge
-              className={`px-4 py-1.5 rounded-md text-xs font-medium ${
-                isConnected 
-                  ? 'bg-teal-100 text-teal-700 border border-teal-200' 
-                  : 'bg-gray-100 text-gray-600 border border-gray-200'
-              }`}
-            >
-              {isConnected ? (
-                <>
-                  <Wifi className="h-3 w-3 mr-1.5" />
-                  연결됨
-                </>
-              ) : isConnecting ? (
-                <>
-                  <RefreshCw className="h-3 w-3 mr-1.5 animate-spin" />
-                  연결 중...
-                </>
-              ) : (
-                <>
-                  <WifiOff className="h-3 w-3 mr-1.5" />
-                  연결 끊김
-                </>
-              )}
-            </Badge>
-
-            {/* 액션 버튼들 */}
-            <Button
-              className="bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 shadow-sm"
-              size="sm"
-              onClick={isConnected ? disconnect : connect}
-            >
-              {isConnected ? '연결 해제' : '재연결'}
-            </Button>
-            
-            <Button
-              className="bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 shadow-sm"
-              size="sm"
-              onClick={clearLogs}
-              disabled={logs.length === 0}
-            >
-              <Trash2 className="h-4 w-4 mr-2" />
-              초기화
-            </Button>
-          </div>
+    <div className="space-y-4">
+      {errorMessage && (
+        <div className="rounded-md border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">
+          {errorMessage}
         </div>
-
-        {/* 통계 카드 */}
-        <StatsCards logs={logs} />
-
-        {/* 차트 */}
-        <ResponseTimeChart logs={logs} />
-
-        {/* 로그 테이블 */}
-        <LogTable logs={logs} />
-      </div>
+      )}
+      <StatsCards samples={metricsState.data ?? []} />
+      <ResponseTimeChart samples={metricsState.data ?? []} />
+      <LogTable calls={callsState.data?.data ?? []} lastUpdated={callsState.lastUpdated} />
     </div>
   );
 }

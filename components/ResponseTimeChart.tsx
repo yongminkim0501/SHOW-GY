@@ -1,66 +1,58 @@
 'use client';
 
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { ApiLog } from '@/types/monitoring';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { useEffect, useState } from 'react';
+import {
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+} from 'recharts';
+import { estimateHistogramQuantile, type MetricSample } from '@/lib/metrics-parser';
 
-interface ResponseTimeChartProps {
-  logs: ApiLog[];
+interface Props {
+  samples: MetricSample[];
 }
 
-export function ResponseTimeChart({ logs }: ResponseTimeChartProps) {
-  const chartData = logs.slice(0, 20).reverse().map((log, index) => ({
-    name: index + 1,
-    time: log.response_time,
-    timestamp: new Date(log.timestamp).toLocaleTimeString('ko-KR'),
-  }));
+interface Point {
+  t: string;
+  p50: number;
+  p95: number;
+}
+
+const MAX_POINTS = 60; // 5초 × 60 = 5분 윈도우
+
+export function ResponseTimeChart({ samples }: Props) {
+  const [series, setSeries] = useState<Point[]>([]);
+
+  useEffect(() => {
+    if (samples.length === 0) return;
+    const p50 = estimateHistogramQuantile(samples, 'request_duration_seconds', 0.5) * 1000;
+    const p95 = estimateHistogramQuantile(samples, 'request_duration_seconds', 0.95) * 1000;
+    const t = new Date().toLocaleTimeString('ko-KR', { hour12: false });
+    setSeries((prev) => {
+      const next = [...prev, { t, p50, p95 }];
+      return next.slice(-MAX_POINTS);
+    });
+  }, [samples]);
 
   return (
-    <Card className="bg-white border border-gray-200 shadow-sm">
-      <CardHeader>
-        <CardTitle className="text-lg font-semibold text-gray-700">
-          Response Time Analysis
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        {chartData.length === 0 ? (
-          <div className="h-[300px] flex items-center justify-center text-gray-400">
-            데이터가 없습니다
-          </div>
-        ) : (
-          <ResponsiveContainer width="100%" height={300}>
-            <LineChart data={chartData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-              <XAxis 
-                dataKey="name" 
-                stroke="#9ca3af"
-                style={{ fontSize: '12px' }}
-              />
-              <YAxis 
-                stroke="#9ca3af"
-                style={{ fontSize: '12px' }}
-                label={{ value: 'ms', angle: -90, position: 'insideLeft' }}
-              />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: 'white',
-                  border: '1px solid #e5e7eb',
-                  borderRadius: '8px',
-                  fontSize: '12px',
-                }}
-              />
-              <Line 
-                type="monotone" 
-                dataKey="time" 
-                stroke="#14b8a6" 
-                strokeWidth={2}
-                dot={{ fill: '#14b8a6', r: 4 }}
-                activeDot={{ r: 6 }}
-              />
-            </LineChart>
-          </ResponsiveContainer>
-        )}
-      </CardContent>
-    </Card>
+    <div className="rounded-lg border bg-white p-4">
+      <h3 className="text-sm font-semibold mb-2">응답 시간 추세 (최근 {MAX_POINTS} 포인트, ms)</h3>
+      <div style={{ width: '100%', height: 200 }}>
+        <ResponsiveContainer>
+          <LineChart data={series}>
+            <CartesianGrid strokeDasharray="3 3" />
+            <XAxis dataKey="t" tick={{ fontSize: 10 }} />
+            <YAxis tick={{ fontSize: 10 }} />
+            <Tooltip />
+            <Line type="monotone" dataKey="p50" stroke="#3b82f6" dot={false} name="p50" />
+            <Line type="monotone" dataKey="p95" stroke="#ef4444" dot={false} name="p95" />
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
   );
 }

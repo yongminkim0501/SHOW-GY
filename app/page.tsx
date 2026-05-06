@@ -1,10 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { MonitorDashboard } from '@/components/MonitorDashboard';
-import { GrafanaDashboard } from '@/components/GrafanaDashboard';
-import { ChatbotAnalytics } from '@/components/ChatbotAnalytics';
-import { SystemConfig } from '@/components/SystemConfig';
+import MonitorDashboard from '@/components/MonitorDashboard';
+import GrafanaDashboard from '@/components/GrafanaDashboard';
+import ChatbotAnalytics from '@/components/ChatbotAnalytics';
+import SystemConfig from '@/components/SystemConfig';
 
 type Tab = 'api' | 'infra' | 'chatbot' | 'config';
 
