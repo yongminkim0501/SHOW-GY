@@ -1,3 +1,5 @@
+from typing import Optional
+
 class BaseCustomException(Exception):
     def __init__(self, status_code: int, message: str):
         self.status_code = status_code
@@ -32,7 +34,7 @@ class JinaAPIError(BaseCustomException):
         super().__init__(status_code=status_code, message=f"Jina API 에러 발생: {detail}")
 
 class NaverAPIError(BaseCustomException):
-    def __init__(self, status_code:int, detail:str|None = None):
+    def __init__(self, status_code:int, detail:Optional[str] = None):
         super().__init__(status_code = status_code, message=f"네이버 API 에러 코드 발생")
 
 class NaverAPINotItemError(BaseCustomException):

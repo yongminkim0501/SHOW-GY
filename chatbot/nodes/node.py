@@ -3,9 +3,11 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.messages import AIMessage
 from langchain_openai import ChatOpenAI
 
+from chatbot.prompts.prompt import decision_prompt, exception_handler_prompt
+from chatbot.states.state import RouteDecision, LangGraphState
 from chatbot.prompts.prompt import decision_prompt, html_response_template
 from chatbot.states.state import LangGraphState
-from chatbot.config.llm import fast_model
+from chatbot.config.model_router import get_chat_model
 from schemas.schema import CheckBanListResponse
 from chatbot.langchain_service.tools import first_start_call, check_ban_list, summarize_query_to_title
 
@@ -37,7 +39,7 @@ async def dispatcher_node(state: LangGraphState):
         return update_data
 
     prompt = decision_prompt
-    chain = prompt | fast_model
+    chain = prompt | get_chat_model("decision")
 
     response = await chain.ainvoke({
         "current_action": user_action,
@@ -131,7 +133,7 @@ async def response_node(state: LangGraphState, config: RunnableConfig):
             ("system", system_msg),
             ("human", "{input}"),
         ])
-        llm = ChatOpenAI(model_name="gpt-4o", temperature=0)
+        llm = get_chat_model("html_render")
         chain = prompt | llm
         result = await chain.ainvoke({"input": human_msg})
         content = result.content if hasattr(result, "content") else str(result)
@@ -159,3 +161,60 @@ async def response_node(state: LangGraphState, config: RunnableConfig):
         "ai_generated_title": generated_title,
         "messages": [AIMessage(content="죄송합니다. 응답 생성 중 오류가 발생했습니다.")],
     } # AI의 생성 응답을 완성된 형태로 직렬화 하지 않았기 때문에 코드 수정 필요 -> Redis 대화 저장 때문에 임시로 설정
+
+
+def exception_node(state: LangGraphState, config = RunnableConfig):
+    import json
+    import logging
+    _logger = logging.getLogger(__name__)
+    _logger.info("예외 처리 노드 진입: 사용자 의도 재분석 중...")
+    query = state.query
+
+    # 예외 처리 프롬프트 실행
+    chain = exception_handler_prompt | get_chat_model("exception")
+    history = getattr(state, "history", "이전 대화 없음")
+
+    # LLM 호출 자체 실패 → GENERAL fallback
+    try:
+        response = chain.invoke({"input": query, "history": history})
+        raw = getattr(response, "content", "") or ""
+    except Exception as e:
+        _logger.error(f"[exception_node] LLM 호출 실패: {type(e).__name__}: {e}")
+        return {
+            "exception_next_action": "GENERAL",
+            "final_response": "죄송합니다. 일시적인 오류로 요청을 처리하지 못했습니다.",
+        }
+
+    # JSON 파싱 실패 → GENERAL fallback (raw 텍스트를 reply로 활용)
+    try:
+        result = json.loads(raw)
+        action = result.get("action", "GENERAL")
+        reply = result.get("reply")
+    except (json.JSONDecodeError, TypeError) as e:
+        _logger.warning(
+            f"[exception_node] JSON 파싱 실패, raw 응답을 GENERAL로 처리: {e}"
+        )
+        action = "GENERAL"
+        reply = raw.strip() or "죄송합니다. 응답을 이해하지 못했습니다."
+
+    _logger.info(f"Exception 판단 결과: {action}")
+
+    return {
+        "exception_next_action": action,
+        "final_response": reply if action == "GENERAL" else None,
+    }
+
+
+async def heavy_weight_llm_node(state: LangGraphState, config: RunnableConfig):
+    """예외 후 EDIT 재시도 경로 — heavy LLM 본 구현이 도입되기 전까지는
+    사용자에게 graceful한 안내 메시지로 대체한다 (빈 응답 방지)."""
+    import logging
+    logging.getLogger(__name__).warning(
+        "[heavy_weight_llm_node] 본 구현 대기 — fallback 응답 반환"
+    )
+    return {
+        "final_response": (
+            "요청하신 추가 편집 작업은 현재 준비 중입니다. "
+            "잠시 후 다시 시도하거나 다른 방식으로 요청해 주세요."
+        ),
+    }

@@ -1,7 +1,11 @@
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
-from infra.db.local_develop_session import get_db
+import os
+if os.getenv("ENV", "local") == "production":
+    from infra.db.mariadb_session import get_db
+else:
+    from infra.db.local_develop_session import get_db
 from infra.redis.redis_config import RedisClient
 
 # 1. DB 주입 (SQLAlchemy는 동기 방식인 경우 그대로 유지, 비동기인 경우 async def로 변경 가능)

@@ -66,46 +66,63 @@ def _negative_sentence_list_to_dicts(final_response) -> list:
 
 
 async def call_edit_sub_graph_node(state: LangGraphState, config: RunnableConfig):
-    # 1. 서브 그래프 입력: EditState.negative_sentence_list는 list[dict] 필요 (부정문 노드는 문자열 리스트 반환)
-    raw_list = (
-        state.final_response.get("negative_sentence_list", [])
-        if state.final_response else []
-    )
+    def _safe_get(src, key, default=None):
+        if isinstance(src, dict):
+            return src.get(key, default)
+        return getattr(src, key, default)
+
+    # 1. 서브 그래프 입력: transform_to_edit 결과를 우선 사용하고, 없으면 final_response에서 복구
+    top_level_negative_list = _safe_get(state, "negative_sentence_list", [])
+    raw_list = top_level_negative_list
+    if not raw_list:
+        fr = _safe_get(state, "final_response", None)
+        raw_list = fr.get("negative_sentence_list", []) if isinstance(fr, dict) else []
+
     negative_sentence_list = (
         raw_list
         if raw_list and isinstance(raw_list[0], dict)
-        else _negative_sentence_list_to_dicts(state.final_response or {})
+        else _negative_sentence_list_to_dicts(_safe_get(state, "final_response", {}) or {})
     )
+
+    use_internal_llm = bool(_safe_get(state, "use_internal_llm", False)) or len(negative_sentence_list) == 0
+
     sub_input = {
-        "redis_original_key": state.redis_original_key,
+        "redis_original_key": _safe_get(state, "redis_original_key", "") or "",
         "negative_sentence_list": negative_sentence_list,
-        "final_response": state.final_response,
+        "style_profile": _safe_get(state, "style_profile", "") or "",
+        "use_internal_llm": use_internal_llm,
+        "fallback_reason": (
+            _safe_get(state, "fallback_reason", "") or "negative_sentence_list_missing_or_empty"
+        ) if use_internal_llm else "",
+        "final_response": _safe_get(state, "final_response", None),
     }
 
     # 2. 서브 그래프 실행
     sub_result = await edit_sub_graph.ainvoke(sub_input, config=config)
 
     # 3. 데이터 추출 (방어적으로 작성)
-    # sub_result가 dict라면 내부를 뒤지고, 아니면 속성값을 확인합니다.
     if isinstance(sub_result, dict):
-        # 서브 그래프 내부에서 'final_edit_response'라는 이름으로 리턴했으므로 그걸 꺼냅니다.
         actual_data = sub_result.get("final_edit_response", [])
+        removed = sub_result.get("removed_sentences", [])
     else:
-        # 혹시 모를 객체 형태 대응
         actual_data = getattr(sub_result, "final_edit_response", [])
+        removed = getattr(sub_result, "removed_sentences", [])
 
-    print(f"--- [CHECK] 서브 그래프에서 꺼낸 순수 데이터: {actual_data}")
+    print(f"--- [CHECK] 서브 그래프에서 꺼낸 순수 데이터: {actual_data}, removed_sentences: {len(removed)}개")
 
-    # 4. 메인 State 업데이트 (이름표를 정확히 하나만 붙여서 리턴)
+    # 4. 메인 State 업데이트
     return {
-        "final_edit_response": actual_data
+        "final_edit_response": actual_data,
+        "removed_sentences": removed,
     }
 
 async def call_exception_sub_graph_node(state: LangGraphState, config: RunnableConfig):
     sub_input = {
         "f_word_check": state.f_word_check,
         "input_check": state.input_check,
-        "exception_query": state.query
+        "exception_query": state.query,
+        "style_profile": getattr(state, "style_profile", "") if not isinstance(state, dict) else state.get("style_profile", ""),
+        "html_list": getattr(state, "html_list", []) if not isinstance(state, dict) else state.get("html_list", []),
     }
     sub_result = await exception_sub_graph.ainvoke(sub_input, config = config)
     
@@ -123,8 +140,14 @@ async def call_exception_sub_graph_node(state: LangGraphState, config: RunnableC
             if "main_topic_sentence" in state.final_response[0] or "topic" in state.final_response[0]:
                 preserved_final_response = state.final_response
 
+    style_profile = (
+        sub_result.get("style_profile", "") if isinstance(sub_result, dict)
+        else getattr(sub_result, "style_profile", "")
+    )
+
     result = {
-        "err_msg": err_msg
+        "err_msg": err_msg,
+        "style_profile": style_profile or "",
     }
     
     # 주제문이 있으면 보존

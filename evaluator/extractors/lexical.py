@@ -1,7 +1,10 @@
 from .util import _QUOTE, _PAREN
 
+import logging
 import re
 from typing import Dict, Any
+
+logger = logging.getLogger(__name__)
 
 # 연결어 목록
 CONNECTIVES = [
@@ -78,7 +81,7 @@ def extract_connectives(text: str) -> Dict[str, Any]:
     hedges = 0
     for h in HEDGES:
         hedges += len(re.findall(re.escape(h), clean_text))
-    print(hedges)
+    logger.debug(hedges)
 
     hedge_density = (hedges / word_count) * 100
     if hedge_density >= 5:
