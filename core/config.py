@@ -7,6 +7,10 @@ load_dotenv()
 
 class Settings(BaseSettings):
     API_V1_STR: str = "/api/v1"
+    ENV: str = "local"  # "local" or "production"
+    CORS_ORIGINS: str = "http://127.0.0.1:8000,http://localhost:3000,http://localhost:5173"
+    DOCUMENT_DIR: str = ""
+    IMAGE_DIR: str = ""
 
     @property
     def MEDIA_DIR(self) -> str:
@@ -69,9 +73,13 @@ class Settings(BaseSettings):
     # 챗봇 통신 서버 메인 URL
     SERVER_URL: str
 
-    class Config:
-        env_file = ".env"
-        case_sensitive = True
+    # LlamaParse (PDF 추출, 선택 사항)
+    LLAMA_CLOUD_API_KEY: str = ""
+
+    # /metrics 접근 허용 IP (콤마 구분). 기본은 localhost만.
+    METRICS_ALLOWED_IPS: str = "127.0.0.1,::1"
+
+    model_config = {"env_file": ".env", "case_sensitive": True, "extra": "ignore"}
 
 
 settings = Settings()

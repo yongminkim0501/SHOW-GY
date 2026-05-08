@@ -44,8 +44,7 @@ class DocumentResponse(BaseModel):
     
     register_date: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = {"from_attributes": True}
 
 class DocumentTrashResponse(BaseModel):
     status: str = "success"
@@ -63,6 +62,7 @@ class DocumentStatusUpdateRequest(BaseModel):
     status: Literal["pending", "approved"]
 
 class DocumentDataSchema(BaseModel):
+    id: int
     title: str
     file_path : str
     team_id : str

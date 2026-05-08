@@ -127,3 +127,8 @@ class InvalidDocumentStatus(BaseCustomException):
     """문서 status 값이 허용되지 않을 때 (예: release 시 pending/approved 외)"""
     def __init__(self, detail: str = "허용되지 않은 문서 상태입니다."):
         super().__init__(status_code=400, message=detail)
+
+
+class ProfileImageNotFound(BaseCustomException):
+    def __init__(self):
+        super().__init__(status_code=404, message="프로필 이미지를 찾을 수 없습니다.")

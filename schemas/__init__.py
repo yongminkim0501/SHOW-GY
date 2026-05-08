@@ -60,10 +60,14 @@ __all__ = [
     "DeleteResponse",
     "TeamResponseData",
     "UserTeamResponse",
+    "QuillDelta",
     "ChatbotCallRequest",
+    "EditorSelectionRequest",
     "FollowUpCallRequest",
-    "RecentDocumentResponse"
+    "TempProfileImageResponse",
+    "RecentDocumentResponse",
     "TempProfileImageResponse",
     "GetProfileImageResponse",
-    "SaveProfileImageResponse"
+    "SaveProfileImageResponse",
+    "UserMeResponse"
 ]

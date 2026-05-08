@@ -39,6 +39,11 @@ class JwtAuthService:
         return user
 
     async def refresh_access_token(self, response: Response, token: str):  # response 인자 추가
+        if not token:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="refresh_token 쿠키가 없습니다.",
+            )
         payload_dict = verify_access_token(token=token)
 
         if not await self.jwt_redis.is_valid_token(token):
@@ -53,12 +58,14 @@ class JwtAuthService:
 
         new_access_token = create_jwt_token(user_id=user.user_id, type="access")
 
+        from core.config import settings as _settings
         response.set_cookie(
             key="access_token",
             value=new_access_token,
             httponly=True,
-            secure=True,
+            secure=_settings.ENV == "production",
             samesite="lax",
+            max_age=_settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         )
         return RefreshAccessTokenResponse(
             status=ResponseStatus.SUCCESS,

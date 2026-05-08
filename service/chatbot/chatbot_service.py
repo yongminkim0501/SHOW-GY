@@ -1,273 +1,379 @@
 import json
+import logging
 import uuid
-from typing import Any, Dict
-
 import httpx
-from fastapi.responses import StreamingResponse
+import datetime
+from typing import Any, Dict, Optional
 
+logger = logging.getLogger(__name__)
 from core.config import settings
-from schemas.chatbot_schema import (
+from schemas import (
+    ChatbotCallRequest,
+    ChatbotResponse,
     ChatbotExceptionData,
-    ChatbotFinalEditData,
     ChatbotMainTopicData,
     ChatbotNegativeSelectionData,
-    ChatbotResponse,
-    FirstChatbotData,
-    FirstChatbotRequest,
-    NegativeData,
-    SelectMainTopicData,
-    SelectMainTopicRequest,
-    SelectionNegativeRequest,
-    to_chatbot_payload,
+    ChatbotFinalEditData,
+    QuillDelta,
+)
+from service.document.document_converter import html_to_delta
+
+# 공유 httpx 클라이언트 (커넥션 풀 재사용)
+_shared_http_client: Optional[httpx.AsyncClient] = None
+
+
+def _get_http_client() -> httpx.AsyncClient:
+    global _shared_http_client
+    if _shared_http_client is None or _shared_http_client.is_closed:
+        _shared_http_client = httpx.AsyncClient(
+            timeout=300.0,  # QA: Gemini + LangGraph 다단계 처리 60s 초과 사례 다수. 운영 시 재검토.
+            limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+        )
+    return _shared_http_client
+
+
+# "팀장 스타일 적용" 트리거 — 사용자 query가 이 패턴을 포함하면
+# 후처리 단계에서 format_hints / pdf_style_hint를 응답에 주입한다.
+_LEADER_STYLE_TRIGGERS = (
+    "팀장 스타일",
+    "팀장님 스타일",
+    "팀장스타일",
+    "팀장님스타일",
+    "팀장 톤",
+    "팀장님 톤",
+    "팀장 어조",
+    "@@팀장",
+    "@팀장",
+    "leader style",
+    "leader's style",
+    "approver style",
 )
 
-def _get(data: Any, key: str, default: Any = None) -> Any:
-    """data가 dict이거나 객체일 때 안전하게 필드 추출."""
-    if data is None:
-        return default
-    if isinstance(data, dict):
-        return data.get(key, default)
-    return getattr(data, key, default)
 
-def _ensure_serializable(value: Any) -> Any:
-    """JSON 직렬화 가능하도록 변환."""
-    if value is None:
-        return None
-    if isinstance(value, (str, int, float, bool)):
-        return value
-    if isinstance(value, list):
-        return [_ensure_serializable(v) for v in value]
-    if isinstance(value, dict):
-        return {k: _ensure_serializable(v) for k, v in value.items()}
-    return str(value)
+def _is_leader_style_request(query: Optional[str]) -> bool:
+    if not query:
+        return False
+    q = query.lower()
+    return any(t.lower() in q for t in _LEADER_STYLE_TRIGGERS)
 
-
-async def llm_response_serialization(response_type: str, data: Any) -> Dict[str, Any]:
-    """response_type에 맞춰 Pydantic 모델을 사용하여 직렬화."""
-    fr = _get(data, "final_response")
-
-    if response_type == "selection_main_topic":
-        return ChatbotMainTopicData(
-            final_response=_ensure_serializable(fr) if fr else []
-        ).model_dump()
-
-    if response_type in ("selection_negative_sentence", "negative_selection"):
-        if not isinstance(fr, dict):
-            return ChatbotNegativeSelectionData().model_dump()
-
-        n_id = fr.get("negative_id_list") or fr.get("negative_id") or []
-        return ChatbotNegativeSelectionData(
-            final_response=_ensure_serializable(fr),
-            negative_id_list=_ensure_serializable(n_id),
-            negative_id=_ensure_serializable(n_id),
-            negative_sentence_list=_ensure_serializable(fr.get("negative_sentence_list") or []),
-            negative_sentence_reason=_ensure_serializable(fr.get("negative_sentence_reason") or []),
-            highlighted_html=_ensure_serializable(fr.get("highlighted_html") or "")
-        ).model_dump()
-
-    if response_type == "final_edit":
-        html = fr if isinstance(fr, str) else (str(fr) if fr is not None else "")
-        return ChatbotFinalEditData(final_response=html).model_dump()
-
-    # Exception 처리
-    err_msg = fr
-    if err_msg is None:
-        err_msg = _get(data, "err_msg") or _get(data, "exception_final_response") or "예외가 발생했습니다."
-
-    return ChatbotExceptionData(
-        final_response=_ensure_serializable(err_msg),
-        exception_final_response=_ensure_serializable(err_msg)
-    ).model_dump()
 
 class ChatBotService:
-    def __init__(self, repo, document_service):
+    def __init__(self, repo, document_service, redis_client):
         self.repo = repo
         self.document_service = document_service
+        self.redis_client = redis_client
 
-    async def astream_request_llm(self, session_id: str | None, query: str, document_html: str, user_id: str):
-        target_url = f"{settings.SERVER_URL}/api/v1/chatbot/request/astream"
-        json_document = await self.document_service.parse_to_json_list(document_html)
-        document_id = "temp_doc"
-        document_session_id = session_id or str(uuid.uuid4())
-        thread_id = f"u:{user_id}|d:{document_id}|s:{document_session_id}"
+    @staticmethod
+    async def serialize_llm_data(response_type: str, data: Any) -> Dict[str, Any]:
+        """AI 서버의 응답 데이터를 서비스 규격에 맞게 직렬화"""
+        if not data:
+            return ChatbotExceptionData(final_response="데이터가 없습니다.").model_dump()
 
-        if not await self.repo.check_session_exists(session_id=thread_id):
-            await self.repo.generate_chat_session(
-                session_id=thread_id,
-                user_id=user_id,
-                document_id=document_id,
-                title="새로운 대화"
-            )
+        fr = data.get("final_response") if isinstance(data, dict) else data
 
-        req = FirstChatbotRequest(
-            thread_id=thread_id,
-            action="first",
-            data=FirstChatbotData(
-                query=query,
-                document=document_html,
-                json_document=json_document,
-            ),
-        )
-        payload = to_chatbot_payload(req)
+        if response_type == "selection_main_topic":
+            ref_sources = []
+            if isinstance(data, dict):
+                ref_sources = data.get("reference_sources") or []
+            return ChatbotMainTopicData(
+                final_response=fr if isinstance(fr, list) else [],
+                reference_sources=ref_sources if isinstance(ref_sources, list) else [],
+            ).model_dump()
 
-        async def stream_generator():
-            accumulated_data = []
-            generated_title = ""
-            # 클라이언트가 후속 요청에 사용할 수 있도록 session_id, thread_id를 첫 이벤트로 전달
-            yield f"data: {json.dumps({'type': 'session', 'session_id': document_session_id, 'thread_id': thread_id}, ensure_ascii=False)}\n\n"
-            try:
-                async with httpx.AsyncClient(timeout=None) as client:
-                    async with client.stream("POST", target_url, json=payload) as response:
-                        response.raise_for_status()
-                        async for line in response.aiter_lines():
-                            if not line:
-                                continue
-                            yield f"{line}\n\n"
-                            if line.startswith("data: "):
-                                try:
-                                    json_str = line[6:].strip()
-                                    data_json = json.loads(json_str)
-                                    if data_json.get("type") == "metadata":
-                                        generated_title = data_json.get("ai_generated_title") or generated_title
-                                    accumulated_data.append(json_str)
-                                except json.JSONDecodeError:
-                                    continue
-            except Exception as e:
-                err_msg = str(e)
-                yield f"data: {json.dumps({'type': 'error', 'status': 'error', 'message': err_msg}, ensure_ascii=False)}\n\n"
-            finally:
-                if accumulated_data:
-                    await self.repo.save_ai_chat_db(session_id=thread_id, data="\n".join(accumulated_data), role=False)
-                if generated_title:
-                    await self.repo.update_chat_session_for_title(session_id=thread_id, title=generated_title)
+        if response_type == "negative_selection":
+            if not isinstance(fr, dict): return ChatbotNegativeSelectionData().model_dump()
+            n_id = fr.get("negative_id_list") or fr.get("negative_id") or []
+            h_html = fr.get("highlighted_html") or ""
+            h_delta = fr.get("highlighted_delta") or {}
+            # highlighted_delta가 없으면 highlighted_html에서 변환
+            if not h_delta and h_html:
+                h_delta = html_to_delta(h_html)
+            return ChatbotNegativeSelectionData(
+                negative_sentence_list=fr.get("negative_sentence_list") or [],
+                negative_id_list=n_id if isinstance(n_id, list) else [n_id],
+                negative_sentence_reason=fr.get("negative_sentence_reason") or [],
+                highlighted_delta=h_delta,
+            ).model_dump()
 
-        return StreamingResponse(stream_generator(), media_type="text/event-stream")
+        if response_type in ("final_edit", "edit_document"):
+            # AI가 HTML 문자열로 반환하면 Quill Delta로 변환 (fallback용)
+            if isinstance(fr, dict) and "ops" in fr:
+                payload = fr
+            elif isinstance(fr, str) and fr.strip():
+                payload = html_to_delta(fr)
+            else:
+                payload = {"ops": []}
+
+            # 삭제/수정된 문장 정보 추출 (프론트에서 surgical 편집용)
+            removed = []
+            edited = []
+            if isinstance(data, dict):
+                removed = data.get("removed_sentences") or []
+                edited = data.get("edited_sentences") or []
+            return ChatbotFinalEditData(
+                final_response=payload,
+                removed_sentences=removed,
+                edited_sentences=edited,
+            ).model_dump()
+
+        return ChatbotExceptionData(final_response=str(fr), exception_final_response=str(fr)).model_dump()
 
     async def request_llm(
-        self,
-        query: str,
-        document_html: str,
-        user_id: str,
-        session_id: str | None = None,
+            self,
+            action: str,
+            user_id: str,
+            document_id: str = "temp_doc",
+            session_id: Optional[str] = None,
+            query: Optional[str] = None,
+            document_html: Optional[str] = None,
+            delta_document: Optional[QuillDelta] = None,
+            json_document: Optional[list] = None,
+            topic_id: Optional[str] = None,
+            negative_id: Optional[str] = None,
+            style_profile: Optional[str] = None,
+            ban_word_list: Optional[list] = None,
+            ban_context: Optional[Any] = None,
     ) -> ChatbotResponse:
         target_url = f"{settings.SERVER_URL}/api/v1/chatbot/request"
-        json_document = await self.document_service.parse_to_json_list(document_html)
-        document_id = "temp_doc"
-        doc_session_id = session_id or user_id
-        thread_id = f"u:{user_id}|d:{document_id}|s:{doc_session_id}"
 
-        req = FirstChatbotRequest(
-            thread_id=thread_id,
-            action="first",
-            data=FirstChatbotData(
-                query=query,
-                document=document_html,
+        # 1. 식별자 및 Redis 키 설정 (통일된 키 형식)
+        document_session_id = session_id or str(uuid.uuid4())
+        session_key = f"{user_id}:{document_id}:{document_session_id}"
+        chatbot_redis_key = f"dialog:{session_key}"
+
+        # 2. [Redis 저장] 유저 질문/액션 기록
+        user_content = delta_document if isinstance(delta_document, dict) else (query or f"Action: {action}")
+        user_message = json.dumps({
+            "role": "user",
+            "content": user_content,
+            "action": action,
+            "timestamp": datetime.datetime.now().isoformat()
+        }, default=str, ensure_ascii=False)
+        await self.redis_client.right_push(key=chatbot_redis_key, data=user_message)
+
+        # 3. AI 서버 통신
+        try:
+            req = ChatbotCallRequest(
+                action=action, thread_id=session_key, query=query,
+                document=document_html, delta_document=delta_document,
                 json_document=json_document,
-            ),
-        )
-        payload = to_chatbot_payload(req)
+                topic_id=topic_id, negative_id=negative_id,
+                style_profile=style_profile,
+                ban_word_list=ban_word_list,
+                ban_context=ban_context,
+            )
 
-        async with httpx.AsyncClient() as client:
+            client = _get_http_client()
+            response = await client.post(target_url, json=req.to_payload())
+            response.raise_for_status()
+            result = response.json()
+
+            # 4. response_type 정규화 후 직렬화
+            RESPONSE_TYPE_MAP = {
+                "selection_negative_sentence": "negative_selection",
+                "selection_negative_topic": "negative_selection",
+            }
+            response_type = result.get("response_type", "exception")
+            response_type = RESPONSE_TYPE_MAP.get(response_type, response_type)
+            serialized_data = await self.serialize_llm_data(response_type, result.get("data"))
+
+            # 4-A. "팀장 스타일 적용" 트리거 후처리
+            #   - 편집(final_edit/edit_document) 응답이고 query에 트리거가 있으면
+            #     팀장 누적 스타일을 끌어와서 format_hints + pdf_style_hint 주입
+            #   - 프론트는 format_hints를 quill.formatText로 즉시 적용,
+            #     pdf_style_hint는 안내 메시지로만 사용
+            if (
+                response_type in ("final_edit", "edit_document")
+                and _is_leader_style_request(query)
+                and document_id
+                and str(document_id).isdigit()
+            ):
+                try:
+                    leader_hints = await self._fetch_leader_style_hints(int(document_id))
+                    if leader_hints:
+                        if leader_hints.get("format_hints"):
+                            serialized_data["format_hints"] = leader_hints["format_hints"]
+                        if leader_hints.get("pdf_style_hint"):
+                            serialized_data["pdf_style_hint"] = leader_hints["pdf_style_hint"]
+                except Exception as hint_err:
+                    logger.warning(
+                        f"[chatbot] 팀장 스타일 hint 주입 실패 doc_id={document_id}: "
+                        f"{type(hint_err).__name__}: {hint_err}"
+                    )
+
+            # 5. [Redis 저장] AI 응답 기록
+            ai_message = json.dumps({
+                "role": "assistant",
+                "response_type": response_type,
+                "content": serialized_data,
+                "title": result.get("title", ""),
+                "timestamp": datetime.datetime.now().isoformat()
+            }, default=str, ensure_ascii=False)
+            await self.redis_client.right_push(key=chatbot_redis_key, data=ai_message)
+
+            # 6. 세션 관리 및 응답 반환
+            if action == "first" and not await self.repo.check_session_exists(session_key):
+                await self.repo.generate_chat_session(
+                    session_id=session_key, user_id=user_id,
+                    document_id=document_id, title=result.get("title") or "새로운 대화"
+                )
+
+            # session_id를 data 안에도 포함 (프론트 스펙: data.session_id)
+            serialized_data["session_id"] = document_session_id
+
+            return ChatbotResponse(
+                status="success", response_type=response_type, data=serialized_data,
+                message=result.get("message"), title=result.get("title") or "",
+                session_id=document_session_id,
+            )
+
+        except httpx.TimeoutException:
+            return self._build_exception_response("AI 서버 응답 타임아웃 (60초)", "timeout")
+        except httpx.ConnectError:
+            return self._build_exception_response("AI 서버에 연결할 수 없습니다", "connection_error")
+        except httpx.HTTPStatusError as e:
+            return self._build_exception_response(f"AI 서버 오류: {e.response.status_code}", "ai_server_error")
+        except json.JSONDecodeError:
+            return self._build_exception_response("AI 서버 응답 형식 오류", "invalid_response")
+        except Exception as e:
+            return self._build_exception_response(str(e), "exception")
+
+    async def _fetch_leader_style_hints(self, document_id: int) -> Optional[Dict[str, Any]]:
+        """문서의 팀장 누적 스타일에서 format_hints / pdf_style_hint 생성.
+
+        - format_hints: 에디터에 즉시 적용 (quill.formatText)
+        - pdf_style_hint: 안내 메시지에만 사용 (마진/페이지 — PDF 내보내기 시 적용)
+        """
+        repo = self.document_service.repo
+
+        # 문서 → 승인자 → 누적 데이터
+        approver_id = await repo.get_approver_id_by_document(document_id)
+        if not approver_id:
+            return None
+
+        # ApproverPreference 조회 (raw)
+        from sqlalchemy import select as _select
+        from models import ApproverPreference as _ApproverPreference
+
+        stmt = _select(_ApproverPreference).where(
+            _ApproverPreference.approver_id == approver_id
+        )
+        result = await repo.db.execute(stmt)
+        pref = result.scalars().first()
+        if not pref or not pref.accumulated_data or not isinstance(pref.accumulated_data, dict):
+            return None
+
+        accumulated = pref.accumulated_data
+
+        # ── format_hints (Quill에 적용 가능한 것만) ──
+        format_hints: Dict[str, Any] = {}
+        top_fonts = accumulated.get("top_fonts") or []
+        if top_fonts:
+            format_hints["font"] = top_fonts[0]["name"]
+
+        # ── pdf_style_hint (마진, 페이지 크기) ──
+        pdf_style_hint: Dict[str, Any] = {}
+        margins = accumulated.get("avg_margins") or {}
+        if any(margins.get(k) for k in ("top", "left", "bottom", "right")):
+            pdf_style_hint["margins"] = {
+                "top": round(float(margins.get("top", 0))),
+                "bottom": round(float(margins.get("bottom", 0))),
+                "left": round(float(margins.get("left", 0))),
+                "right": round(float(margins.get("right", 0))),
+            }
+        page_sizes = accumulated.get("common_page_sizes") or []
+        if page_sizes:
+            first = page_sizes[0]
+            pdf_style_hint["pageSize"] = {
+                "width": round(float(first.get("width", 0)), 1),
+                "height": round(float(first.get("height", 0)), 1),
+            }
+
+        if not format_hints and not pdf_style_hint:
+            return None
+
+        return {
+            "format_hints": format_hints or None,
+            "pdf_style_hint": pdf_style_hint or None,
+        }
+
+    async def request_editor_selection(self, request, user_id: str) -> Dict[str, Any]:
+        """드래그 선택 편집 요청을 AI 서버의 /chatbot/editor/request로 프록시."""
+        target_url = f"{settings.SERVER_URL}/api/v1/chatbot/editor/request"
+        payload = request.model_dump(exclude_none=True)
+        # AI 서버는 schema_version "1.0"/"1.1"을 요구함 (editor-delta flow 진입 조건)
+        if "schema_version" not in payload:
+            payload["schema_version"] = "1.0"
+
+        try:
+            client = _get_http_client()
             response = await client.post(target_url, json=payload)
             response.raise_for_status()
-            result_data = response.json()
-            response_type = result_data.get("response_type", "")
-            serialized_data = await llm_response_serialization(
-                response_type=response_type,
-                data=result_data.get("data"),
-            )
-            return ChatbotResponse(
-                status=result_data.get("status", "success"),
-                response_type=response_type,
-                data=serialized_data,
-                message=result_data.get("message"),
-                title=result_data.get("title", ""),
-            )
+            return response.json()
+        except httpx.TimeoutException:
+            return {"operation": "error", "edits": [], "explain": "AI 서버 응답 타임아웃"}
+        except httpx.ConnectError:
+            return {"operation": "error", "edits": [], "explain": "AI 서버에 연결할 수 없습니다"}
+        except httpx.HTTPStatusError as e:
+            return {"operation": "error", "edits": [], "explain": f"AI 서버 오류: {e.response.status_code}"}
+        except Exception as e:
+            return {"operation": "error", "edits": [], "explain": str(e)}
 
-    async def request_llm_follow_up(
-        self,
-        session_id: str,
-        action: str,
-        user_id: str,
-        topic_id: str | None = None,
-        negative_id: str | None = None,
-    ) -> ChatbotResponse:
-        """후속 액션(주제 선택, 부정문 선택)을 같은 thread_id로 AI에 전달."""
-        target_url = f"{settings.SERVER_URL}/api/v1/chatbot/request"
-        document_id = "temp_doc"
-        thread_id = f"u:{user_id}|d:{document_id}|s:{session_id}"
-
-        if action == "selection_main_topic":
-            if not topic_id:
-                raise ValueError("selection_main_topic 시 topic_id는 필수입니다.")
-            req = SelectMainTopicRequest(thread_id=thread_id, data=SelectMainTopicData(topic_id=topic_id))
-        elif action == "selection_negative_topic":
-            if not negative_id:
-                raise ValueError("selection_negative_topic 시 negative_id는 필수입니다.")
-            req = SelectionNegativeRequest(thread_id=thread_id, data=NegativeData(negative_id=negative_id))
-        else:
-            raise ValueError(f"지원하지 않는 후속 액션: {action}")
-
-        payload = to_chatbot_payload(req)
-
-        async with httpx.AsyncClient() as client:
-            response = await client.post(target_url, json=payload)
-            # AI가 4xx/5xx 또는 HTML 등 비정상 응답 시 500 방지
-            if response.status_code >= 400:
-                err_msg = "AI 서버 오류"
-                try:
-                    body = response.json()
-                    err_msg = body.get("message") or err_msg
-                    d = body.get("data")
-                    if isinstance(d, dict):
-                        err_msg = d.get("final_response") or err_msg
-                except Exception:
-                    pass
-                return ChatbotResponse(
-                    status="error",
-                    response_type="exception",
-                    data=ChatbotExceptionData(
-                        final_response=err_msg,
-                        exception_final_response=err_msg,
-                    ).model_dump(),
-                    message=err_msg,
-                    title="",
-                )
+    async def get_response_list(self, user_id: str, document_id: str, session_id: str, max_items: int = 200):
+        """특정 세션의 대화 내역 조회 (최근 max_items건, 메모리 보호)."""
+        chatbot_key = f"dialog:{user_id}:{document_id}:{session_id}"
+        raw_list = await self.redis_client.get_list_data(key=chatbot_key)
+        if not raw_list:
+            return []
+        # 긴 세션 보호: 최근 N건만
+        trimmed = raw_list[-max_items:] if len(raw_list) > max_items else raw_list
+        result = []
+        for item in trimmed:
             try:
-                result_data = response.json()
+                result.append(json.loads(item) if isinstance(item, (str, bytes)) else item)
+            except (json.JSONDecodeError, TypeError):
+                result.append(item)
+        return result
+
+    async def delete_dialog_by_document(self, document_id: str):
+        """문서 삭제 시 해당 문서의 모든 대화 내역(Redis + DB + AI 체크포인트) 정리"""
+        # 1. DB에서 세션 삭제하고 session_id 목록 확보
+        session_ids = await self.repo.delete_sessions_by_document(document_id=str(document_id))
+
+        # 2. Redis에서 대화 내역 삭제 (키 패턴: dialog:{session_key})
+        for sid in session_ids:
+            redis_key = f"dialog:{sid}"
+            try:
+                await self.redis_client.delete_redis_data(redis_key)
             except Exception as e:
-                return ChatbotResponse(
-                    status="error",
-                    response_type="exception",
-                    data=ChatbotExceptionData(
-                        final_response="AI 응답 형식 오류",
-                        exception_final_response="AI 응답 형식 오류",
-                    ).model_dump(),
-                    message=f"AI 응답 형식 오류: {e!s}",
-                    title="",
+                logger.warning(
+                    f"[chatbot] Redis 세션 삭제 실패 key={redis_key}: {type(e).__name__}: {e}"
                 )
-            response_type = result_data.get("response_type", "") or ""
-            data_raw = result_data.get("data")
-            if not isinstance(data_raw, dict):
-                data_raw = {}
-            serialized_data = await llm_response_serialization(
-                response_type=response_type,
-                data=data_raw,
-            )
-            if not isinstance(serialized_data, dict):
-                serialized_data = ChatbotExceptionData(
-                    final_response="직렬화 오류",
-                    exception_final_response="직렬화 오류",
-                ).model_dump()
-            # ChatbotResponse: title은 str만 허용, message는 Optional[str]
-            title_val = result_data.get("title")
-            title_str = title_val if isinstance(title_val, str) else ""
-            msg_val = result_data.get("message")
-            message_str = msg_val if (msg_val is None or isinstance(msg_val, str)) else str(msg_val)
-            return ChatbotResponse(
-                status=result_data.get("status", "success") or "success",
-                response_type=response_type,
-                data=serialized_data,
-                message=message_str,
-                title=title_str,
-            )
+
+        # 3. AI 서버에 LangGraph 체크포인트 정리 요청 (실패해도 백엔드 흐름은 계속)
+        if session_ids:
+            try:
+                cleanup_url = f"{settings.SERVER_URL}/api/v1/chatbot/cleanup-sessions"
+                client = _get_http_client()
+                resp = await client.post(
+                    cleanup_url,
+                    json={"thread_ids": session_ids},
+                    timeout=10.0,
+                )
+                if resp.status_code != 200:
+                    logger.warning(
+                        f"[chatbot] AI cleanup 응답 비정상: status={resp.status_code} body={resp.text[:200]}"
+                    )
+            except Exception as e:
+                logger.warning(
+                    f"[chatbot] AI cleanup 호출 실패: {type(e).__name__}: {e}"
+                )
+
+        return len(session_ids)
+
+    def _build_exception_response(self, message: str, response_type: str) -> ChatbotResponse:
+        return ChatbotResponse(
+            status="error", response_type=response_type,
+            data=ChatbotExceptionData(final_response=message, exception_final_response=message).model_dump(),
+            message=message
+        )

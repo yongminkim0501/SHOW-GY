@@ -1,4 +1,4 @@
-from sqlalchemy import update, select
+from sqlalchemy import update, select, delete
 
 from models import ChatbotSession, ChatMessage
 
@@ -26,7 +26,7 @@ class ChatbotRepository:
             new_session = ChatbotSession(
                 id=session_id,
                 user_id=user_id,
-                doucment_id=document_id,  # 모델 컬럼명(doucment_id)에 맞춤
+                document_id=document_id,
                 title=title,
             )
             self.db.add(new_session)
@@ -53,6 +53,50 @@ class ChatbotRepository:
         except Exception as e:
             await self.db.rollback()
             raise
+
+    async def delete_sessions_by_document(self, document_id: str) -> list[str]:
+        """특정 document_id에 연결된 모든 세션을 삭제하고, 삭제된 session_id 목록을 반환."""
+        try:
+            # 삭제 대상 세션 ID 조회
+            stmt = select(ChatbotSession.id).where(ChatbotSession.document_id == document_id)
+            result = await self.db.execute(stmt)
+            session_ids = list(result.scalars().all())
+
+            if session_ids:
+                # ChatMessage 삭제 (FK 관계)
+                await self.db.execute(
+                    delete(ChatMessage).where(ChatMessage.session_id.in_(session_ids))
+                )
+                # ChatbotSession 삭제
+                await self.db.execute(
+                    delete(ChatbotSession).where(ChatbotSession.id.in_(session_ids))
+                )
+                await self.db.commit()
+
+            return session_ids
+        except Exception:
+            await self.db.rollback()
+            raise
+
+    async def get_sessions_by_document(self, user_id: str, document_id: str) -> list[dict]:
+        """특정 사용자+문서의 모든 세션 목록을 최신순으로 반환."""
+        stmt = (
+            select(
+                ChatbotSession.id,
+                ChatbotSession.title,
+                ChatbotSession.document_id,
+            )
+            .where(
+                ChatbotSession.user_id == user_id,
+                ChatbotSession.document_id == document_id,
+            )
+            .order_by(ChatbotSession.id.desc())
+        )
+        result = await self.db.execute(stmt)
+        return [
+            {"session_id": row.id, "title": row.title, "document_id": row.document_id}
+            for row in result.all()
+        ]
 
     async def check_session_exists(self, session_id: str) -> bool:
         """

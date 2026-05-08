@@ -1,6 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, AsyncMock
 from datetime import datetime
 
 from main import app
@@ -36,9 +36,9 @@ def test_create_user(mock_user_service):
         "first_name": "Gildong",
         "last_name": "Hong"
     }
-    
+
     # [수정 1] Response 스키마에 맞춰 register_date 추가
-    mock_user_service.create_user.return_value = {
+    mock_user_service.create_user = AsyncMock(return_value={
         "status": "success",
         "message": "유저 회원 가입 성공",
         "data": {
@@ -46,7 +46,7 @@ def test_create_user(mock_user_service):
             "nickname": "Newbie",
             "register_date": datetime.now() # 필수 필드!
         }
-    }
+    })
 
     # When
     response = client.post("/api/v1/user", json=user_data)
@@ -59,8 +59,8 @@ def test_update_user_me(mock_user_service):
     # Given
     update_data = {"nickname": "UpdatedNick"}
     # update 응답 스키마에 맞춰 데이터 설정 (UserUpdateResponseData)
-    mock_user_service.update_user.return_value = {
-        "status": "success", 
+    mock_user_service.update_user = AsyncMock(return_value={
+        "status": "success",
         "message": "유저 데이터 업데이트 성공",
         "data": {
             "user_id": "test_user",
@@ -70,7 +70,7 @@ def test_update_user_me(mock_user_service):
             "nickname": "UpdatedNick",
             "email": None
         }
-    }
+    })
 
     # When
     response = client.patch("/api/v1/user/me", json=update_data)
@@ -81,13 +81,13 @@ def test_update_user_me(mock_user_service):
 
 def test_delete_user_me(mock_user_service):
     # Give
-    mock_user_service.delete_user.return_value = {
+    mock_user_service.delete_user = AsyncMock(return_value={
         "status": "success",
         "message": "유저 삭제 성공",
         "data": {
             "user_id": "test_user"
         }
-    }
+    })
 
     # When
     response = client.delete("/api/v1/user/me")

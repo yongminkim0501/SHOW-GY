@@ -22,7 +22,7 @@ async def create_ban_list_word(
 ):
     return await ban_service.create_ban_list(request=request, user=current_user)
 
-@router.patch("/ban_word_list", response_model = BanWordUpdateResponse, status_code = status.HTTP_200_OK)
+@router.patch("/ban_word/list", response_model = BanWordUpdateResponse, status_code = status.HTTP_200_OK)
 async def patch_ban_list_word(request: PatchBanListRequest, ban_service:BanService = Depends(get_ban_service) ,current_user: User = Depends(get_current_user)):
     return await ban_service.update_ban_word(request = request, user = current_user)
 

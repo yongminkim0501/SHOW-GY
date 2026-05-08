@@ -22,20 +22,30 @@ class TeamCRUD:
         return result.scalars().first()
 
     async def find_all_team_by_user_id(self, user_id: str)->list[TeamResponseData]:
-        stmt = select(UserTeam.team_id).where(UserTeam.user_id == user_id)
+        stmt = select(UserTeam.team_id, UserTeam.leader).where(UserTeam.user_id == user_id)
         result = await self.db.execute(stmt)
-        team_ids = result.scalars().all()
-        if not team_ids:
+        user_teams = result.mappings().all()
+        if not user_teams:
             return []
+        team_ids = [ut["team_id"] for ut in user_teams]
+        leader_map = {ut["team_id"]: ut["leader"] for ut in user_teams}
         stmt = select(Team.team_name, Team.team_id).where(Team.team_id.in_(team_ids))
         final_result = await self.db.execute(stmt)
         data = final_result.mappings().all()
-        return [TeamResponseData(**item) for item in data]
+        return [
+            TeamResponseData(
+                team_name=item["team_name"],
+                team_id=item["team_id"],
+                team_code=item["team_id"],
+                team_owner=leader_map.get(item["team_id"], False)
+            )
+            for item in data
+        ]
 
     async def find_team_by_user_id(self, user_id: str):
         stmt = select(UserTeam.team_id).where(UserTeam.user_id == user_id)
         result = await self.db.execute(stmt)
-        return result.scalars.first()
+        return result.scalars().first()
 
     async def find_team_by_team_code(self, team_code: str):
         stmt = select(Team).where(Team.team_id == team_code)

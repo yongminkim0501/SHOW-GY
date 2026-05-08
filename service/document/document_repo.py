@@ -6,7 +6,7 @@ from sqlalchemy.types import Integer
 from sqlalchemy.orm import aliased
 from bs4 import BeautifulSoup
 
-from models import Document, DocumentRelation, RecentDocument, AllTrashDocument, UserTeam
+from models import Document, DocumentRelation, RecentDocument, AllTrashDocument, UserTeam, ApproverPreference, DocumentProfile, PDFDocumentMetaData
 from schemas import DocumentDataSchema
 
 class DocumentRepository:
@@ -18,6 +18,7 @@ class DocumentRepository:
             LeaderUser = aliased(UserTeam)
             stmt = (
                 select(
+                    Document.id,
                     Document.title,
                     Document.file_path,
                     func.coalesce(RecentDocument.accessed_at, Document.register_date).label("access_at"),
@@ -27,7 +28,7 @@ class DocumentRepository:
                 .join(DocumentRelation, DocumentRelation.document_id == Document.id)
                 .outerjoin(
                     RecentDocument,
-                    (cast(RecentDocument.document_id, Integer) == Document.id) & (RecentDocument.user_id == user_id),
+                    (RecentDocument.document_id == Document.id) & (RecentDocument.user_id == user_id),
                 )
                 .join(LeaderUser, (LeaderUser.team_id == DocumentRelation.team_id) & (LeaderUser.leader == True))
                 .where(
@@ -44,6 +45,7 @@ class DocumentRepository:
             # 2. 리스트 컴프리헨션을 사용하여 스키마로 변환
             return [
                 DocumentDataSchema(
+                    id=row["id"],
                     title=row["title"],
                     file_path=row["file_path"],
                     team_id=row["team_id"],
@@ -59,35 +61,62 @@ class DocumentRepository:
         try:
             int_ids = [int(doc_id) for doc_id in list_document_id]
 
+            # 1. 삭제 대상 파일 경로 조회
             stmt_select = select(Document.file_path).where(Document.id.in_(int_ids))
             result = await self.db.execute(stmt_select)
-            file_paths = result.scalars().all()
+            file_paths = [p for p in result.scalars().all() if p]
 
-            str_ids = [str(doc_id) for doc_id in int_ids]
+            # 2. 파일 먼저 삭제 — 한 개라도 실패하면 DB 삭제 진행하지 않음
+            #    (파일-DB 불일치 = 고아 파일/접근 불가 row 방지)
+            failures: list[tuple[str, str]] = []
+            for f_path in file_paths:
+                file_to_delete = Path(f_path)
+                if not file_to_delete.exists():
+                    # 이미 없는 건 정상으로 간주 (idempotent)
+                    continue
+                try:
+                    file_to_delete.unlink()
+                except Exception as unlink_err:
+                    failures.append((f_path, f"{type(unlink_err).__name__}: {unlink_err}"))
 
+            if failures:
+                # 일부 파일 삭제 실패 → DB 변경 없이 중단
+                from core.exceptions import InternalServerError
+                detail = "; ".join(f"{p} ({err})" for p, err in failures)
+                raise InternalServerError(
+                    detail=f"휴지통 파일 삭제 실패 (DB 변경 안 함): {detail}"
+                )
+
+            # 3. 모든 파일 삭제 성공 → DB 삭제
             stmt_trash = delete(AllTrashDocument).where(
-                (AllTrashDocument.document_id.in_(str_ids)) & (AllTrashDocument.user_id == user_id)
+                (AllTrashDocument.document_id.in_(int_ids)) & (AllTrashDocument.user_id == user_id)
             )
-            stmt_document = delete(Document).where(Document.id.in_(int_ids))
             stmt_relation = delete(DocumentRelation).where(
                 (DocumentRelation.document_id.in_(int_ids)) & (DocumentRelation.creator_id == user_id)
             )
             stmt_recent = delete(RecentDocument).where(
-                (RecentDocument.document_id.in_(str_ids)) & (RecentDocument.user_id == user_id)
+                (RecentDocument.document_id.in_(int_ids)) & (RecentDocument.user_id == user_id)
             )
+            # 연관 메타/프로파일 정리 (FK 미설정이라 명시적으로 삭제)
+            stmt_profile = delete(DocumentProfile).where(DocumentProfile.document_id.in_(int_ids))
+            stmt_metadata = delete(PDFDocumentMetaData).where(PDFDocumentMetaData.document_id.in_(int_ids))
+            # 복사본의 source_document_id가 dangling reference가 되지 않도록 NULL 처리
+            stmt_unlink_copies = (
+                update(Document)
+                .where(Document.source_document_id.in_(int_ids))
+                .values(source_document_id=None)
+            )
+            stmt_document = delete(Document).where(Document.id.in_(int_ids))
 
-            await self.db.execute(stmt_document)
-            await self.db.execute(stmt_relation)
+            # 자식 row 먼저, 그 다음 본체 순서로 실행 (FK 없어도 일관성 유지)
             await self.db.execute(stmt_trash)
+            await self.db.execute(stmt_relation)
             await self.db.execute(stmt_recent)
-
+            await self.db.execute(stmt_profile)
+            await self.db.execute(stmt_metadata)
+            await self.db.execute(stmt_unlink_copies)
+            await self.db.execute(stmt_document)
             await self.db.commit()
-
-            for f_path in file_paths:
-                if f_path:
-                    file_to_delete = Path(f_path)
-                    if file_to_delete.exists():
-                        file_to_delete.unlink()
             return True
 
         except Exception as e:
@@ -107,13 +136,52 @@ class DocumentRepository:
         try:
             trash = AllTrashDocument(
                 user_id = user_id,
-                document_id = str(document_id)
+                document_id = document_id
             )
             self.db.add(trash)
 
             await self.db.commit()
         except Exception:
-            self.db.rollback()
+            await self.db.rollback()
+            raise
+
+    async def move_to_trash_atomic(self, user_id: str, document_id: int, new_path: str) -> None:
+        """휴지통 이동을 단일 트랜잭션으로 처리.
+        - file_path 갱신, AllTrashDocument 등록, is_delete=True
+        - 중간 실패 시 모두 롤백되어 부분 상태가 남지 않음.
+        """
+        try:
+            stmt_path = (
+                update(Document)
+                .where(Document.id == document_id)
+                .values(file_path=new_path, is_delete=True)
+            )
+            await self.db.execute(stmt_path)
+            self.db.add(AllTrashDocument(user_id=user_id, document_id=document_id))
+            await self.db.commit()
+        except Exception:
+            await self.db.rollback()
+            raise
+
+    async def restore_from_trash_atomic(self, user_id: str, document_id: int, new_path: str) -> None:
+        """휴지통 복원을 단일 트랜잭션으로 처리.
+        - file_path 갱신(trash → drafts), is_delete=False, AllTrashDocument 제거
+        """
+        try:
+            stmt_doc = (
+                update(Document)
+                .where(Document.id == document_id)
+                .values(is_delete=False, file_path=new_path)
+            )
+            stmt_trash = delete(AllTrashDocument).where(
+                (AllTrashDocument.document_id == document_id)
+                & (AllTrashDocument.user_id == user_id)
+            )
+            await self.db.execute(stmt_doc)
+            await self.db.execute(stmt_trash)
+            await self.db.commit()
+        except Exception:
+            await self.db.rollback()
             raise
 
     async def get_trash_file_path(self, user_id: str) -> list[DocumentDataSchema]:
@@ -122,6 +190,7 @@ class DocumentRepository:
 
             stmt = (
                 select(
+                    Document.id,
                     Document.title,
                     Document.file_path,
                     DocumentRelation.team_id,
@@ -130,7 +199,7 @@ class DocumentRepository:
                 )
                 .join(
                     AllTrashDocument,
-                    cast(AllTrashDocument.document_id, Integer) == Document.id
+                    AllTrashDocument.document_id == Document.id
                 )
                 .join(
                     DocumentRelation,
@@ -138,7 +207,7 @@ class DocumentRepository:
                 )
                 .outerjoin(
                     RecentDocument,
-                    (cast(RecentDocument.document_id, Integer) == Document.id) & (RecentDocument.user_id == user_id)
+                    (RecentDocument.document_id == Document.id) & (RecentDocument.user_id == user_id)
                 )
                 .join(
                     LeaderUser,
@@ -157,6 +226,7 @@ class DocumentRepository:
 
             return [
                 DocumentDataSchema(
+                    id=row["id"],
                     title=row["title"],
                     file_path=row["file_path"],
                     team_id=row["team_id"],
@@ -181,6 +251,7 @@ class DocumentRepository:
 
             stmt = (
                 select(
+                    Document.id,
                     Document.title,
                     Document.file_path,
                     DocumentRelation.team_id,
@@ -189,7 +260,7 @@ class DocumentRepository:
                 )
                 .join(
                     Document,
-                    Document.id == cast(RecentDocument.document_id, Integer)
+                    Document.id == RecentDocument.document_id
                 )
                 .join(
                     DocumentRelation,
@@ -215,6 +286,7 @@ class DocumentRepository:
             # DocumentDataSchema 양식에 맞춰 리스트 반환
             return [
                 DocumentDataSchema(
+                    id=row["id"],
                     title=row["title"],
                     file_path=row["file_path"],
                     team_id=row["team_id"],
@@ -256,6 +328,40 @@ class DocumentRepository:
 
     get_file_path_and_team_id = get_file_path_and_team_info  # 별칭
 
+    async def get_document_by_id(self, document_id: int):
+        """Document 단건 조회."""
+        stmt = select(Document).where(Document.id == document_id)
+        result = await self.db.execute(stmt)
+        return result.scalars().first()
+
+    async def create_copy_document(self, title: str, file_path: str, extension: str,
+                                    extracted_data=None, source_document_id: int = None):
+        """복사본 Document 레코드 생성."""
+        copy_doc = Document(
+            title=title,
+            file_path=file_path,
+            extension=extension,
+            status="editing",
+            extracted_data=extracted_data,
+            source_document_id=source_document_id,
+        )
+        self.db.add(copy_doc)
+        await self.db.commit()
+        await self.db.refresh(copy_doc)
+        return copy_doc
+
+    async def create_document_relation(self, document_id: int, team_id: str, creator_id: str,
+                                        approver_id: str = None):
+        """DocumentRelation 레코드 생성."""
+        relation = DocumentRelation(
+            document_id=document_id,
+            team_id=team_id,
+            creator_id=creator_id,
+            approver_id=approver_id,
+        )
+        self.db.add(relation)
+        await self.db.commit()
+
     async def set_document_workflow_status(self, document_id: int, status: str) -> None:
         """문서 workflow status 업데이트 (editing, pending, approved 등)."""
         stmt = update(Document).where(Document.id == document_id).values(status=status)
@@ -278,6 +384,45 @@ class DocumentRepository:
         except Exception:
             raise
 
+    async def check_document_access(self, user_id: str, document_id: int) -> bool:
+        """문서 접근 권한 검증.
+        - creator 또는 approver 본인
+        - 또는 같은 팀(UserTeam)의 멤버
+        - 휴지통(is_delete=True) 문서는 접근 불가 (휴지통 라우트에서 별도 조회)
+        """
+        stmt = (
+            select(DocumentRelation.creator_id, DocumentRelation.approver_id, DocumentRelation.team_id)
+            .join(Document, Document.id == DocumentRelation.document_id)
+            .where(
+                and_(
+                    DocumentRelation.document_id == document_id,
+                    Document.is_delete == False,
+                )
+            )
+        )
+        result = await self.db.execute(stmt)
+        row = result.first()
+        if not row:
+            return False
+        creator_id, approver_id, team_id = row
+
+        if user_id == creator_id or user_id == approver_id:
+            return True
+
+        team_stmt = select(UserTeam).where(
+            and_(UserTeam.team_id == team_id, UserTeam.user_id == user_id)
+        )
+        team_result = await self.db.execute(team_stmt)
+        return team_result.scalars().first() is not None
+
+    async def check_team_membership(self, user_id: str, team_id: str) -> bool:
+        """사용자가 해당 팀의 멤버인지 확인."""
+        stmt = select(UserTeam).where(
+            and_(UserTeam.team_id == team_id, UserTeam.user_id == user_id)
+        )
+        result = await self.db.execute(stmt)
+        return result.scalars().first() is not None
+
     async def update_document_status(self, document_id: int) -> None:
         """문서 휴지통 이동 시 is_delete 플래그 설정."""
         try:
@@ -287,6 +432,41 @@ class DocumentRepository:
                 .values(is_delete=True)
             )
             await self.db.execute(stmt)
+            await self.db.commit()
+        except Exception:
+            await self.db.rollback()
+            raise
+
+    async def get_approver_id_by_document(self, document_id: int) -> str | None:
+        """document_id로 DocumentRelation.approver_id 조회."""
+        stmt = select(DocumentRelation.approver_id).where(
+            DocumentRelation.document_id == document_id
+        )
+        result = await self.db.execute(stmt)
+        return result.scalars().first()
+
+    async def get_approver_preference(self, approver_id: str) -> dict | None:
+        """승인자의 누적 스타일 데이터 조회."""
+        stmt = select(ApproverPreference.accumulated_data).where(
+            ApproverPreference.approver_id == approver_id
+        )
+        result = await self.db.execute(stmt)
+        return result.scalars().first()
+
+    async def restore_document_from_trash(self, user_id: str, document_id: int) -> None:
+        """휴지통에서 문서 복구 (is_delete=False, AllTrashDocument 레코드 제거)."""
+        try:
+            stmt_doc = (
+                update(Document)
+                .where(Document.id == document_id)
+                .values(is_delete=False)
+            )
+            stmt_trash = delete(AllTrashDocument).where(
+                (AllTrashDocument.document_id == document_id)
+                & (AllTrashDocument.user_id == user_id)
+            )
+            await self.db.execute(stmt_doc)
+            await self.db.execute(stmt_trash)
             await self.db.commit()
         except Exception:
             await self.db.rollback()
@@ -339,3 +519,101 @@ class DocumentRepository:
                     blocks.append(block)
 
         return blocks if blocks else None
+
+    # ── DocumentProfile CRUD ──
+
+    async def save_document_profile(self, document_id: int, profile_data: dict, version: str = None):
+        """문서 프로파일 저장 (upsert)."""
+        stmt = select(DocumentProfile).where(DocumentProfile.document_id == document_id)
+        result = await self.db.execute(stmt)
+        existing = result.scalars().first()
+
+        if existing:
+            existing.profile_data = profile_data
+            existing.version = version
+            from sqlalchemy.orm.attributes import flag_modified
+            flag_modified(existing, "profile_data")
+        else:
+            profile = DocumentProfile(
+                document_id=document_id,
+                profile_data=profile_data,
+                version=version,
+            )
+            self.db.add(profile)
+
+        await self.db.commit()
+
+    async def get_document_profile(self, document_id: int) -> dict | None:
+        """문서 프로파일 조회 (profile_data만)."""
+        stmt = select(DocumentProfile.profile_data).where(
+            DocumentProfile.document_id == document_id
+        )
+        result = await self.db.execute(stmt)
+        return result.scalars().first()
+
+    async def get_document_profile_row(self, document_id: int) -> DocumentProfile | None:
+        """문서 프로파일 레코드 전체 조회 (복사 시 version 포함 필요)."""
+        stmt = select(DocumentProfile).where(DocumentProfile.document_id == document_id)
+        result = await self.db.execute(stmt)
+        return result.scalars().first()
+
+    async def get_document_relation(self, document_id: int) -> DocumentRelation | None:
+        """DocumentRelation 단건 조회 (approver_id 상속용)."""
+        stmt = select(DocumentRelation).where(DocumentRelation.document_id == document_id)
+        result = await self.db.execute(stmt)
+        return result.scalars().first()
+
+    # ── 승인 문서 조회 ──
+
+    async def get_approved_documents_by_team(self, team_id: str):
+        """팀 기준 승인된 문서 목록 (최신순)."""
+        stmt = (
+            select(
+                Document.id,
+                Document.title,
+                Document.register_date,
+                DocumentRelation.approver_id,
+            )
+            .join(DocumentRelation, DocumentRelation.document_id == Document.id)
+            .where(
+                and_(
+                    DocumentRelation.team_id == team_id,
+                    Document.status == "approved",
+                    Document.is_delete == False,
+                )
+            )
+            .order_by(desc(Document.register_date))
+        )
+        result = await self.db.execute(stmt)
+        return result.mappings().all()
+
+    async def get_latest_approved_document(self, team_id: str):
+        """팀에서 가장 최근 승인된 문서 1건."""
+        stmt = (
+            select(
+                Document.id,
+                Document.title,
+                Document.register_date,
+                DocumentRelation.approver_id,
+            )
+            .join(DocumentRelation, DocumentRelation.document_id == Document.id)
+            .where(
+                and_(
+                    DocumentRelation.team_id == team_id,
+                    Document.status == "approved",
+                    Document.is_delete == False,
+                )
+            )
+            .order_by(desc(Document.register_date))
+            .limit(1)
+        )
+        result = await self.db.execute(stmt)
+        return result.mappings().first()
+
+    async def get_team_id_by_document(self, document_id: int) -> str | None:
+        """document_id로 team_id 조회."""
+        stmt = select(DocumentRelation.team_id).where(
+            DocumentRelation.document_id == document_id
+        )
+        result = await self.db.execute(stmt)
+        return result.scalars().first()

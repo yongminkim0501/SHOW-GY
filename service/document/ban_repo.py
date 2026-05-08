@@ -14,6 +14,19 @@ class BanRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
 
+    async def get_ban_word_list(self, approver_id: str) -> list[str]:
+        """승인자의 금칙어 리스트 조회."""
+        stmt = select(BanWord.ban_word_list).where(BanWord.approver_id == approver_id)
+        result = await self.db.execute(stmt)
+        data = result.scalars().first()
+        return data if isinstance(data, list) else []
+
+    async def get_ban_context(self, approver_id: str):
+        """승인자의 금칙 문맥 조회."""
+        stmt = select(BanContext.ban_context).where(BanContext.approver_id == approver_id)
+        result = await self.db.execute(stmt)
+        return result.scalars().first()
+
     async def check_team_leader(self, user_id):
         stmt = select(UserTeam).where(
             UserTeam.user_id == user_id,
