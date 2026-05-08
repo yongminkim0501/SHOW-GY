@@ -22,6 +22,9 @@ PYJWT
 passlib
 python-multipart
 pdfplumber
+PyMuPDF
+httpx
+llama-parse
 prometheus_client
 psutil
 pytest

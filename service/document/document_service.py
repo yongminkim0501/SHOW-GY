@@ -4,7 +4,7 @@ from typing import Any
 from core.exceptions import DocumentAccessDenied, DocumentPathError
 from schemas import DocumentTrashResponse, RecentDocumentResponse, GetTrashResponse, DeleteResponse, DocumentDataSchema, \
     GetAllDocumentResponse
-from core.document_path import move_file_to_user_trash, create_user_directory, copy_file_to_user_drafts
+from core.document_path import move_file_to_user_trash, restore_file_from_user_trash, create_user_directory, copy_file_to_user_drafts
 
 from .document_converter import markdown_to_html, html_to_delta, delta_to_html
 from .preference_service import format_style_profile
@@ -91,13 +91,12 @@ class DocumentService:
             source_path=file_path, team_id=team_id, user_id=user_id
         )
 
-        # 2. DB 업데이트 (파일 이동 성공 후). 실패 시 파일 복구 시도
+        # 2. DB 단일 트랜잭션 (file_path + is_delete + AllTrashDocument). 실패 시 파일 원상 복구
         try:
-            await self.repo.update_document_path(document_id=doc_id, new_path=new_trash_path)
-            await self.repo.register_trash_document(user_id=user_id, document_id=doc_id)
-            await self.repo.update_document_status(document_id=doc_id)
+            await self.repo.move_to_trash_atomic(
+                user_id=user_id, document_id=doc_id, new_path=new_trash_path
+            )
         except Exception:
-            # DB 실패 시 파일 원상 복구 시도
             try:
                 from shutil import move as _move
                 _move(new_trash_path, file_path)
@@ -118,12 +117,35 @@ class DocumentService:
         return format_style_profile(accumulated)
 
     async def restore_from_trash(self, document_id: str, user_id: str) -> DocumentTrashResponse:
-        """휴지통에서 문서 복구."""
+        """휴지통에서 문서 복구. 파일은 trash → drafts로 옮기고 DB는 단일 트랜잭션으로 갱신."""
         doc_id = int(document_id)
         check = await self.repo.check_document_writer(user_id=user_id, document_id=doc_id)
         if not check:
             raise DocumentAccessDenied()
-        await self.repo.restore_document_from_trash(user_id=user_id, document_id=doc_id)
+
+        file_team_info = await self.repo.get_file_path_and_team_id(document_id=doc_id)
+        if not file_team_info:
+            raise DocumentPathError(detail="문서 경로 또는 팀 정보를 찾을 수 없습니다.")
+        trash_path, team_id = file_team_info
+
+        # 1. 파일 trash → drafts 복원
+        new_path = restore_file_from_user_trash(
+            source_path=trash_path, team_id=team_id, user_id=user_id
+        )
+
+        # 2. DB 단일 트랜잭션 (file_path + is_delete=False + AllTrashDocument 제거). 실패 시 파일 원상 복구
+        try:
+            await self.repo.restore_from_trash_atomic(
+                user_id=user_id, document_id=doc_id, new_path=new_path
+            )
+        except Exception:
+            try:
+                from shutil import move as _move
+                _move(new_path, trash_path)
+            except Exception:
+                pass
+            raise
+
         return DocumentTrashResponse(document_id=document_id)
 
     async def start_editing(self, document_id: str, user_id: str) -> dict:
@@ -155,12 +177,23 @@ class DocumentService:
             source_document_id=doc_id,
         )
 
-        # 복사본에 대한 관계 레코드 생성
+        # 복사본에 대한 관계 레코드 생성 (원본 approver_id 상속)
+        original_relation = await self.repo.get_document_relation(doc_id)
         await self.repo.create_document_relation(
             document_id=copy_doc.id,
             team_id=team_id,
             creator_id=user_id,
+            approver_id=original_relation.approver_id if original_relation else None,
         )
+
+        # 원본 프로파일을 복사본에 그대로 복사 (편집 직후 평가가 가능하도록)
+        original_profile_row = await self.repo.get_document_profile_row(doc_id)
+        if original_profile_row is not None:
+            await self.repo.save_document_profile(
+                document_id=copy_doc.id,
+                profile_data=original_profile_row.profile_data,
+                version=original_profile_row.version,
+            )
 
         return {
             "copy_document_id": copy_doc.id,

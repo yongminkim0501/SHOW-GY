@@ -73,7 +73,13 @@ class Settings(BaseSettings):
     # 챗봇 통신 서버 메인 URL
     SERVER_URL: str
 
-    model_config = {"env_file": ".env", "case_sensitive": True}
+    # LlamaParse (PDF 추출, 선택 사항)
+    LLAMA_CLOUD_API_KEY: str = ""
+
+    # /metrics 접근 허용 IP (콤마 구분). 기본은 localhost만.
+    METRICS_ALLOWED_IPS: str = "127.0.0.1,::1"
+
+    model_config = {"env_file": ".env", "case_sensitive": True, "extra": "ignore"}
 
 
 settings = Settings()

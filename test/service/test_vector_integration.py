@@ -82,9 +82,10 @@ async def test_run_extraction_pipeline_integration(mock_db_session):
         "structure": []
     }
 
-    # 핵심 로직 Mocking: 실제 PDF 처리와 비동기 VDB 저장을 가로챔
+    # 핵심 로직 Mocking: 실제 PDF 처리와 비동기 VDB 저장, AI 서버 프로파일 생성을 가로챔
     with patch("service.document.extraction._process_pdf_sync", return_value=fake_extraction), \
-         patch("service.document.vector_repo.VectorRepository.add_documents", new_callable=AsyncMock) as mock_vector_add:
+         patch("service.document.vector_repo.VectorRepository.add_documents", new_callable=AsyncMock) as mock_vector_add, \
+         patch("service.document.extraction._build_and_save_profile", new_callable=AsyncMock):
         
         # When
         await run_extraction_pipeline(mock_db_session, doc_id)

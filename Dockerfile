@@ -1,15 +1,14 @@
-# 1. Python 베이스 이미지 사용
 FROM python:3.11-slim
 
-# 2. 작업 디렉토리 설정
 WORKDIR /app
 
-# 3. requirements 설치
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# 4. 앱 코드 복사
 COPY . /app
 
-# 5. FastAPI 실행 (uvicorn)
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+# 시작 스크립트: DB 테이블 생성 → uvicorn
+RUN printf '#!/bin/sh\npython docker_init_db.py || true\nexec uvicorn main:app --host 0.0.0.0 --port 8000\n' > /app/start.sh && chmod +x /app/start.sh
+
+EXPOSE 8000
+CMD ["/app/start.sh"]

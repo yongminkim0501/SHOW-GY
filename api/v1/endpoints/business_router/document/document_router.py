@@ -1,4 +1,5 @@
 import asyncio
+import os
 from datetime import datetime
 from pathlib import Path
 
@@ -8,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.v1.depends import get_current_user, get_db, get_document_service, get_team_service, get_chatbot_service
 from core.document_path import get_user_draft_upload_path
-from models import ApproverPreference, Document, DocumentRelation, User
+from models import ApproverPreference, Document, DocumentRelation, RecentDocument, User
 from schemas import RecentDocumentResponse, GetTrashResponse, DeleteResponse, GetAllDocumentResponse
 from schemas.document_schema import DocumentStatusUpdateRequest, DocumentTrashResponse
 from service.document.document_service import DocumentService
@@ -22,6 +23,28 @@ router = APIRouter()
 ALLOWED_EXTENSIONS = {".pdf", ".docx", ".xlsx", ".md", ".txt"}
 UPLOAD_CHUNK_SIZE = 1024 * 1024  # 1MB
 MAX_UPLOAD_SIZE = 50 * 1024 * 1024  # 50MB
+
+
+async def _touch_recent_document(db: AsyncSession, user_id: str, document_id: int) -> None:
+    """최근 문서 트래킹 — 사용자가 문서를 열거나 만들 때 RecentDocument 테이블에 upsert.
+    있으면 accessed_at 갱신, 없으면 신규 insert. 실패해도 호출자 흐름은 깨지지 않게 try/except.
+    (모델은 onupdate=func.now()로 자동 갱신되도록 되어있어 단순 ORM 변경만 해도 시간 자동 반영)
+    """
+    try:
+        stmt = select(RecentDocument).where(
+            RecentDocument.user_id == user_id,
+            RecentDocument.document_id == document_id,
+        )
+        result = await db.execute(stmt)
+        row = result.scalars().first()
+        if row:
+            row.accessed_at = datetime.now()
+        else:
+            db.add(RecentDocument(user_id=user_id, document_id=document_id))
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        # 트래킹 실패는 사용자 응답에 영향 없게 무음 처리
 
 @router.post("/all", response_model = GetAllDocumentResponse)
 async def get_all_document(
@@ -59,6 +82,237 @@ async def get_recent_list(
 ):
     return await document_service.get_recent_list(user_id = user.user_id)
 
+async def _require_document_access(
+    document_service: DocumentService,
+    user_id: str,
+    document_id: int,
+) -> None:
+    """문서 접근 권한 검증 실패 시 404 발생 (존재 여부 노출 방지)."""
+    has_access = await document_service.repo.check_document_access(
+        user_id=user_id, document_id=document_id
+    )
+    if not has_access:
+        raise HTTPException(status_code=404, detail="문서를 찾을 수 없습니다.")
+
+
+@router.get("/{document_id}")
+async def get_document_detail(
+        document_id: int,
+        user: User = Depends(get_current_user),
+        document_service: DocumentService = Depends(get_document_service),
+        db: AsyncSession = Depends(get_db),
+):
+    """단건 문서 조회 — Library에서 문서 클릭 시 사용."""
+    await _require_document_access(document_service, user.user_id, document_id)
+    doc = await document_service.repo.get_document_by_id(document_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="문서를 찾을 수 없습니다.")
+    # 최근 문서 트래킹 (실패해도 응답 정상)
+    await _touch_recent_document(db, user.user_id, document_id)
+    return {
+        "status": "success",
+        "data": {
+            "id": doc.id,
+            "title": doc.title,
+            "file_path": doc.file_path,
+            "extension": doc.extension,
+            "status": doc.status,
+            "extracted_data": doc.extracted_data,
+            "register_date": str(doc.register_date) if doc.register_date else None,
+            "source_document_id": doc.source_document_id,
+        }
+    }
+
+
+@router.get("/{document_id}/profile")
+async def get_document_profile(
+        document_id: int,
+        user: User = Depends(get_current_user),
+        document_service: DocumentService = Depends(get_document_service),
+):
+    """문서의 스타일 프로파일 조회 — 평가 시 ref/inp profile로 사용."""
+    await _require_document_access(document_service, user.user_id, document_id)
+    profile = await document_service.repo.get_document_profile(document_id)
+    if not profile:
+        raise HTTPException(status_code=404, detail="해당 문서의 프로파일이 없습니다.")
+    return {"status": "success", "data": profile}
+
+
+@router.get("/{document_id}/leader-style")
+async def get_leader_style_for_document(
+        document_id: int,
+        user: User = Depends(get_current_user),
+        document_service: DocumentService = Depends(get_document_service),
+        db: AsyncSession = Depends(get_db),
+):
+    """문서 승인자(팀장)의 누적 스타일을 PDF/Quill에 즉시 적용 가능한 형태로 반환.
+
+    프론트엔드는 이 응답을 받아:
+    - margins → exportPdf에 그대로 전달
+    - fontFamily → Quill 폰트 키, exportPdf 또는 quill.formatText에 사용
+    - pageSize → jsPDF format 옵션
+    - has_data=False면 누적 데이터가 없는 것 → 프론트는 사용자 기본값 유지
+    """
+    await _require_document_access(document_service, user.user_id, document_id)
+
+    # 문서의 approver_id 조회
+    approver_id = await document_service.repo.get_approver_id_by_document(document_id)
+    if not approver_id:
+        return {
+            "status": "success",
+            "has_data": False,
+            "data": None,
+            "message": "승인자 정보가 없습니다.",
+        }
+
+    # ApproverPreference 조회
+    stmt = select(ApproverPreference).where(ApproverPreference.approver_id == approver_id)
+    result = await db.execute(stmt)
+    pref = result.scalars().first()
+
+    if not pref or not pref.accumulated_data or not isinstance(pref.accumulated_data, dict):
+        return {
+            "status": "success",
+            "has_data": False,
+            "data": None,
+            "approver_id": approver_id,
+            "message": "해당 팀장의 누적 스타일 데이터가 없습니다.",
+        }
+
+    accumulated = pref.accumulated_data
+
+    # 마진 (없으면 None)
+    margins = accumulated.get("avg_margins") or {}
+    if not any(margins.get(k) for k in ("top", "left", "bottom", "right")):
+        margins = None
+    else:
+        margins = {
+            "top": round(float(margins.get("top", 0))),
+            "bottom": round(float(margins.get("bottom", 0))),
+            "left": round(float(margins.get("left", 0))),
+            "right": round(float(margins.get("right", 0))),
+        }
+
+    # 페이지 크기 (가장 자주 쓰인 것)
+    page_sizes = accumulated.get("common_page_sizes") or []
+    page_size = None
+    if page_sizes:
+        first = page_sizes[0]
+        page_size = {
+            "width": round(float(first.get("width", 0)), 1),
+            "height": round(float(first.get("height", 0)), 1),
+        }
+
+    # 폰트 (가장 자주 쓰인 Quill 키)
+    top_fonts = accumulated.get("top_fonts") or []
+    font_family = top_fonts[0]["name"] if top_fonts else None
+
+    # 텍스트 스타일은 메타로만 노출 (프론트는 안내 문구에만 사용)
+    text_style = accumulated.get("text_style") or {}
+
+    return {
+        "status": "success",
+        "has_data": True,
+        "approver_id": approver_id,
+        "data": {
+            "margins": margins,
+            "fontFamily": font_family,
+            "pageSize": page_size,
+            "approvedDocumentCount": accumulated.get("approved_document_count", 0),
+            "textStyleSummary": {
+                "dominantTone": text_style.get("dominant_tone"),
+                "politenessLevel": text_style.get("politeness_level"),
+                "preferredDateFormat": text_style.get("preferred_date_format"),
+                "preferredListFormat": text_style.get("preferred_list_format"),
+            },
+        },
+    }
+
+
+@router.get("/{document_id}/approved-list")
+async def get_approved_documents_for_reference(
+        document_id: int,
+        user: User = Depends(get_current_user),
+        document_service: DocumentService = Depends(get_document_service),
+):
+    """현재 문서와 같은 팀의 승인된 문서 목록 (레퍼런스 선택용).
+    가장 최근 승인 문서가 첫 번째로 반환됩니다."""
+    await _require_document_access(document_service, user.user_id, document_id)
+
+    team_id = await document_service.repo.get_team_id_by_document(document_id)
+    if not team_id:
+        raise HTTPException(status_code=404, detail="문서를 찾을 수 없습니다.")
+
+    rows = await document_service.repo.get_approved_documents_by_team(team_id)
+    return {
+        "status": "success",
+        "data": [
+            {
+                "id": row["id"],
+                "title": row["title"],
+                "approver_id": row["approver_id"],
+                "register_date": str(row["register_date"]) if row["register_date"] else None,
+            }
+            for row in rows
+        ],
+        "default_ref_id": rows[0]["id"] if rows else None,
+    }
+
+
+@router.post("/{document_id}/evaluate")
+async def evaluate_document(
+        document_id: int,
+        body: dict,
+        user: User = Depends(get_current_user),
+        document_service: DocumentService = Depends(get_document_service),
+):
+    """문서 평가 요청 — ref/inp profile을 조회하여 외부 평가 서버에 전달.
+    body: { "ref_document_id": int (선택, 없으면 최근 승인 문서) }
+    """
+    # 입력 문서 권한 검증 + profile 조회
+    await _require_document_access(document_service, user.user_id, document_id)
+    inp_profile = await document_service.repo.get_document_profile(document_id)
+    if not inp_profile:
+        raise HTTPException(status_code=404, detail="평가 대상 문서의 프로파일이 없습니다. 문서 추출이 완료되었는지 확인하세요.")
+
+    # 레퍼런스 문서 결정 (명시된 경우 권한 검증, 없으면 같은 팀의 최근 승인 문서 자동 선택)
+    ref_document_id = body.get("ref_document_id")
+    if ref_document_id:
+        await _require_document_access(document_service, user.user_id, ref_document_id)
+    else:
+        team_id = await document_service.repo.get_team_id_by_document(document_id)
+        if not team_id:
+            raise HTTPException(status_code=404, detail="문서를 찾을 수 없습니다.")
+        latest = await document_service.repo.get_latest_approved_document(team_id)
+        if not latest:
+            raise HTTPException(status_code=404, detail="팀에 승인된 레퍼런스 문서가 없습니다.")
+        ref_document_id = latest["id"]
+
+    ref_profile = await document_service.repo.get_document_profile(ref_document_id)
+    if not ref_profile:
+        raise HTTPException(status_code=404, detail="레퍼런스 문서의 프로파일이 없습니다.")
+
+    # 4. 외부 평가 서버 호출 (TODO: VPN 서버 URL 확정 후 연결)
+    # evaluate_url = "https://{vpn-server}/api/v1/evaluate"
+    # async with httpx.AsyncClient(timeout=60.0) as client:
+    #     resp = await client.post(evaluate_url, json={
+    #         "ref_profile": ref_profile,
+    #         "inp_profile": inp_profile,
+    #     })
+    #     return resp.json()
+
+    return {
+        "status": "success",
+        "message": "평가 서버 연동 대기 중 (placeholder)",
+        "data": {
+            "ref_document_id": ref_document_id,
+            "inp_document_id": document_id,
+            "ref_profile": ref_profile,
+            "inp_profile": inp_profile,
+        }
+    }
+
+
 @router.post("/upload")
 async def upload_document(
     background_tasks: BackgroundTasks,
@@ -87,63 +341,76 @@ async def upload_document(
     team_id = team.team_id
     approver_id = await team_service.get_leader_id_by_team_code(team_code=team_id)
 
-    # 1. DB 트랜잭션 먼저 (Document + Relation 한 번에 commit)
-    new_doc = Document(
-        title=safe_filename,
-        file_path="",  # 파일 저장 후 업데이트
-        extension=ext.lstrip("."),
-        status="pending",
-    )
-    db.add(new_doc)
-    await db.flush()  # id 생성만, commit 전
+    # 원자성 보장 패턴: 파일을 먼저 (.partial → atomic rename) 디스크에 안전하게 쓰고,
+    # 그 다음 DB 트랜잭션을 한 번에 commit. DB 실패 시 파일을 정리한다.
+    # → flush 후 크래시로 빈 file_path row가 남는 문제 방지.
 
-    relation = DocumentRelation(
-        document_id=new_doc.id,
-        team_id=team_id,
-        creator_id=creator_id,
-        approver_id=approver_id,
-    )
-    db.add(relation)
-    await db.flush()
-
-    # 2. 파일 저장 (스트리밍, 경로는 flush로 얻은 id 기반)
+    # 1. 저장 경로 결정 (DB 작업 전)
     save_path, path_for_db = get_user_draft_upload_path(
         team_id=team_id, user_id=creator_id, original_filename=safe_filename
     )
+    partial_path = save_path.with_suffix(save_path.suffix + ".partial")
+
+    # 2. .partial 파일에 스트리밍 쓰기 + fsync
     try:
         save_path.parent.mkdir(parents=True, exist_ok=True)
         total_size = 0
-        with open(save_path, "wb") as f:
+        with open(partial_path, "wb") as f:
             while chunk := await file.read(UPLOAD_CHUNK_SIZE):
                 total_size += len(chunk)
                 if total_size > MAX_UPLOAD_SIZE:
-                    f.close()
-                    save_path.unlink(missing_ok=True)
-                    await db.rollback()
                     raise HTTPException(
                         status_code=413,
-                        detail=f"파일 크기가 {MAX_UPLOAD_SIZE // (1024*1024)}MB를 초과합니다."
+                        detail=f"파일 크기가 {MAX_UPLOAD_SIZE // (1024*1024)}MB를 초과합니다.",
                     )
                 f.write(chunk)
+            f.flush()
+            os.fsync(f.fileno())
     except HTTPException:
+        partial_path.unlink(missing_ok=True)
         raise
     except Exception as e:
-        save_path.unlink(missing_ok=True)
-        await db.rollback()
+        partial_path.unlink(missing_ok=True)
         raise HTTPException(status_code=500, detail=f"파일 저장 실패: {str(e)}")
 
-    # 3. 파일 경로 업데이트 후 최종 commit
-    new_doc.file_path = path_for_db
+    # 3. .partial → 최종 경로로 atomic rename (POSIX 보장)
     try:
+        os.replace(str(partial_path), str(save_path))
+    except Exception as e:
+        partial_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=500, detail=f"파일 확정 실패: {str(e)}")
+
+    # 4. DB 트랜잭션 (Document + Relation 한 번에 commit, file_path 사전 설정)
+    new_doc = Document(
+        title=safe_filename,
+        file_path=path_for_db,
+        extension=ext.lstrip("."),
+        status="pending",
+    )
+    try:
+        db.add(new_doc)
+        await db.flush()
+
+        relation = DocumentRelation(
+            document_id=new_doc.id,
+            team_id=team_id,
+            creator_id=creator_id,
+            approver_id=approver_id,
+        )
+        db.add(relation)
         await db.commit()
         await db.refresh(new_doc)
     except Exception as e:
+        # DB 실패 시 이미 저장된 파일 정리 (orphan 방지)
         save_path.unlink(missing_ok=True)
         await db.rollback()
         raise HTTPException(status_code=500, detail=f"DB 커밋 실패: {str(e)}")
 
     # 4. 추출 파이프라인은 백그라운드로 실행 (응답 블로킹 방지)
     background_tasks.add_task(run_extraction_pipeline, db, new_doc.id)
+
+    # 5. 최근 문서 트래킹 — 업로드 직후 즉시 최근 목록에 잡히도록
+    await _touch_recent_document(db, creator_id, new_doc.id)
 
     return new_doc
 
@@ -176,10 +443,21 @@ async def approve_document(
         result_pref = await db.execute(stmt_pref)
         pref = result_pref.scalars().first()
 
-        # 기존 누적값과 새 문서 스타일 병합 (여백 평균, 폰트 빈도, 페이지 크기 통계)
+        # 새 문서의 텍스트 스타일 프로파일도 함께 조회 (있으면)
+        from models import DocumentProfile as _DocumentProfile
+        stmt_profile = select(_DocumentProfile.profile_data).where(
+            _DocumentProfile.document_id == doc_id
+        )
+        result_profile = await db.execute(stmt_profile)
+        new_profile_data = result_profile.scalars().first()
+
+        # 기존 누적값과 새 문서 스타일 병합:
+        # - extracted_data: 여백/폰트/페이지 크기 (시각 스타일)
+        # - profile_data: 톤/어휘/형식/구조 (텍스트 스타일)
         merged = merge_accumulated_data(
             existing=pref.accumulated_data if pref else None,
             new_extracted=doc.extracted_data,
+            new_profile_data=new_profile_data,
         )
 
         if not pref:
@@ -263,6 +541,51 @@ async def start_editing(
         "message": "복사본이 생성되었습니다.",
         "data": result,
     }
+
+
+@router.patch("/{document_id}/content")
+async def save_document_content(
+    document_id: int,
+    body: dict,
+    service: DocumentService = Depends(get_document_service),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """편집 중인 문서의 Delta 콘텐츠를 저장합니다.
+    creator 본인만 편집 가능 (팀 멤버도 임의로 편집 못 함)."""
+    is_writer = await service.repo.check_document_writer(
+        user_id=user.user_id, document_id=document_id
+    )
+    if not is_writer:
+        raise HTTPException(status_code=404, detail="문서를 찾을 수 없습니다.")
+
+    doc = await service.repo.get_document_by_id(document_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="문서를 찾을 수 없습니다.")
+
+    delta_document = body.get("delta_document")
+    if not delta_document:
+        raise HTTPException(status_code=400, detail="delta_document가 필요합니다.")
+
+    # title 변경 옵션 — 클라이언트가 제목을 함께 저장할 때 사용
+    title_raw = body.get("title")
+    if title_raw is not None:
+        title = str(title_raw).strip()
+        if not title:
+            raise HTTPException(status_code=400, detail="제목은 비워둘 수 없습니다.")
+        if len(title) > 200:
+            raise HTTPException(status_code=400, detail="제목이 너무 깁니다 (최대 200자).")
+        doc.title = title
+
+    current_data = doc.extracted_data or {}
+    current_data["delta_document"] = delta_document
+    doc.extracted_data = current_data
+
+    from sqlalchemy.orm.attributes import flag_modified as _flag_modified
+    _flag_modified(doc, "extracted_data")
+
+    await db.commit()
+    return {"status": "success", "message": "문서가 저장되었습니다."}
 
 
 @router.patch("/{document_id}/status")

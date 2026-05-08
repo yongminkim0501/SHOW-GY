@@ -109,7 +109,8 @@ def test_approve_document_success_new_preference(mock_db_session, mock_user):
     mock_rel = MagicMock(spec=DocumentRelation)
     mock_rel.approver_id = "approver1"
 
-    # Mock execute results in order: Document -> Relation -> Preference
+    # Mock execute results in order:
+    # Document -> Relation -> Preference -> DocumentProfile
     mock_result_doc = MagicMock()
     mock_result_doc.scalars.return_value.first.return_value = mock_doc
 
@@ -119,8 +120,11 @@ def test_approve_document_success_new_preference(mock_db_session, mock_user):
     mock_result_pref = MagicMock()
     mock_result_pref.scalars.return_value.first.return_value = None  # 첫 승인
 
+    mock_result_profile = MagicMock()
+    mock_result_profile.scalars.return_value.first.return_value = None  # 프로파일 없음
+
     mock_db_session.execute = AsyncMock(
-        side_effect=[mock_result_doc, mock_result_rel, mock_result_pref]
+        side_effect=[mock_result_doc, mock_result_rel, mock_result_pref, mock_result_profile]
     )
 
     # When
