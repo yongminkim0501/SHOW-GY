@@ -23,6 +23,7 @@ langchain-openai>=1.0
 langchain-google-genai>=4.0
 langchain-text-splitters>=1.0
 langgraph>=0.4
+langgraph-checkpoint-redis
 
 # Embeddings + Vector
 sentence-transformers

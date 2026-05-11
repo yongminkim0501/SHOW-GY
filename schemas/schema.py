@@ -73,6 +73,7 @@ class ChatRequest(BaseModel):
     style_profile: Optional[str] = None  # 승인자 누적 스타일 가이드
     ban_word_list: Optional[List[str]] = None  # 팀장 등록 금칙어
     ban_context: Optional[Any] = None  # 팀장 지정 금칙 문맥
+    team_rule: Optional[Dict[str, Any]] = None  # 팀장 명시 규칙 (paragraph_structure/response_format/formality_level/sentence_length)
 
     # editor-delta flow (schema v1.0/v1.1)
     schema_version: Optional[Literal["1.0", "1.1"]] = None

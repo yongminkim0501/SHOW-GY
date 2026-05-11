@@ -129,6 +129,11 @@ async def response_node(state: LangGraphState, config: RunnableConfig):
         edit_list_str = str(final_edit_data) if final_edit_data is not None else ""
         human_msg = f"수정된 문장 목록:\n{edit_list_str}\n\n위 수정 사항을 반영하여 Quill 호환 HTML 문서를 작성해주세요."
 
+        # 팀장 스타일 의도가 감지됐으면 human_msg 앞에 style_directive prepend
+        from chatbot.nodes.rule_node import apply_style_directive
+        style_directive = getattr(state, "style_directive", "") or ""
+        human_msg = apply_style_directive(human_msg, style_directive)
+
         prompt = ChatPromptTemplate.from_messages([
             ("system", system_msg),
             ("human", "{input}"),
@@ -166,9 +171,14 @@ async def response_node(state: LangGraphState, config: RunnableConfig):
 def exception_node(state: LangGraphState, config = RunnableConfig):
     import json
     import logging
+    from chatbot.nodes.rule_node import apply_style_directive
     _logger = logging.getLogger(__name__)
     _logger.info("예외 처리 노드 진입: 사용자 의도 재분석 중...")
     query = state.query
+
+    # 팀장 스타일 의도가 감지됐으면 input에 style_directive를 prepend
+    style_directive = getattr(state, "style_directive", "") or ""
+    user_input = apply_style_directive(query, style_directive)
 
     # 예외 처리 프롬프트 실행
     chain = exception_handler_prompt | get_chat_model("exception")
@@ -176,7 +186,7 @@ def exception_node(state: LangGraphState, config = RunnableConfig):
 
     # LLM 호출 자체 실패 → GENERAL fallback
     try:
-        response = chain.invoke({"input": query, "history": history})
+        response = chain.invoke({"input": user_input, "history": history})
         raw = getattr(response, "content", "") or ""
     except Exception as e:
         _logger.error(f"[exception_node] LLM 호출 실패: {type(e).__name__}: {e}")

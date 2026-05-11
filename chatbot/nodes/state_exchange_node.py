@@ -22,6 +22,7 @@ async def transform_to_sub(state: LangGraphState) -> dict:
         "redis_original_id": state.redis_original_key,
         "input_docs": input_docs,
         "input_docs_check": bool(input_docs),
+        "style_directive": getattr(state, "style_directive", "") or "",
     }
 
 # 2. 서브 State -> 메인 State 변환 함수
@@ -179,6 +180,7 @@ async def transform_negative_to_edit(state: LangGraphState) -> dict:
         "redis_original_key": original_key,
         "negative_sentence_list": negative_sentences,
         "style_profile": _get(state, "style_profile", "") or "",
+        "style_directive": _get(state, "style_directive", "") or "",
         "use_internal_llm": use_internal_llm,
         "fallback_reason": "negative_sentence_list_missing_or_empty" if use_internal_llm else "",
     }

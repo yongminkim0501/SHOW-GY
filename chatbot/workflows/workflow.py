@@ -26,6 +26,7 @@ graph = StateGraph(LangGraphState)
 
 graph.add_node("filtering", f_word_filter_node)
 graph.add_node("direction_check", first_query_direction_check_node)
+graph.add_node("style_intent", style_intent_node)  # 팀장 스타일 적용 의도 감지 + style_directive 생성
 graph.add_node("light_weight_llm", light_weight_llm_node) # 해당 노드가 Redis에 문서를 저장하는 부분을 담당하기 때문에, 첫 번째 입력임을 찾아내고 첫번째 입력일 경우 실행하도록 컨디셔널 엣지를 걸어야함
 
 graph.add_node("dispatcher", dispatcher_node)
@@ -41,10 +42,12 @@ graph.add_node("transform_from_edit", transform_main_from_edit)
 graph.add_node("exception", transform_main_to_exception|exception_sub_graph|transform_main_from_exception) # 임시 -> 여기도 서브 그래프가 들어갈 예정
 graph.add_node("heavy_weight_llm", heavy_weight_llm_node)
 graph.add_node("response_node", response_node)
+graph.add_node("ban_check", ban_check_node)  # final_response의 ban_word 마스킹 + ban_context LLM 판정
 
 graph.add_edge(START, "filtering")
 graph.add_edge("filtering", "direction_check")
-graph.add_edge("direction_check", "light_weight_llm")
+graph.add_edge("direction_check", "style_intent")
+graph.add_edge("style_intent", "light_weight_llm")
 graph.add_edge("light_weight_llm", "dispatcher")
 
 graph.add_conditional_edges(
@@ -66,8 +69,9 @@ graph.add_edge("transform_to_edit", "edit_sub_graph")
 graph.add_edge("edit_sub_graph", "transform_from_edit")
 graph.add_edge("transform_from_edit", "dispatcher")
 
-graph.add_edge("heavy_weight_llm", END)
-graph.add_edge("response_node", END)
+graph.add_edge("heavy_weight_llm", "ban_check")
+graph.add_edge("response_node", "ban_check")
+graph.add_edge("ban_check", END)
 
 # Exception 노드에서 조건부 엣지: RESTART→light_weight_llm, EDIT→heavy_weight_llm, GENERAL→end
 graph.add_conditional_edges(

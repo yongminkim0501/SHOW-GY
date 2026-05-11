@@ -64,7 +64,7 @@ def _truncate_document_for_llm(document_data, max_chars: int = 8000):
     return document_data
 
 
-async def generate_main_topic_sentence(main_topic, document_data) -> List[dict]:
+async def generate_main_topic_sentence(main_topic, document_data, style_directive: str = "") -> List[dict]:
     prompt = generate_main_topic_prompt
     parser = JsonOutputParser()
 
@@ -75,6 +75,11 @@ async def generate_main_topic_sentence(main_topic, document_data) -> List[dict]:
 
     # 입력이 너무 길면 LLM 호출 전에 안전한 길이로 자르기 (Groq TPM 방어)
     safe_document = _truncate_document_for_llm(document_data)
+
+    # 팀장 스타일 의도가 감지됐으면 search_context 앞에 가이드를 prepend
+    # (generate_main_topic_prompt가 main_topic 슬롯을 컨텍스트로 사용하므로 거기에 박는다)
+    if style_directive:
+        search_context = f"{style_directive}\n\n[검색 컨텍스트]\n{search_context}"
 
     # chain 호출 시 await ainvoke 적용 (prompt | fast_model | parser 이므로 결과는 이미 파싱된 list/dict)
     llm_response = await chain.ainvoke({

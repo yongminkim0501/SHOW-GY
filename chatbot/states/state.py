@@ -44,6 +44,10 @@ class LangGraphState(BaseModel):
     ban_word_check : bool = Field(default=False)  # 팀장 금칙어 포함 여부
     ban_word_list : List[str] = Field(default_factory=list)  # 백엔드로부터 전달받은 금칙어
     ban_context : Any = Field(default=None)  # 백엔드로부터 전달받은 금칙 문맥
+    team_rule : Dict[str, Any] = Field(default_factory=dict)  # 팀장 명시 규칙 (paragraph/response/formality/sentence)
+    apply_team_style : bool = Field(default=False)  # style_intent_node가 "팀장 스타일 적용" 의도 감지하면 True
+    style_directive : str = Field(default="")  # 시스템 프롬프트에 박을 자연어 가이드 (style_intent_node가 생성)
+    ban_violation : Dict[str, Any] = Field(default_factory=dict)  # ban_check_node 결과 (matched_words / matched_contexts / masked_response)
 
     action : str = Field(default="")
     classification : str = Field(default="")
@@ -78,6 +82,7 @@ class MainTopicState(BaseModel):
     final_response : list = Field(default_factory = list)
     # 검색 엔진(Google/Naver/Jina)에서 가져온 참고자료 URL 목록 — 프론트 참고자료 탭용
     reference_sources: list[dict] = Field(default_factory=list)
+    style_directive : str = Field(default="")  # 메인 → 서브 전달용 팀장 가이드
 
     class Config:
         arbitrary_types_allowed = True
@@ -98,6 +103,7 @@ class EditState(BaseModel):
     final_edit_response: list[dict] = Field(default_factory=list)
     removed_sentences: list[str] = Field(default_factory=list)
     style_profile: str = Field(default="")
+    style_directive: str = Field(default="")  # 메인 → 서브 전달용 팀장 가이드
     use_internal_llm: bool = Field(default=False)
     fallback_reason: str = Field(default="")
 

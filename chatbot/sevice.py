@@ -369,6 +369,7 @@ async def first_action(request, config):
         "style_profile": getattr(request, "style_profile", None) or "",
         "ban_word_list": getattr(request, "ban_word_list", None) or [],
         "ban_context": getattr(request, "ban_context", None),
+        "team_rule": getattr(request, "team_rule", None) or {},
     }
     final_state = await langgraph_app.ainvoke(initial_state, config=config)
     

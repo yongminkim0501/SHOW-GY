@@ -155,7 +155,9 @@ async def topic_generation_node(state: MainTopicState, config: RunnableConfig):
     # 사용자에게는 친화적 메시지로 안내
     try:
         generate_response = await generate_main_topic_sentence(
-            main_topic=main_topic, document_data=document_data
+            main_topic=main_topic,
+            document_data=document_data,
+            style_directive=getattr(state, "style_directive", "") or "",
         )
         final_response_list_dict = await extract_final_response_sentence_candidate(
             generate_response

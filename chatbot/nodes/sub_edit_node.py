@@ -45,6 +45,7 @@ async def edit_dispatcher_node(state: EditState):
 async def _fallback_edit_by_internal_llm(
     original_document_list: List[str],
     style_profile: str,
+    style_directive: str = "",
 ) -> List[dict]:
     if not original_document_list:
         return []
@@ -68,6 +69,9 @@ async def _fallback_edit_by_internal_llm(
 [스타일 가이드]
 {style_profile}
 
+[팀장 작성 규칙]
+{style_directive}
+
 수정이 필요한 문장만 JSON 리스트로 반환하세요.
 """),
     ])
@@ -75,6 +79,7 @@ async def _fallback_edit_by_internal_llm(
     response_data = await chain.ainvoke({
         "original_document": original_document_list,
         "style_profile": style_profile or "",
+        "style_directive": style_directive or "(없음)",
     })
     return response_data if isinstance(response_data, list) else []
 
