@@ -1,9 +1,10 @@
 import asyncio
+import logging
 import os
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,8 +16,11 @@ from schemas.document_schema import DocumentStatusUpdateRequest, DocumentTrashRe
 from service.document.document_service import DocumentService
 from service.document.extraction import run_extraction_pipeline
 from service.document.preference_service import merge_accumulated_data
+from service.document.summarize_pipeline import run_summarize_pipeline
 from service.team.team_service import TeamService
 from service.chatbot.chatbot_service import ChatBotService
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -310,6 +314,63 @@ async def evaluate_document(
             "ref_profile": ref_profile,
             "inp_profile": inp_profile,
         }
+    }
+
+
+@router.post("/summarize")
+async def summarize_documents(
+    query: str = Form(..., description="요약 관점/질의문"),
+    team_name: str = Form(..., description="팀 이름 (개인용은 'personal')"),
+    files: list[UploadFile] = File(..., description="요약할 파일들 (1개 이상)"),
+    team_service: TeamService = Depends(get_team_service),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """여러 파일 + 사용자 질의 → 질의 관점에 맞춘 요약 Document 생성.
+
+    응답: {status, data: {document_id, title}}
+    프론트는 응답의 document_id 로 /summary/center/{id} 페이지로 이동하면 됨.
+    """
+    if not files:
+        raise HTTPException(status_code=400, detail="파일을 1개 이상 업로드해야 합니다.")
+    if not (query or "").strip():
+        raise HTTPException(status_code=400, detail="요약 질의문이 비어 있습니다.")
+
+    # 팀 정보 조회 (업로드와 동일한 패턴)
+    team = await team_service.get_team_code_by_team_name(team_name=team_name)
+    if not team:
+        raise HTTPException(status_code=404, detail="팀을 찾을 수 없습니다.")
+    team_id = team.team_id
+    approver_id = await team_service.get_leader_id_by_team_code(team_code=team_id)
+
+    try:
+        result = await run_summarize_pipeline(
+            db=db,
+            files=files,
+            query=query,
+            team_id=team_id,
+            user_id=user.user_id,
+            approver_id=approver_id,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        # ANTHROPIC_API_KEY 미설정 등 환경 오류
+        logger.error(f"[summarize] 환경 오류: {e}")
+        raise HTTPException(status_code=503, detail=str(e))
+    except Exception as e:
+        logger.exception(f"[summarize] 파이프라인 실패: {type(e).__name__}: {e}")
+        raise HTTPException(status_code=500, detail="요약 생성에 실패했습니다.")
+
+    # 최근 문서 트래킹 (실패 무시) — 업로드 직후 즉시 최근 목록에 잡히도록
+    await _touch_recent_document(db, user.user_id, result["document_id"])
+
+    return {
+        "status": "success",
+        "data": {
+            "document_id": result["document_id"],
+            "title": result["title"],
+        },
     }
 
 
