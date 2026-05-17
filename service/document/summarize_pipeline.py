@@ -3,7 +3,8 @@
 엔드포인트는 이 파이프라인만 호출하면 됨. 내부 단계:
   1. 업로드된 파일들을 디스크에 임시 저장
   2. 각 파일에서 텍스트 inline 추출 (PDF=PyMuPDF, TXT/MD=직독)
-  3. summarize_service 로 Claude 호출 → 구조화 JSON
+  2.5 Groq(70b) 병렬 map — 문서별로 요약하거나, 사용자가 양식으로 쓸 의도면 원본 유지
+  3. summarize_service 로 Claude 호출 → 구조화 JSON (입력 토큰 대폭 감소)
   4. summary_delta_converter 로 Quill Delta 변환
   5. 새 Document row 생성 + 디스크에 delta JSON sidecar 저장
 """
@@ -20,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.document_path import get_user_draft_upload_path
 from models import Document, DocumentRelation
+from service.document.groq_summarizer import map_summarize
 from service.document.summarize_service import SummarizeService
 from service.document.summary_delta_converter import summary_json_to_delta
 
@@ -181,6 +183,10 @@ async def run_summarize_pipeline(
         payload = build_documents_payload(saved)
         if not any((p.get("text") or "").strip() for p in payload):
             raise ValueError("업로드된 파일에서 본문 텍스트를 추출하지 못했습니다.")
+
+        # 2.5 Groq(70b) 병렬 map 단계 — 각 문서를 사용자 질의 기준으로 요약 또는 템플릿 통과 처리
+        #     실패한 문서는 원본으로 자동 fallback, 전체 파이프라인은 계속 진행
+        payload = await map_summarize(payload, query)
 
         # 3. Claude 호출 (동기 호출 — anthropic SDK 가 sync) → 별도 thread 로 미루지 않고 직접 호출
         summary_json = summarize_service.summarize(documents=payload, query=query)
