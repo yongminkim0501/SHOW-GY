@@ -28,3 +28,4 @@ def test_routing_snapshot_shape():
     assert isinstance(data["env"]["has_groq_key"], bool)
     assert isinstance(data["env"]["has_openai_key"], bool)
     assert isinstance(data["env"]["has_google_key"], bool)
+    assert isinstance(data["env"]["has_anthropic_key"], bool)

@@ -57,7 +57,7 @@ class Settings(BaseSettings):
 
     GROQ_API_KEY : str
 
-    # LLM 백엔드 선택: "groq" | "gemini"
+    # LLM 백엔드 선택: "groq" | "gemini" | "anthropic"
     LLM_PROVIDER: str = "gemini"
 
     # Groq용 모델
@@ -72,11 +72,19 @@ class Settings(BaseSettings):
     # 하위 호환 (기존 코드가 settings.HEAVY_MODEL을 참조해도 동작하도록)
     @property
     def HEAVY_MODEL(self) -> str:
-        return self.GEMINI_HEAVY_MODEL if self.LLM_PROVIDER == "gemini" else self.GROQ_HEAVY_MODEL
+        if self.LLM_PROVIDER == "gemini":
+            return self.GEMINI_HEAVY_MODEL
+        if self.LLM_PROVIDER == "anthropic":
+            return self.ANTHROPIC_HEAVY_MODEL
+        return self.GROQ_HEAVY_MODEL
 
     @property
     def LIGHT_MODEL(self) -> str:
-        return self.GEMINI_LIGHT_MODEL if self.LLM_PROVIDER == "gemini" else self.GROQ_LIGHT_MODEL
+        if self.LLM_PROVIDER == "gemini":
+            return self.GEMINI_LIGHT_MODEL
+        if self.LLM_PROVIDER == "anthropic":
+            return self.ANTHROPIC_LIGHT_MODEL
+        return self.GROQ_LIGHT_MODEL
 
     # Gemini API 키 (없으면 GOOGLE_SEARCH_API_KEY 재사용 — 같은 GCP 프로젝트인 경우)
     GOOGLE_API_KEY: str = ""
@@ -89,8 +97,13 @@ class Settings(BaseSettings):
     OPENAI_CHAT_MODEL: str = "gpt-4o"
     OPENAI_MINI_MODEL: str = "gpt-4o-mini"
 
+    # Anthropic Claude 모델 (model_router의 anthropic 백엔드용)
+    ANTHROPIC_API_KEY: str = ""
+    ANTHROPIC_HEAVY_MODEL: str = "claude-sonnet-4-20250514"
+    ANTHROPIC_LIGHT_MODEL: str = "claude-3-5-haiku-20241022"
+
     # Task 기반 모델 라우팅 (chatbot/config/model_router.py 참조)
-    # 지원 백엔드: groq | gemini | openai | internal
+    # 지원 백엔드: groq | gemini | openai | anthropic | internal
     MODEL_BACKEND_DEFAULT: str = "gemini"
     MODEL_BACKEND_DEFAULT_FAST: str = ""
     MODEL_BACKEND_DEFAULT_HEAVY: str = ""

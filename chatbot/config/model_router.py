@@ -6,7 +6,13 @@ from langchain_openai import ChatOpenAI
 
 from core.config import settings
 
-SUPPORTED_BACKENDS = {"groq", "openai", "internal", "gemini"}
+try:
+    from langchain_anthropic import ChatAnthropic
+except ImportError:  # pragma: no cover - dependency is only needed when anthropic backend is selected.
+    ChatAnthropic = None
+
+
+SUPPORTED_BACKENDS = {"groq", "openai", "internal", "gemini", "anthropic", "claude"}
 
 TASK_BACKEND_FIELDS = {
     "default_fast": "MODEL_BACKEND_DEFAULT_FAST",
@@ -63,6 +69,11 @@ def _default_model_for_backend(task: str, backend: str) -> str:
             return settings.OPENAI_MINI_MODEL
         return settings.OPENAI_CHAT_MODEL
 
+    if backend in {"anthropic", "claude"}:
+        if task in {"default_heavy", "main_topic", "negative_selection", "edit", "html_render"}:
+            return settings.ANTHROPIC_HEAVY_MODEL
+        return settings.ANTHROPIC_LIGHT_MODEL
+
     if backend == "internal":
         return settings.INTERNAL_MODEL_NAME or settings.LIGHT_MODEL
 
@@ -75,6 +86,8 @@ def get_task_backend(task: str) -> str:
     if not backend:
         backend = settings.MODEL_BACKEND_DEFAULT
     backend = backend.lower()
+    if backend == "claude":
+        backend = "anthropic"
 
     if backend not in SUPPORTED_BACKENDS:
         raise ModelRoutingError(f"{task} 태스크의 백엔드가 올바르지 않습니다: {backend}")
@@ -118,6 +131,21 @@ def get_chat_model(task: str, temperature: float = 0.0):
             model_name=model_name,
             temperature=temperature,
             api_key=settings.OPEN_AI_API_KEY,
+        )
+
+    if backend == "anthropic":
+        if ChatAnthropic is None:
+            raise ModelRoutingError(
+                "anthropic 백엔드는 langchain-anthropic 패키지가 필요합니다. requirements.txt를 설치해주세요."
+            )
+        if not settings.ANTHROPIC_API_KEY:
+            raise ModelRoutingError(
+                f"{task} 태스크는 anthropic 백엔드로 설정되었지만 ANTHROPIC_API_KEY가 비어 있습니다."
+            )
+        return ChatAnthropic(
+            model=model_name,
+            temperature=temperature,
+            anthropic_api_key=settings.ANTHROPIC_API_KEY,
         )
 
     if not settings.INTERNAL_MODEL_BASE_URL:

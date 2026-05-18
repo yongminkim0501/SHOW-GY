@@ -22,6 +22,7 @@ async def get_routing_snapshot():
                 "has_groq_key": bool(getattr(settings, "GROQ_API_KEY", "")),
                 "has_openai_key": bool(getattr(settings, "OPEN_AI_API_KEY", "")),
                 "has_google_key": bool(getattr(settings, "EFFECTIVE_GOOGLE_API_KEY", "")),
+                "has_anthropic_key": bool(getattr(settings, "ANTHROPIC_API_KEY", "")),
             },
         },
     }
