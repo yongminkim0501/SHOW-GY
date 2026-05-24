@@ -1,9 +1,14 @@
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from core.exceptions import BaseCustomException
-from core.handlers import global_exception_handler
+from core.handlers import (
+    base_custom_exception_handler,
+    http_exception_handler,
+    unhandled_exception_handler,
+)
 from api.v1.api import router as router_v1
 from core.config import settings
 from middleware.prometheus_middleware import PrometheusMiddleware
@@ -12,7 +17,11 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 app = FastAPI()
 
-app.add_exception_handler(BaseCustomException, global_exception_handler)
+# 예외 응답을 단일 포맷 {error_code, message, path} 로 통일.
+# 더 구체적인 핸들러가 우선 매칭되므로 등록 순서 무관, 다만 의도 명시 차원에서 좁은→넓은 순서로 나열.
+app.add_exception_handler(BaseCustomException, base_custom_exception_handler)
+app.add_exception_handler(StarletteHTTPException, http_exception_handler)
+app.add_exception_handler(Exception, unhandled_exception_handler)
 
 app.add_middleware(
     CORSMiddleware,

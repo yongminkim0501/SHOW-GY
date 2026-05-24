@@ -322,6 +322,14 @@ async def summarize_documents(
     query: str = Form(..., description="요약 관점/질의문"),
     team_name: str = Form(..., description="팀 이름 (개인용은 'personal')"),
     files: list[UploadFile] = File(..., description="요약할 파일들 (1개 이상)"),
+    doc_types: list[str] = Form(
+        default=[],
+        description=(
+            "files와 같은 순서로 각 파일의 유형 지정 "
+            "(template/paper/meeting/official_report/general). "
+            "비어있거나 짧으면 부족한 항목은 'general'로 처리"
+        ),
+    ),
     team_service: TeamService = Depends(get_team_service),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -351,6 +359,7 @@ async def summarize_documents(
             team_id=team_id,
             user_id=user.user_id,
             approver_id=approver_id,
+            doc_types=doc_types or None,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

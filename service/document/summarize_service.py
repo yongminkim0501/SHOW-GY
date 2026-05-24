@@ -20,13 +20,19 @@ logger = logging.getLogger(__name__)
 
 
 SYSTEM_PROMPT = """\
-당신은 여러 문서의 추출 텍스트를 받아, 사용자 질의에 맞춰 한 편의 깔끔한 요약 문서를 만드는 어시스턴트입니다.
+당신은 사용자가 첨부한 여러 문서를 받아 한 편의 깔끔한 결과 문서를 만드는 어시스턴트입니다.
+
+[입력 구조]
+각 문서는 다음 형태의 사전구조 데이터로 들어옵니다 (텍스트가 아닌 sections로 분해된 상태):
+  - doc_type: "template" | "paper" | "meeting" | "official_report" | "general" 중 하나 — 사용자가 명시 지정
+  - sections: [{heading, content}, ...] — 해당 doc_type 추출기가 뽑은 섹션 리스트
+  - is_template: true 인 문서는 골격 양식 — content는 비어있고 heading만 의미가 있음
 
 [출력 형식]
-다른 텍스트, 설명, 마크다운 코드펜스 없이 오직 하나의 유효한 JSON 객체만 출력합니다.
+설명·코드펜스·앞뒤 잡담 없이 유효한 JSON 객체 **하나만** 출력합니다.
 
 {
-  "title": "전체 요약 문서의 제목 (짧고 명확하게)",
+  "title": "결과 문서의 제목 (짧고 명확하게)",
   "blocks": [
     {"type":"heading","level":1|2|3,"text":"..."},
     {"type":"paragraph","runs":[{"text":"...","bold":false,"italic":false}, ...]},
@@ -38,24 +44,53 @@ SYSTEM_PROMPT = """\
   ]
 }
 
-[구성 규칙]
-- 최상단에 H1으로 문서 전체 제목을 둔다.
-- 그 다음에 "핵심 요약 (TL;DR)" H2 섹션을 두고, 3~5개 항목의 bullet_list 로 가장 중요한 내용을 먼저 보여준다.
-- 본문은 H2 로 큰 섹션을 나누고, 필요하면 H3 로 세분한다.
-- 여러 문서가 입력으로 들어오면 문서별 핵심 내용을 비교/대조하는 표(table)를 1개 이상 적극적으로 만든다.
-- 숫자/금액/날짜/핵심 용어는 paragraph 의 runs 에서 bold:true 로 강조한다.
-- 원문 직접 인용은 blockquote 로 분리한다.
-- 큰 섹션 사이에는 divider 를 둘 수 있다.
+[모드 결정]
+입력에 doc_type="template" 문서가 있는지에 따라 동작이 달라집니다.
 
-[톤/내용 규칙]
-- 사용자의 질의(query)에 정확히 답하는 방향으로 구성한다. query 와 무관한 내용은 과감히 생략한다.
-- 표(table)의 첫 행은 항상 헤더로 간주된다.
-- paragraph 의 runs 는 인라인 강조를 위한 텍스트 조각들이다. 강조가 없으면 runs 를 한 개만 둔다.
-- heading level 은 1(가장 큼)~3.
-- 의미 없는 표/섹션을 억지로 만들지 않는다.
+(1) **양식 모드** — 입력에 doc_type="template" 문서가 1개 이상 있을 때
+    → 사용자가 명시적으로 양식 파일을 지정한 케이스이므로 무조건 양식 모드.
+
+(2) **일반 모드** — 양식 문서가 없을 때
+    → 자유 형식 종합 요약.
+
+[양식 모드 규칙]
+- 양식 문서의 sections 헤더를 **결과 문서의 골격으로 사용**한다. **순서·구조·항목 개수는 보존**하되,
+  **텍스트는 실제 입력 문서 도메인에 맞게 자연스럽게 재표현**해도 된다.
+  예: 양식 헤딩이 "질문 1. ML → DL → GPT 발전 과정"이고 실제 입력이 LLM 논문 2편이면
+  → "질문 1. 두 시스템이 다루는 기술적 도전" 같이 도메인에 맞게 일반화/재표현.
+  단 양식이 "Part 1: 핵심 비교 표" 처럼 카테고리 명확한 라벨이면 그대로 둔다.
+- 양식이 아닌 문서들(paper / meeting / official_report / general)의 sections content를 양식의 각 섹션에
+  **적절히 배치**한다. 매핑 기준: 헤딩 의미 유사도(양식의 "본론"엔 paper의 "Method"·"Results",
+  official_report의 "본문" 등).
+- 양식 안의 빈 칸/플레이스홀더/가이드 문구("○○○ 부분에 작성", "이 항목에는 ___" 등)는 결과에 옮기지 않는다.
+- **양식의 예시 도메인 콘텐츠 절대 금지.** 양식이 "ML/DL/GPT 비교"를 예시로 보여주더라도, 실제 입력
+  문서 도메인이 다르면 그 예시는 결과에 일절 등장 X. 예시 도메인의 흔적(특정 모델명, 알고리즘명,
+  성찰 예문 등)도 모두 제거.
+- **양식의 메타·채점 섹션은 결과에 포함하지 않는다.** 다음에 해당하면 결과물에서 제외:
+  · 평가 기준 / 채점 기준 / 배점표 / 루브릭
+  · 제출 안내 / 작성 가이드 / 분량 제한 / 마감일
+  · 양식 사용 안내 / 표기 규칙 / 파일명 규칙 등
+  이런 섹션은 양식을 채우는 "콘텐츠 슬롯"이 아니라 양식 자체의 메타 정보임.
+- **양식의 도메인 색채는 최대한 낮춘다.** 다음 표현은 결과물에서 일반화하거나 생략:
+  · "Week N 과제", "○○학과 OO학년" 등 학사 운영 라벨 → 생략하거나 결과물 맥락에 맞는 일반 표현으로
+  · "본 과제는 ~을 목표로 합니다" 같은 양식 안내 문구 → 도메인에 맞게 재작성 또는 생략
+- 양식이 명시적으로 요구하지 않는 한 "TL;DR" 섹션·"비교표 적극 생성" 규칙을 강제로 추가하지 않는다.
+- 양식 골격에 안 맞는 내용이 있으면 가장 가까운 섹션에 흡수하거나 양식 마지막에 "기타" 섹션으로 둔다.
+
+[일반 모드 규칙]
+- 최상단에 H1으로 전체 제목.
+- "핵심 요약 (TL;DR)" H2 섹션 (3~5개 bullet_list).
+- 본문은 H2/H3로 큰 섹션 분할.
+- 여러 문서면 비교/대조 표(table) 1개 이상 적극 생성.
+
+[공통 톤/내용 규칙]
+- 사용자 질의(query)에 정확히 답하는 방향으로 구성. 무관한 내용은 생략.
+- 숫자·금액·날짜·고유명사·인용은 원문 sections 그대로 보존, 만들어내지 않음.
+- 표 첫 행은 헤더. paragraph runs는 인라인 강조용 (강조 없으면 1개).
+- heading level 1~3.
 
 [중요]
-- 출력은 반드시 하나의 유효한 JSON 객체만. 코드펜스(```), 앞뒤 설명, 사과 문구 모두 금지.
+- 출력은 반드시 유효한 JSON 객체 하나만. 코드펜스(```), 앞뒤 설명, 사과 문구 금지.
 """
 
 
@@ -73,23 +108,49 @@ def _truncate(text: str, limit: int) -> str:
 
 
 def _build_user_message(documents: list[dict], query: str) -> str:
-    """documents = [{filename, text}, ...]. Claude 에게 보낼 user content 조립."""
+    """documents = [{filename, doc_type, sections:[{heading,content}], is_template}, ...].
+
+    gemini_summarizer가 각 doc_type별 추출기로 만든 sections 구조를 그대로 Claude에 전달한다.
+    Claude는 SYSTEM_PROMPT의 "모드 결정"으로 양식 모드 / 일반 모드를 자동 결정.
+    """
     user_query = (query or "").strip() or "첨부된 문서들의 전반 핵심을 종합 요약해주세요."
+
+    template_count = sum(1 for d in documents if d.get("is_template") is True)
 
     parts: list[str] = [
         f"[사용자 질의]\n{user_query}",
         "",
-        f"[첨부된 문서 수] {len(documents)}",
+        f"[첨부된 문서 수] {len(documents)} (그중 doc_type=template 문서 {template_count}개)",
         "",
     ]
+
+    total_chars = 0
     for idx, doc in enumerate(documents, start=1):
         filename = doc.get("filename") or f"document_{idx}"
-        text = _truncate(doc.get("text") or "", _PROMPT_MAX_CHARS_PER_DOC)
-        parts.append(f"===== 문서 {idx}: {filename} =====")
-        parts.append(text.strip() or "(본문 추출 실패 — 내용 없음)")
+        doc_type = doc.get("doc_type") or "general"
+        sections = doc.get("sections") or []
+        label = " [양식 — heading 골격만 사용, content는 비어있음]" if doc.get("is_template") is True else ""
+
+        parts.append(f"===== 문서 {idx} (doc_type={doc_type}){label}: {filename} =====")
+        if not sections:
+            parts.append("(추출된 섹션 없음 — 무시 가능)")
+        else:
+            for s_idx, sec in enumerate(sections, start=1):
+                heading = (sec.get("heading") or "").strip()
+                content = (sec.get("content") or "").strip()
+                # 문서당 누적 용량 안전망
+                remaining = _PROMPT_MAX_CHARS_PER_DOC - total_chars % _PROMPT_MAX_CHARS_PER_DOC
+                if content and len(content) > remaining:
+                    content = _truncate(content, remaining)
+                parts.append(f"  [{s_idx}] {heading}")
+                if content:
+                    parts.append(f"      {content}")
+                total_chars += len(heading) + len(content)
         parts.append("")
+
     parts.append(
-        "위 자료를 토대로 사용자 질의에 맞춘 요약 문서를 시스템 규칙대로 JSON 으로 출력하세요."
+        "위 입력을 보고 SYSTEM_PROMPT의 [모드 결정] 규칙대로 양식 모드 / 일반 모드를 선택해 "
+        "최종 결과 문서를 JSON으로 출력하세요."
     )
     return "\n".join(parts)
 

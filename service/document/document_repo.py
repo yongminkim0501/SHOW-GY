@@ -6,7 +6,7 @@ from sqlalchemy.types import Integer
 from sqlalchemy.orm import aliased
 from bs4 import BeautifulSoup
 
-from models import Document, DocumentRelation, RecentDocument, AllTrashDocument, UserTeam, ApproverPreference, DocumentProfile, PDFDocumentMetaData
+from models import Document, DocumentRelation, RecentDocument, AllTrashDocument, UserTeam, ApproverPreference, DocumentProfile, PDFDocumentMetaData, Team, User
 from schemas import DocumentDataSchema
 
 class DocumentRepository:
@@ -16,6 +16,7 @@ class DocumentRepository:
     async def get_all_document_list(self, user_id: str):
         try:
             LeaderUser = aliased(UserTeam)
+            LeaderProfile = aliased(User)
             stmt = (
                 select(
                     Document.id,
@@ -23,7 +24,9 @@ class DocumentRepository:
                     Document.file_path,
                     func.coalesce(RecentDocument.accessed_at, Document.register_date).label("access_at"),
                     DocumentRelation.team_id,
-                    LeaderUser.user_id.label("leader_name")
+                    # 팀명/팀장은 raw 컬럼 값 그대로 — Team.team_name, User.nickname
+                    Team.team_name.label("team_name"),
+                    LeaderProfile.nickname.label("leader_name"),
                 )
                 .join(DocumentRelation, DocumentRelation.document_id == Document.id)
                 .outerjoin(
@@ -31,6 +34,8 @@ class DocumentRepository:
                     (RecentDocument.document_id == Document.id) & (RecentDocument.user_id == user_id),
                 )
                 .join(LeaderUser, (LeaderUser.team_id == DocumentRelation.team_id) & (LeaderUser.leader == True))
+                .outerjoin(LeaderProfile, LeaderProfile.user_id == LeaderUser.user_id)
+                .outerjoin(Team, Team.team_id == DocumentRelation.team_id)
                 .where(
                     and_(
                         DocumentRelation.creator_id == user_id,
@@ -49,6 +54,7 @@ class DocumentRepository:
                     title=row["title"],
                     file_path=row["file_path"],
                     team_id=row["team_id"],
+                    team_name=row.get("team_name"),
                     team_leader=row["leader_name"],
                     access_at=row["access_at"]
                 )
@@ -194,6 +200,7 @@ class DocumentRepository:
                     Document.title,
                     Document.file_path,
                     DocumentRelation.team_id,
+                    Team.team_name.label("team_name"),
                     LeaderUser.user_id.label("team_leader"),
                     func.coalesce(RecentDocument.accessed_at, Document.register_date).label("access_at")
                 )
@@ -213,6 +220,7 @@ class DocumentRepository:
                     LeaderUser,
                     (LeaderUser.team_id == DocumentRelation.team_id) & (LeaderUser.leader == True)
                 )
+                .outerjoin(Team, Team.team_id == DocumentRelation.team_id)
                 .where(
                     and_(
                         AllTrashDocument.user_id == user_id,
@@ -230,6 +238,7 @@ class DocumentRepository:
                     title=row["title"],
                     file_path=row["file_path"],
                     team_id=row["team_id"],
+                    team_name=row.get("team_name"),
                     team_leader=row["team_leader"],
                     access_at=row["access_at"]
                 )
@@ -243,11 +252,11 @@ class DocumentRepository:
     async def get_recent_list_by_user_id(self, user_id: str) -> list[DocumentDataSchema]:
         """
         최신 문서함 목록 조회 (팀 정보 및 리더 정보 포함).
-        RecentDocument의 document_id(VARCHAR)를 Document.id(Integer)와 cast 조인합니다.
+        team_name(팀 표시명)과 리더의 nickname을 함께 반환한다 — get_all_document_list와 동일한 표시 정책.
         """
         try:
-            # 리더 정보를 조회하기 위한 별칭 설정
             LeaderUser = aliased(UserTeam)
+            LeaderProfile = aliased(User)
 
             stmt = (
                 select(
@@ -255,7 +264,8 @@ class DocumentRepository:
                     Document.title,
                     Document.file_path,
                     DocumentRelation.team_id,
-                    LeaderUser.user_id.label("team_leader"),
+                    Team.team_name.label("team_name"),
+                    LeaderProfile.nickname.label("team_leader"),
                     func.coalesce(RecentDocument.accessed_at, Document.register_date).label("access_at")
                 )
                 .join(
@@ -270,6 +280,8 @@ class DocumentRepository:
                     LeaderUser,
                     (LeaderUser.team_id == DocumentRelation.team_id) & (LeaderUser.leader == True)
                 )
+                .outerjoin(LeaderProfile, LeaderProfile.user_id == LeaderUser.user_id)
+                .outerjoin(Team, Team.team_id == DocumentRelation.team_id)
                 .where(
                     and_(
                         RecentDocument.user_id == user_id,
@@ -283,13 +295,13 @@ class DocumentRepository:
             result = await self.db.execute(stmt)
             rows = result.mappings().all()
 
-            # DocumentDataSchema 양식에 맞춰 리스트 반환
             return [
                 DocumentDataSchema(
                     id=row["id"],
                     title=row["title"],
                     file_path=row["file_path"],
                     team_id=row["team_id"],
+                    team_name=row.get("team_name"),
                     team_leader=row["team_leader"],
                     access_at=row["access_at"]
                 )
@@ -297,7 +309,6 @@ class DocumentRepository:
             ]
 
         except Exception as e:
-            # 에러 로깅 추가 권장
             print(f"Error in get_recent_list: {e}")
             raise
 

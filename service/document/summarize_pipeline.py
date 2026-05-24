@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.document_path import get_user_draft_upload_path
 from models import Document, DocumentRelation
-from service.document.groq_summarizer import map_summarize
+from service.document.gemini_summarizer import map_summarize
 from service.document.summarize_service import SummarizeService
 from service.document.summary_delta_converter import summary_json_to_delta
 
@@ -167,8 +167,14 @@ async def run_summarize_pipeline(
     user_id: str,
     approver_id: str | None,
     summarize_service: SummarizeService | None = None,
+    doc_types: list[str] | None = None,
 ) -> dict[str, Any]:
-    """전체 파이프라인 실행. 성공 시 {document_id, title, delta_document} 반환."""
+    """전체 파이프라인 실행. 성공 시 {document_id, title, delta_document} 반환.
+
+    doc_types: 사용자가 프론트에서 각 파일에 지정한 유형 리스트
+               (template/paper/meeting/official_report/general).
+               files와 같은 길이/순서. None이면 전부 general 취급.
+    """
     if not files:
         raise ValueError("업로드된 파일이 없습니다.")
 
@@ -184,9 +190,9 @@ async def run_summarize_pipeline(
         if not any((p.get("text") or "").strip() for p in payload):
             raise ValueError("업로드된 파일에서 본문 텍스트를 추출하지 못했습니다.")
 
-        # 2.5 Groq(70b) 병렬 map 단계 — 각 문서를 사용자 질의 기준으로 요약 또는 템플릿 통과 처리
-        #     실패한 문서는 원본으로 자동 fallback, 전체 파이프라인은 계속 진행
-        payload = await map_summarize(payload, query)
+        # 2.5 Gemini 병렬 map — 각 doc_type에 맞는 추출 프롬프트로 sections 구조 생성
+        #     실패한 문서는 general/원본 단일 섹션으로 자동 fallback
+        payload = await map_summarize(payload, query, doc_types=doc_types)
 
         # 3. Claude 호출 (동기 호출 — anthropic SDK 가 sync) → 별도 thread 로 미루지 않고 직접 호출
         summary_json = summarize_service.summarize(documents=payload, query=query)
