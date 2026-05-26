@@ -320,8 +320,17 @@ class ChatBotService:
             return {"operation": "error", "edits": [], "explain": str(e)}
 
     async def get_response_list(self, user_id: str, document_id: str, session_id: str, max_items: int = 200):
-        """특정 세션의 대화 내역 조회 (최근 max_items건, 메모리 보호)."""
-        chatbot_key = f"dialog:{user_id}:{document_id}:{session_id}"
+        """특정 세션의 대화 내역 조회 (최근 max_items건, 메모리 보호).
+
+        session_id 가 'user:doc:uuid' 전체 형식이면 그걸 그대로 키로 사용 (family 통합에서 필요 —
+        url 의 document_id 가 원본이고 실제 세션은 자식 작업본의 것일 수 있음).
+        그 외(짧은 uuid)면 url document_id 와 결합."""
+        sid = session_id or ""
+        if sid.count(":") >= 2:
+            # 'user:doc:uuid' 형태 → 그대로
+            chatbot_key = f"dialog:{sid}"
+        else:
+            chatbot_key = f"dialog:{user_id}:{document_id}:{sid}"
         raw_list = await self.redis_client.get_list_data(key=chatbot_key)
         if not raw_list:
             return []

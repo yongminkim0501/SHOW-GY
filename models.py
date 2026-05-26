@@ -32,15 +32,32 @@ class UserTeam(Base):
     user_id = Column(VARCHAR(20), primary_key=True, nullable=False, index=True)
     leader = Column(BOOLEAN, nullable=False)
 
+class TeamJoinRequest(Base):
+    """팀 가입 신청 큐. UserTeam 과 별개 테이블로 두어 기존 데이터에 영향 없음.
+    - status: 'pending' | 'approved' | 'rejected'
+    - PK=(team_id, user_id) → 같은 사용자의 같은 팀 중복 신청은 UPSERT로 최신 1건만 유지
+    - 승인 시 UserTeam 으로 옮겨지고 status='approved' 로 갱신 (이력 보관 목적)
+    """
+    __tablename__ = "team_join_request"
+    team_id = Column(VARCHAR(20), primary_key=True, nullable=False, index=True)
+    user_id = Column(VARCHAR(20), primary_key=True, nullable=False, index=True)
+    status = Column(VARCHAR(10), nullable=False, default="pending")
+    requested_at = Column(TIMESTAMP, nullable=False, default=datetime.utcnow)
+    resolved_at = Column(TIMESTAMP, nullable=True)
+
 class Document(Base):
     __tablename__ = "document"
     id = Column(INTEGER(unsigned=True), primary_key=True, autoincrement=True)
     title = Column(VARCHAR(255), nullable=False)
     file_path = Column(VARCHAR(500), nullable=False)
     extension = Column(VARCHAR(10), nullable=False)
+    # status: pending | editing | completed | submitted | approved | rejected | failed | ocr_process | vector_failed | profile_failed
     status = Column(VARCHAR(20), default="pending")
     extracted_data = Column(JSON, nullable=True)
     is_delete = Column(BOOLEAN, nullable=False, default=False)
+    # 승인 누적 모델 B: 같은 source의 활성 승인본은 1개. 새 승인 발생 시 이전 활성본은 is_archived=True 로 숨김.
+    # 라이브러리/approved-list는 기본적으로 is_archived=False 만 노출.
+    is_archived = Column(BOOLEAN, nullable=False, default=False)
     source_document_id = Column(INTEGER(unsigned=True), nullable=True)  # 원본 문서 ID (복사본일 경우)
     register_date = Column(TIMESTAMP, nullable=False, default=datetime.utcnow)
 

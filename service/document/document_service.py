@@ -149,17 +149,40 @@ class DocumentService:
         return DocumentTrashResponse(document_id=document_id)
 
     async def start_editing(self, document_id: str, user_id: str) -> dict:
-        """문서 편집 시작: 원본을 복사하여 사용자 drafts에 복사본 생성."""
-        doc_id = int(document_id)
+        """문서 편집 시작 — (source, user) 활성 작업본이 있으면 그걸 재사용, 없으면 새로 생성.
 
-        # 원본 파일 경로 + 팀 정보 조회
-        file_team_info = await self.repo.get_file_path_and_team_id(document_id=doc_id)
+        - 원본을 호출하면 source = 원본id
+        - 작업본을 호출하면 source = 원본id (작업본의 parent)
+        - 재사용 조건: 같은 source + 같은 creator + status in (pending, editing, rejected) + is_delete=False + is_archived=False
+        - 재사용 시: status를 'editing'으로 갱신하고 그대로 반환 (파일 추가 복사 없음)
+        - 신규 시: 기존 동작 그대로 (파일 복사 + Document/Relation/Profile)
+        """
+        doc_id = int(document_id)
+        await self.repo._ensure_is_archived_column()
+
+        # source 정규화 — 작업본이면 그 부모를, 원본이면 자기 자신
+        source_id = await self.repo.get_source_root_id(doc_id)
+
+        # 이미 활성 작업본이 있나?
+        existing_draft = await self.repo.find_active_draft(source_id=source_id, user_id=user_id)
+        if existing_draft:
+            # 편집 중 표시만 갱신해서 재사용
+            await self.repo.set_document_workflow_status(int(existing_draft.id), "editing")
+            return {
+                "copy_document_id": int(existing_draft.id),
+                "source_document_id": source_id,
+                "file_path": existing_draft.file_path,
+                "reused": True,
+            }
+
+        # 원본 파일 경로 + 팀 정보 (source 기준)
+        file_team_info = await self.repo.get_file_path_and_team_id(document_id=source_id)
         if not file_team_info:
             raise DocumentPathError(detail="문서 경로 또는 팀 정보를 찾을 수 없습니다.")
         file_path, team_id = file_team_info
 
-        # 원본 문서 정보 조회
-        original_doc = await self.repo.get_document_by_id(doc_id)
+        # 원본 문서 정보 조회 (source 기준)
+        original_doc = await self.repo.get_document_by_id(source_id)
         if not original_doc:
             raise DocumentPathError(detail="원본 문서를 찾을 수 없습니다.")
 
@@ -174,11 +197,11 @@ class DocumentService:
             file_path=copy_path_str,
             extension=original_doc.extension,
             extracted_data=original_doc.extracted_data,
-            source_document_id=doc_id,
+            source_document_id=source_id,
         )
 
         # 복사본에 대한 관계 레코드 생성 (원본 approver_id 상속)
-        original_relation = await self.repo.get_document_relation(doc_id)
+        original_relation = await self.repo.get_document_relation(source_id)
         await self.repo.create_document_relation(
             document_id=copy_doc.id,
             team_id=team_id,
@@ -187,7 +210,7 @@ class DocumentService:
         )
 
         # 원본 프로파일을 복사본에 그대로 복사 (편집 직후 평가가 가능하도록)
-        original_profile_row = await self.repo.get_document_profile_row(doc_id)
+        original_profile_row = await self.repo.get_document_profile_row(source_id)
         if original_profile_row is not None:
             await self.repo.save_document_profile(
                 document_id=copy_doc.id,
@@ -195,10 +218,14 @@ class DocumentService:
                 version=original_profile_row.version,
             )
 
+        # 작업 중 표시 (라이프사이클 명확화)
+        await self.repo.set_document_workflow_status(int(copy_doc.id), "editing")
+
         return {
             "copy_document_id": copy_doc.id,
-            "source_document_id": doc_id,
+            "source_document_id": source_id,
             "file_path": copy_path_str,
+            "reused": False,
         }
 
     async def release_editing(self, document_id: str, user_id: str, new_status: str) -> None:

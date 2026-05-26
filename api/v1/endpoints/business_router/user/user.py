@@ -1,6 +1,10 @@
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
+from fastapi.responses import FileResponse
 
 from api.v1.depends import get_current_user, get_mail_crud, get_user_service, get_team_service
+from core.profile_path import BASE_DIR as IMAGE_BASE_DIR
 from models import User
 from schemas import (
     UserMeResponse,
@@ -72,6 +76,25 @@ async def get_user_profile_image(
     '''
     _ = profile_image_path
     return await user_service.get_profile_image(user_id = user.user_id)
+
+@router.get("/profile_image_blob")
+async def get_user_profile_image_blob(
+    user: User = Depends(get_current_user),
+    user_service: UserService = Depends(get_user_service),
+):
+    """본인 프로필 이미지를 binary로 직접 반환. 인증 쿠키 필수, path traversal 방어."""
+    resp = await user_service.get_profile_image(user_id=user.user_id)
+    raw_path = getattr(resp, "profile_path", None)
+    if not raw_path:
+        raise HTTPException(status_code=404, detail="프로필 이미지가 없습니다.")
+    try:
+        resolved = Path(raw_path).resolve()
+        resolved.relative_to(IMAGE_BASE_DIR.resolve())
+    except (ValueError, OSError):
+        raise HTTPException(status_code=403, detail="허용되지 않은 경로입니다.")
+    if not resolved.exists():
+        raise HTTPException(status_code=404, detail="파일이 존재하지 않습니다.")
+    return FileResponse(str(resolved), headers={"Cache-Control": "no-store"})
 
 @router.get("/team", response_model=UserTeamResponse)
 async def all_team_list(

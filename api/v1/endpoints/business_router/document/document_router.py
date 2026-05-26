@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile, status
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.v1.depends import get_current_user, get_db, get_document_service, get_team_service, get_chatbot_service
@@ -495,7 +495,8 @@ async def approve_document(
     result = await db.execute(stmt)
     doc = result.scalars().first()
     
-    if not doc or doc.status != "completed": # status 체크 (completed or extracted 확인 필요)
+    # 승인 가능 status: completed (기존 호환) 또는 submitted (검토 큐를 거쳐 올라온 작업본)
+    if not doc or doc.status not in ("completed", "submitted"):
         raise HTTPException(status_code=400, detail="승인 가능한 상태가 아닙니다.")
 
     stmt_rel = select(DocumentRelation).where(DocumentRelation.document_id == doc_id)
@@ -543,10 +544,31 @@ async def approve_document(
             pref.last_updated = datetime.utcnow()
 
         doc.status = "approved"
+        doc.is_archived = False  # 새 활성 승인본
+
+        # 모델 B: 같은 source 의 이전 활성 승인본은 archived 처리
+        archived_count = 0
+        if doc.source_document_id:
+            stmt_archive = (
+                update(Document)
+                .where(
+                    Document.source_document_id == doc.source_document_id,
+                    Document.status == "approved",
+                    Document.id != doc.id,
+                    Document.is_archived == False,
+                )
+                .values(is_archived=True)
+            )
+            archive_result = await db.execute(stmt_archive)
+            archived_count = int(archive_result.rowcount or 0)
 
         await db.commit()
 
-        return {"status": "success", "message": "승인 및 선호도 누적이 완료되었습니다."}
+        return {
+            "status": "success",
+            "message": "승인 및 선호도 누적이 완료되었습니다.",
+            "archived_previous": archived_count,
+        }
         
     except Exception as e:
         await db.rollback()
@@ -669,3 +691,136 @@ async def release_editing_status(
         document_id=str(document_id), user_id=user.user_id, new_status=body.status
     )
     return {"status": "success"}
+
+
+# ── 검토 워크플로우 (제출 / 반려 / 대기 큐) ──
+
+@router.post("/{document_id}/submit")
+async def submit_for_review(
+    document_id: int,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """작업본을 팀장 검토 대기 상태로 제출. creator 본인만 가능.
+    허용 출발 상태: editing | pending | rejected (반려본 재제출)
+    """
+    stmt = (
+        select(Document, DocumentRelation)
+        .join(DocumentRelation, DocumentRelation.document_id == Document.id)
+        .where(Document.id == document_id, Document.is_delete == False)
+    )
+    row = (await db.execute(stmt)).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="문서를 찾을 수 없습니다.")
+    doc, rel = row
+    if rel.creator_id != user.user_id:
+        raise HTTPException(status_code=403, detail="본인이 작성한 작업본만 제출할 수 있습니다.")
+    if doc.source_document_id is None:
+        raise HTTPException(status_code=400, detail="원본 문서는 제출 대상이 아닙니다.")
+    if doc.status not in ("editing", "pending", "rejected"):
+        raise HTTPException(status_code=400, detail=f"현재 상태({doc.status})에서는 제출할 수 없습니다.")
+    if not rel.approver_id:
+        raise HTTPException(status_code=400, detail="해당 팀의 팀장이 지정되지 않아 제출할 수 없습니다.")
+
+    doc.status = "submitted"
+    await db.commit()
+    return {"status": "success", "message": "검토 대기 상태로 제출되었습니다.", "approver_id": rel.approver_id}
+
+
+@router.post("/{document_id}/reject")
+async def reject_submission(
+    document_id: int,
+    body: dict | None = None,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """팀장이 제출된 작업본을 반려. 사용자가 다시 편집해서 재제출할 수 있도록 status='rejected'.
+
+    body (옵션): {"reason": "..."} — 현재는 로그/응답에만 사용, DB 보관은 후속 작업.
+    """
+    stmt = (
+        select(Document, DocumentRelation)
+        .join(DocumentRelation, DocumentRelation.document_id == Document.id)
+        .where(Document.id == document_id, Document.is_delete == False)
+    )
+    row = (await db.execute(stmt)).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="문서를 찾을 수 없습니다.")
+    doc, rel = row
+    if rel.approver_id != user.user_id:
+        raise HTTPException(status_code=403, detail="해당 문서의 승인 권한이 없습니다.")
+    if doc.status != "submitted":
+        raise HTTPException(status_code=400, detail=f"검토 대기 상태(submitted)가 아닙니다. 현재: {doc.status}")
+
+    doc.status = "rejected"
+    await db.commit()
+    reason = (body or {}).get("reason") if isinstance(body, dict) else None
+    return {
+        "status": "success",
+        "message": "반려되었습니다. 작성자가 다시 편집하여 재제출할 수 있습니다.",
+        "reason": reason,
+    }
+
+
+@router.get("/team/{team_code}/review-queue")
+async def list_review_queue(
+    team_code: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """팀장 검토 대기 큐 — 본인이 approver 인 status='submitted' 문서들.
+    response: 각 항목 {document_id, title, creator_id, register_date, source_document_id}
+    """
+    stmt = (
+        select(
+            Document.id,
+            Document.title,
+            Document.register_date,
+            Document.source_document_id,
+            DocumentRelation.creator_id,
+        )
+        .join(DocumentRelation, DocumentRelation.document_id == Document.id)
+        .where(
+            DocumentRelation.team_id == team_code,
+            DocumentRelation.approver_id == user.user_id,
+            Document.status == "submitted",
+            Document.is_delete == False,
+        )
+        .order_by(Document.register_date.asc())
+    )
+    rows = (await db.execute(stmt)).mappings().all()
+    return {
+        "status": "success",
+        "data": [
+            {
+                "document_id": r["id"],
+                "title": r["title"],
+                "creator_id": r["creator_id"],
+                "source_document_id": r["source_document_id"],
+                "register_date": str(r["register_date"]) if r["register_date"] else None,
+            }
+            for r in rows
+        ],
+    }
+
+
+@router.get("/team/{team_code}/review-queue-count")
+async def review_queue_count(
+    team_code: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """팀장 카드 배지용 — submitted 문서 수 (본인이 approver)."""
+    from sqlalchemy import func as _func
+    stmt = (
+        select(_func.count(Document.id))
+        .join(DocumentRelation, DocumentRelation.document_id == Document.id)
+        .where(
+            DocumentRelation.team_id == team_code,
+            DocumentRelation.approver_id == user.user_id,
+            Document.status == "submitted",
+            Document.is_delete == False,
+        )
+    )
+    cnt = (await db.execute(stmt)).scalar() or 0
+    return {"status": "success", "data": {"count": int(cnt)}}
