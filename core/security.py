@@ -6,7 +6,7 @@ from datetime import timedelta, datetime
 from fastapi import HTTPException, status
 from passlib.context import CryptContext
 
-from core.exceptions import UserNotFound, UnexpectedReason
+from core.exceptions import UnexpectedReason
 from schemas import TokenPayload
 from core.config import settings
 

@@ -2,7 +2,7 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
 from core.config import settings
-from core.exceptions import EmailSendError, InvalidEmailCheck, NotMatchUserIdAndEmail, UserNotFoundByEmail
+from core.exceptions import EmailSendError, InvalidEmailCheck, NotMatchUserIdAndEmail
 from schemas.email_schema import (
     EmailGenerateResponse,
     EmailRequest,

@@ -6,7 +6,7 @@
 2. DocumentProfile.profile_data에서 텍스트 스타일(톤, 어휘, 형식, 구조) 누적
 """
 from collections import Counter
-from typing import Any, Optional
+from typing import Optional
 
 
 # ---------------------------------------------------------------------------

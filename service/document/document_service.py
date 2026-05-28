@@ -1,5 +1,4 @@
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException
@@ -31,6 +30,7 @@ class DocumentService:
     def __init__(self, repo):
         self.repo = repo
 
+    # ─── List queries (라이브러리 / 휴지통 / 최근) ──────────────────
     async def get_all_list(self, user_id: str)->GetAllDocumentResponse:
         try:
             list_data:list[DocumentDataSchema] = await self.repo.get_all_document_list(user_id=user_id)
@@ -80,6 +80,7 @@ class DocumentService:
         block_list = await self.repo.formal_parse(element = soup_object)
         return block_list
 
+    # ─── 휴지통 ────────────────────────────────────────────────────
     async def move_to_trash(self, document_id: str, user_id: str) -> DocumentTrashResponse:
         """문서 휴지통 이동. 경로/API에서는 document_id(str), 내부는 Document.id(int)로 통일."""
         doc_id = int(document_id)
@@ -112,6 +113,7 @@ class DocumentService:
 
         return DocumentTrashResponse(document_id=document_id)
 
+    # ─── 스타일 / 편집 ─────────────────────────────────────────────
     async def get_style_profile_by_document(self, document_id: int) -> str | None:
         """document_id로 승인자의 누적 스타일 가이드(자연어) 반환."""
         approver_id = await self.repo.get_approver_id_by_document(document_id=document_id)
@@ -239,6 +241,7 @@ class DocumentService:
         doc_id = int(document_id)
         await self.repo.set_document_workflow_status(doc_id, new_status)
 
+    # ─── 포맷 변환 passthrough ─────────────────────────────────────
     async def convert_delta_to_html(self, delta: dict) -> str:
         """Quill Delta → HTML 변환 (AI 파이프라인 입력용)."""
         return delta_to_html(delta)
@@ -283,6 +286,7 @@ class DocumentService:
         except Exception:
             await db.rollback()
 
+    # ─── Read APIs (단건/스타일/승인본/평가 준비) ─────────────────
     async def get_document_detail(self, db, user_id: str, document_id: int) -> dict:
         """단건 문서 조회 + RecentDocument 트래킹. 권한 검증 포함."""
         await self.require_access(user_id, document_id)
@@ -403,6 +407,7 @@ class DocumentService:
             "inp_profile": inp_profile,
         }
 
+    # ─── Approval workflow (제출/반려/승인/검토 큐) ─────────────────
     async def approve_document(self, db, approver_user_id: str, document_id: int) -> dict:
         """팀장 승인 — status='completed'|'submitted' → 'approved', 스타일 누적, 같은 source의 이전 활성본 archive."""
         doc = (await db.execute(select(Document).where(Document.id == document_id))).scalars().first()
@@ -546,6 +551,7 @@ class DocumentService:
         )).scalar() or 0
         return int(cnt)
 
+    # ─── Save / Mutation ───────────────────────────────────────────
     async def save_delta_content(self, db, user_id: str, document_id: int, delta_document: Any, title: str | None) -> None:
         """편집 중인 문서의 Delta 저장 + 선택적 title 변경. creator only."""
         if not await self.repo.check_document_writer(user_id=user_id, document_id=document_id):

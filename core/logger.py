@@ -1,5 +1,5 @@
 import logging
-from logging.handlers import RotatingFileHandler, SocketHandler
+from logging.handlers import RotatingFileHandler
 
 from contextvars import ContextVar
 

@@ -2,7 +2,7 @@ import traceback
 
 from fastapi import HTTPException, status, Response
 
-from core.exceptions import AlreadyLogoutToken, UserLogoutFail
+from core.exceptions import UserLogoutFail
 from core.logger import logger
 from core.security import create_jwt_token, verify_access_token
 from schemas.schema_base import ResponseStatus

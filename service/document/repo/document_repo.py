@@ -1,8 +1,6 @@
-import os
 import uuid
 from pathlib import Path
-from sqlalchemy import select, delete, and_, or_, update, desc, cast, func, text
-from sqlalchemy.types import Integer
+from sqlalchemy import select, delete, and_, or_, update, desc, func, text
 from sqlalchemy.orm import aliased
 from bs4 import BeautifulSoup
 
@@ -14,6 +12,7 @@ class DocumentRepository:
     def __init__(self, db):
         self.db = db
 
+    # ─── Schema migration ─────────────────────────────────────────
     async def _ensure_is_archived_column(self):
         """기존 환경에서 document.is_archived 컬럼이 없으면 ALTER로 추가.
         sqlite/mariadb 호환 — IF NOT EXISTS는 sqlite에서 지원, mariadb는 정보 스키마로 체크 필요.
@@ -25,6 +24,7 @@ class DocumentRepository:
             # 이미 컬럼이 있는 정상 케이스
             await self.db.rollback()
 
+    # ─── Source family / 작업본 재사용 (모델 B) ────────────────────
     async def get_source_root_id(self, document_id: int) -> int:
         """문서가 작업본이면 source_document_id를, 원본이면 자기 id를 반환.
         체인을 한 단계만 따라간다 — source 자체에 source가 있는 경우는 없다고 가정 (start-editing 정책)."""
@@ -76,6 +76,7 @@ class DocumentRepository:
         result = await self.db.execute(stmt)
         return int(result.rowcount or 0)
 
+    # ─── List queries (라이브러리 / 휴지통 / 최근) ──────────────────
     async def get_all_document_list(self, user_id: str):
         try:
             LeaderUser = aliased(UserTeam)
@@ -375,6 +376,7 @@ class DocumentRepository:
             logger.exception("get_recent_list 실패")
             raise
 
+    # ─── 단건 조회 / Document CRUD ──────────────────────────────────
     async def get_file_path_and_team_info(self, document_id: int):
         try:
             stmt = (
@@ -442,6 +444,7 @@ class DocumentRepository:
         await self.db.execute(stmt)
         await self.db.commit()
 
+    # ─── Access 권한 체크 ──────────────────────────────────────────
     async def check_document_writer(self, user_id: str, document_id: int) -> bool:
         try:
             stmt = (
@@ -531,6 +534,7 @@ class DocumentRepository:
             await self.db.rollback()
             raise
 
+    # ─── Approver / Preference 조회 ────────────────────────────────
     async def get_approver_id_by_document(self, document_id: int) -> str | None:
         """document_id로 DocumentRelation.approver_id 조회."""
         stmt = select(DocumentRelation.approver_id).where(
@@ -566,6 +570,7 @@ class DocumentRepository:
             await self.db.rollback()
             raise
 
+    # ─── HTML 파서 헬퍼 (BeautifulSoup) ────────────────────────────
     async def get_soup_object(self, html_input):
         soup = BeautifulSoup(html_input, "html.parser")
         element = soup.find('div', class_="ql-editor") or soup.body or soup
@@ -616,6 +621,7 @@ class DocumentRepository:
 
     # ── DocumentProfile CRUD ──
 
+    # ─── Document Profile / 승인본 목록 ───────────────────────────
     async def save_document_profile(self, document_id: int, profile_data: dict, version: str = None):
         """문서 프로파일 저장 (upsert)."""
         stmt = select(DocumentProfile).where(DocumentProfile.document_id == document_id)

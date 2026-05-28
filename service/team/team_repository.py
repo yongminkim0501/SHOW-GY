@@ -13,6 +13,7 @@ class TeamCRUD:
     def __init__(self, db: AsyncSession):
         self.db = db
 
+    # ─── Team / Membership 조회 ────────────────────────────────────
     async def get_team_code_by_team_name_repo(self, team_name: str):
         stmt = (
             select(Team)
@@ -75,6 +76,7 @@ class TeamCRUD:
         except Exception:
             raise
 
+    # ─── Team / Member 변경 ────────────────────────────────────────
     async def register_team(self, team_code: str, team_name: str):
         try:
             db_team = Team(
@@ -157,6 +159,7 @@ class TeamCRUD:
             await self.db.rollback()
             raise InternalServerError(detail=f"멤버 삭제 중 DB 오류 발생: {str(e)}")
 
+    # ─── 가입 신청 워크플로우 (TeamJoinRequest) ─────────────────────
     async def _ensure_team_join_request_table(self):
         """로컬 SQLite처럼 마이그레이션이 누락된 환경에서도 신청 API가 바로 동작하도록 보장.
         ProfileImage 와 동일한 패턴."""
