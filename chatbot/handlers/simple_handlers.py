@@ -8,6 +8,7 @@
 import logging
 from typing import Any
 from langchain_core.prompts import ChatPromptTemplate
+from chatbot.config.model_router import get_chat_model
 from chatbot.config.llm import fast_model
 
 logger = logging.getLogger(__name__)
@@ -23,6 +24,7 @@ _VALID_INTENTS = (
     "APPLY_LEADER_STYLE",
     "NEGATIVE_SELECTION",
     "EDIT_DOCUMENT",
+    "FLEX_DOCUMENT",
     "GENERAL_CHAT",
     "MAIN_TOPIC",
     "SUMMARY",
@@ -112,10 +114,16 @@ SHOW-GY는 문서 작업 전용이며, 문서 작업과 무관한 요청은 모�
    - 핵심: '고쳐', '다듬', '바꿔', '수정', '교정', '정리', '써줘' 같은 편집 동사 포함
    - MAIN_TOPIC(분석/추출)과 구분 — "분석해줘"는 MAIN_TOPIC, "다듬어줘"는 EDIT
 
-4. SUMMARY: 문서 전체 또는 특정 부분 요약 요청
+4. FLEX_DOCUMENT: 정해진 워크플로우보다 자유로운 문서 작업 요청
+   - 예: "내용 조금 추가해줘", "이 문단을 더 설득력 있게 보완해줘", "이 부분 찾아서 설명해줘",
+         "핵심만 뽑고 한 줄 코멘트도 붙여줘", "문서를 바탕으로 답변 초안 써줘"
+   - 핵심: 요약/검색/수정/추가/재작성/초안 작성이 섞여 있거나, 사용자가 자유로운 형식을 요구함
+   - 단, "주제 분석/주제문 생성"은 MAIN_TOPIC, "부정문/이상한 문장 찾기"는 NEGATIVE_SELECTION
+
+5. SUMMARY: 문서 전체 또는 특정 부분 요약 요청
    - 예: "요약해줘", "줄여서 정리", "핵심만 알려줘", "한 줄로 요약"
 
-5. QA: 문서에 들어있을 법한 정보를 조회하는 질문
+6. QA: 문서에 들어있을 법한 정보를 조회하는 질문
    - 예: "예상 비용이 얼마야?", "Apache Kafka가 뭐야?", "어디에 AWS 나와?", "어떤 인프라를 사용해?"
    - 핵심: 업로드한 문서 내용에 대한 질의여야 함
    - 단순 의문문이라도 일반 상식/일상/사적 질문은 QA가 절대 아님:
@@ -125,12 +133,12 @@ SHOW-GY는 문서 작업 전용이며, 문서 작업과 무관한 요청은 모�
      · "내 나이가 몇이야?" (사적) → EXCEPTION
    - 문서 도메인 어휘(예: 비용, 인프라, AWS, 시스템, 데이터, 분석, 알고리즘, 결과 등)가 들어가야 QA
 
-6. GENERAL_CHAT: 인사/감사/시스템 사용법 질문 (서비스 범위 내)
+7. GENERAL_CHAT: 인사/감사/시스템 사용법 질문 (서비스 범위 내)
    - 예: "안녕", "고마워", "이 챗봇 어떻게 써?", "넌 뭘 할 수 있어?", "도움말"
    - 핵심: SHOW-GY 시스템 자체에 관한 질문 또는 단순 인사/감사
    - 일반 잡담, 사적 질문, 서비스 무관 질문은 절대 GENERAL_CHAT 아님
 
-7. EXCEPTION: 위 6개에 해당하지 않는 모든 요청
+8. EXCEPTION: 위 7개에 해당하지 않는 모든 요청
    - 서비스 범위 밖: "오늘 날씨", "주식 시세", "맛집 추천", "농담해줘", "노래 불러줘"
    - 사적 질문: "내 이름이 뭐야", "오늘 몇 시야"
    - 폭력적/부적절: 욕설, 차별, 불법 콘텐츠 요청
@@ -145,7 +153,7 @@ SHOW-GY는 문서 작업 전용이며, 문서 작업과 무관한 요청은 모�
 
 [출력 규칙]
 반드시 다른 설명 없이 다음 중 하나만 출력:
-MAIN_TOPIC, NEGATIVE_SELECTION, EDIT_DOCUMENT, SUMMARY, QA, GENERAL_CHAT, EXCEPTION
+MAIN_TOPIC, NEGATIVE_SELECTION, EDIT_DOCUMENT, FLEX_DOCUMENT, SUMMARY, QA, GENERAL_CHAT, EXCEPTION
 """),
     ("human", "사용자 query: {query}")
 ])
@@ -211,6 +219,50 @@ async def handle_summary(query: str, document_text: str) -> dict:
     except Exception as e:
         logger.error(f"summary 실패: {e}")
         return _success("exception", "요약 생성 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.")
+
+
+# ─────────────────────────────────────────────────────────
+# 2-1. FLEX_DOCUMENT (자유 문서 작업: 요약/검색/수정/추가)
+# ─────────────────────────────────────────────────────────
+
+flex_document_prompt = ChatPromptTemplate.from_messages([
+    ("system", """너는 SHOW-GY의 자유 문서 작업 어시스턴트야.
+정해진 주제문/부정문 워크플로우로 처리하기 애매한 요청을 문서 맥락 안에서 유연하게 처리해.
+
+[가능한 작업]
+1. 사용자 조건에 맞춘 요약, 재구성, 핵심 추출
+2. 문서 안에서 특정 내용 찾기와 설명
+3. 문장/문단 수정, 보완, 내용 추가, 답변 초안 작성
+4. 요청이 복합적이면 필요한 순서대로 처리
+
+[중요 제한]
+- 문서에 없는 사실을 확정적으로 만들지 마라.
+- 외부 웹 검색은 연결되어 있지 않다. 검색 요청은 문서 내부 검색/확인으로 처리하고, 외부 정보가 필요하면 그 점을 명시해라.
+- 문서 자체를 실제로 저장/반영했다고 말하지 마라. 수정 요청이면 바로 붙여 넣을 수 있는 수정안 또는 추가안을 제공해라.
+- 주제문 후보 생성, 부정문 후보 선정처럼 UI 선택이 필요한 메인 플로우 작업은 간단히 안내만 해라.
+- 답변은 한국어로, 사용자가 요구한 형식을 우선한다.
+"""),
+    ("human", "[사용자 요청]\n{query}\n\n[문서 내용]\n{document}")
+])
+
+
+async def handle_flexible_document_task(query: str, document_text: str) -> dict:
+    """Claude/LangChain 기반 자유 문서 작업 fallback."""
+    if not query or not query.strip():
+        return _success("exception", "요청 내용이 비어있습니다.")
+    if not document_text or len(document_text.strip()) < _MIN_DOC_FOR_QA:
+        return _success("exception", "자유 문서 작업을 위해서는 문서 내용이 필요합니다.")
+
+    try:
+        chain = flex_document_prompt | get_chat_model("flex_document", temperature=0.2)
+        resp = await chain.ainvoke({
+            "query": query,
+            "document": _truncate_doc(document_text, max_chars=7000),
+        })
+        return _success("flex_document", _llm_text(resp))
+    except Exception as e:
+        logger.error(f"flex_document 실패: {e}")
+        return _success("exception", "문서 작업 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.")
 
 
 # ─────────────────────────────────────────────────────────

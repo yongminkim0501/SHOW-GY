@@ -24,6 +24,7 @@ TASK_BACKEND_FIELDS = {
     "edit": "MODEL_BACKEND_EDIT",
     "edit_fallback": "MODEL_BACKEND_EDIT_FALLBACK",
     "editor_delta": "MODEL_BACKEND_EDITOR_DELTA",
+    "flex_document": "MODEL_BACKEND_FLEX_DOCUMENT",
     "title": "MODEL_BACKEND_TITLE",
     "html_render": "MODEL_BACKEND_HTML_RENDER",
     "exception": "MODEL_BACKEND_EXCEPTION",
@@ -39,6 +40,7 @@ TASK_MODEL_FIELDS = {
     "edit": "MODEL_NAME_EDIT",
     "edit_fallback": "MODEL_NAME_EDIT_FALLBACK",
     "editor_delta": "MODEL_NAME_EDITOR_DELTA",
+    "flex_document": "MODEL_NAME_FLEX_DOCUMENT",
     "title": "MODEL_NAME_TITLE",
     "html_render": "MODEL_NAME_HTML_RENDER",
     "exception": "MODEL_NAME_EXCEPTION",
@@ -70,7 +72,7 @@ def _default_model_for_backend(task: str, backend: str) -> str:
         return settings.OPENAI_CHAT_MODEL
 
     if backend in {"anthropic", "claude"}:
-        if task in {"default_heavy", "main_topic", "negative_selection", "edit", "html_render"}:
+        if task in {"default_heavy", "main_topic", "negative_selection", "edit", "html_render", "flex_document"}:
             return settings.ANTHROPIC_HEAVY_MODEL
         return settings.ANTHROPIC_LIGHT_MODEL
 
