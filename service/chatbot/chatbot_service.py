@@ -16,7 +16,7 @@ from schemas import (
     ChatbotFinalEditData,
     QuillDelta,
 )
-from service.document.document_converter import html_to_delta
+from service.document.converter.document_converter import html_to_delta
 
 # 공유 httpx 클라이언트 (커넥션 풀 재사용)
 _shared_http_client: Optional[httpx.AsyncClient] = None
@@ -62,6 +62,34 @@ class ChatBotService:
         self.repo = repo
         self.document_service = document_service
         self.redis_client = redis_client
+
+    async def hydrate_request_context(
+        self,
+        ban_repo,
+        document_id: str,
+        style_profile: Optional[str],
+        ban_word_list: Optional[list],
+        ban_context: Optional[Any],
+    ) -> Dict[str, Any]:
+        """라우터가 받은 ChatbotCallRequest 에 빠진 컨텍스트(스타일/금칙어/금칙 문맥)를
+        문서 승인자 기준으로 자동 채워서 반환. 어떤 조회 실패도 호출을 막지 않음 (warning만)."""
+        if not document_id or not str(document_id).isdigit():
+            return {"style_profile": style_profile, "ban_word_list": ban_word_list, "ban_context": ban_context}
+        try:
+            approver_id = await self.document_service.repo.get_approver_id_by_document(int(document_id))
+            if approver_id:
+                if not style_profile:
+                    style_profile = await self.document_service.get_style_profile_by_document(int(document_id))
+                if ban_word_list is None:
+                    ban_word_list = await ban_repo.get_ban_word_list(approver_id=approver_id)
+                if ban_context is None:
+                    ban_context = await ban_repo.get_ban_context(approver_id=approver_id)
+        except Exception as e:
+            logger.warning(
+                f"[chatbot/call] approver 컨텍스트 조회 실패 doc_id={document_id}: "
+                f"{type(e).__name__}: {e}"
+            )
+        return {"style_profile": style_profile, "ban_word_list": ban_word_list, "ban_context": ban_context}
 
     @staticmethod
     async def serialize_llm_data(response_type: str, data: Any) -> Dict[str, Any]:

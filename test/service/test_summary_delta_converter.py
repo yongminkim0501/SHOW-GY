@@ -1,7 +1,7 @@
 """summary_json_to_delta 단위 테스트."""
 import pytest
 
-from service.document.summary_delta_converter import summary_json_to_delta
+from service.document.converter.summary_delta_converter import summary_json_to_delta
 
 
 def _insert_strings(ops):

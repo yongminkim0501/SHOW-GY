@@ -58,7 +58,7 @@ def override_deps(mock_db, mock_user):
     app.dependency_overrides[get_current_user] = lambda: mock_user
 
     # 권한 검증은 테스트 범위 밖 — 모든 테스트에서 허용으로 고정
-    from service.document.document_repo import DocumentRepository
+    from service.document.repo.document_repo import DocumentRepository
     with patch.object(DocumentRepository, "check_document_access", new=AsyncMock(return_value=True)), \
          patch.object(DocumentRepository, "check_document_writer", new=AsyncMock(return_value=True)):
         yield

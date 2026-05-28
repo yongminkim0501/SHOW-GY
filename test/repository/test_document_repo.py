@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 
 from models import Base, Document, DocumentRelation, DocumentProfile, UserTeam
-from service.document.document_repo import DocumentRepository
+from service.document.repo.document_repo import DocumentRepository
 
 SQLALCHEMY_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
 

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from service.document.summarize_pipeline import (
+from service.document.pipeline.summarize_pipeline import (
     _PER_DOC_TEXT_LIMIT,
     _extract_text,
     _extract_text_from_plain,

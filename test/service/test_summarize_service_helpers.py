@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-from service.document.summarize_service import (
+from service.document.client.claude_summarizer import (
     _build_user_message,
     _extract_json_object,
     _truncate,

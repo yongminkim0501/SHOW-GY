@@ -2,7 +2,7 @@ from typing import Any
 
 from core.exceptions import NotMatchTeamLeader
 from schemas.ban_schema import *
-from service.document.ban_repo import BanRepository
+from service.document.repo.ban_repo import BanRepository
 from models import User
 
 class BanService:

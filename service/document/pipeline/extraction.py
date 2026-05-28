@@ -12,8 +12,8 @@ from core.config import settings
 from models import Document, DocumentProfile
 from sqlalchemy.orm.attributes import flag_modified
 # 벡터화 및 저장 관련 서비스 임포트
-from .embedding_service import TextProcessor, EmbeddingProvider
-from .vector_repo import VectorRepository
+from ..client.embedding_provider import TextProcessor, EmbeddingProvider
+from ..repo.vector_repo import VectorRepository
 
 logger = logging.getLogger(__name__)
 

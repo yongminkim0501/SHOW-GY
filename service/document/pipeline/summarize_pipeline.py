@@ -21,9 +21,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.document_path import get_user_draft_upload_path
 from models import Document, DocumentRelation
-from service.document.gemini_summarizer import map_summarize
-from service.document.summarize_service import SummarizeService
-from service.document.summary_delta_converter import summary_json_to_delta
+from service.document.client.gemini_summarizer import map_summarize
+from service.document.client.claude_summarizer import SummarizeService
+from service.document.converter.summary_delta_converter import summary_json_to_delta
 
 logger = logging.getLogger(__name__)
 

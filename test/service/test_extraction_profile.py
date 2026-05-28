@@ -6,7 +6,7 @@ extraction 파이프라인의 DocumentProfile 생성 연결 테스트
 """
 import pytest
 from unittest.mock import MagicMock, AsyncMock, patch
-from service.document.extraction import run_extraction_pipeline, _build_and_save_profile
+from service.document.pipeline.extraction import run_extraction_pipeline, _build_and_save_profile
 from models import Document, DocumentProfile
 
 

@@ -65,17 +65,17 @@ async def user_profile_image(
         temp_file_path=temp_file_path,
     )
 
-@router.get("/profile_image/{profile_image_path}", response_model=GetProfileImageResponse)
-async def get_user_profile_image(
-    profile_image_path: str,
-    user: User = Depends(get_current_user),
-    user_service : UserService = Depends(get_user_service)
-):
-    '''
-    유저 프로필 조회 시, call 할 함수 (저장된 이미지 호출 용)
-    '''
-    _ = profile_image_path
-    return await user_service.get_profile_image(user_id = user.user_id)
+# [DEPRECATED 2026-05-28] /profile_image_blob 으로 대체됨 — binary 직접 반환이라 path 노출/캐시 문제 없음.
+# 프론트는 더 이상 호출하지 않음. 외부 호환 필요 없으면 다음 릴리스에 삭제.
+# @router.get("/profile_image/{profile_image_path}", response_model=GetProfileImageResponse)
+# async def get_user_profile_image(
+#     profile_image_path: str,
+#     user: User = Depends(get_current_user),
+#     user_service : UserService = Depends(get_user_service)
+# ):
+#     '''유저 프로필 조회 시, call 할 함수 (저장된 이미지 호출 용)'''
+#     _ = profile_image_path
+#     return await user_service.get_profile_image(user_id = user.user_id)
 
 @router.get("/profile_image_blob")
 async def get_user_profile_image_blob(

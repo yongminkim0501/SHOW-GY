@@ -1,13 +1,19 @@
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from fastapi import HTTPException
+from sqlalchemy import select, update
+from sqlalchemy.orm.attributes import flag_modified
+
 from core.exceptions import DocumentAccessDenied, DocumentPathError
+from models import ApproverPreference, Document, DocumentProfile, DocumentRelation, RecentDocument
 from schemas import DocumentTrashResponse, RecentDocumentResponse, GetTrashResponse, DeleteResponse, DocumentDataSchema, \
     GetAllDocumentResponse
 from core.document_path import move_file_to_user_trash, restore_file_from_user_trash, create_user_directory, copy_file_to_user_drafts
 
-from .document_converter import markdown_to_html, html_to_delta, delta_to_html
-from .preference_service import format_style_profile
+from .converter.document_converter import markdown_to_html, html_to_delta, delta_to_html
+from .preference_logic import format_style_profile, merge_accumulated_data
 
 def _team_ids_from_file_paths(file_paths: list[str]) -> set[str]:
     """DB file_path 형식(…/teams/{team_id}/pending|published/…)에서 team_id 목록 추출."""
@@ -249,3 +255,315 @@ class DocumentService:
     async def transform_markdown_to_quill(self, md_text: str) -> dict:
         html_content = await self.convert_md_to_html(md_text)
         return await self.convert_html_to_delta(html_content)
+
+    # ─────────────────────────────────────────────────────────────────────
+    # 라우터에서 추출한 비즈니스 로직 (2026-05-28 리팩토링)
+    # 라우터는 이제 Depends + service 호출 + 응답 변환만 담당.
+    # ─────────────────────────────────────────────────────────────────────
+
+    async def require_access(self, user_id: str, document_id: int) -> None:
+        """문서 접근 권한 검증 실패 시 404 발생 (존재 여부 노출 방지)."""
+        has_access = await self.repo.check_document_access(user_id=user_id, document_id=document_id)
+        if not has_access:
+            raise HTTPException(status_code=404, detail="문서를 찾을 수 없습니다.")
+
+    async def touch_recent_document(self, db, user_id: str, document_id: int) -> None:
+        """RecentDocument upsert — 실패는 무음 (사용자 응답에 영향 X)."""
+        try:
+            stmt = select(RecentDocument).where(
+                RecentDocument.user_id == user_id,
+                RecentDocument.document_id == document_id,
+            )
+            row = (await db.execute(stmt)).scalars().first()
+            if row:
+                row.accessed_at = datetime.now()
+            else:
+                db.add(RecentDocument(user_id=user_id, document_id=document_id))
+            await db.commit()
+        except Exception:
+            await db.rollback()
+
+    async def get_document_detail(self, db, user_id: str, document_id: int) -> dict:
+        """단건 문서 조회 + RecentDocument 트래킹. 권한 검증 포함."""
+        await self.require_access(user_id, document_id)
+        doc = await self.repo.get_document_by_id(document_id)
+        if not doc:
+            raise HTTPException(status_code=404, detail="문서를 찾을 수 없습니다.")
+        await self.touch_recent_document(db, user_id, document_id)
+        return {
+            "id": doc.id,
+            "title": doc.title,
+            "file_path": doc.file_path,
+            "extension": doc.extension,
+            "status": doc.status,
+            "extracted_data": doc.extracted_data,
+            "register_date": str(doc.register_date) if doc.register_date else None,
+            "source_document_id": doc.source_document_id,
+        }
+
+    async def get_leader_style(self, db, user_id: str, document_id: int) -> dict:
+        """문서 승인자의 누적 스타일을 프론트(Quill/jsPDF)에 즉시 적용 가능한 형태로 반환."""
+        await self.require_access(user_id, document_id)
+        approver_id = await self.repo.get_approver_id_by_document(document_id)
+        if not approver_id:
+            return {"has_data": False, "data": None, "message": "승인자 정보가 없습니다."}
+
+        stmt = select(ApproverPreference).where(ApproverPreference.approver_id == approver_id)
+        pref = (await db.execute(stmt)).scalars().first()
+        if not pref or not pref.accumulated_data or not isinstance(pref.accumulated_data, dict):
+            return {
+                "has_data": False, "data": None, "approver_id": approver_id,
+                "message": "해당 팀장의 누적 스타일 데이터가 없습니다.",
+            }
+
+        accumulated = pref.accumulated_data
+        margins = accumulated.get("avg_margins") or {}
+        margins_resp: dict | None = None
+        if any(margins.get(k) for k in ("top", "left", "bottom", "right")):
+            margins_resp = {
+                "top": round(float(margins.get("top", 0))),
+                "bottom": round(float(margins.get("bottom", 0))),
+                "left": round(float(margins.get("left", 0))),
+                "right": round(float(margins.get("right", 0))),
+            }
+
+        page_sizes = accumulated.get("common_page_sizes") or []
+        page_size: dict | None = None
+        if page_sizes:
+            first = page_sizes[0]
+            page_size = {
+                "width": round(float(first.get("width", 0)), 1),
+                "height": round(float(first.get("height", 0)), 1),
+            }
+
+        top_fonts = accumulated.get("top_fonts") or []
+        font_family = top_fonts[0]["name"] if top_fonts else None
+        text_style = accumulated.get("text_style") or {}
+
+        return {
+            "has_data": True,
+            "approver_id": approver_id,
+            "data": {
+                "margins": margins_resp,
+                "fontFamily": font_family,
+                "pageSize": page_size,
+                "approvedDocumentCount": accumulated.get("approved_document_count", 0),
+                "textStyleSummary": {
+                    "dominantTone": text_style.get("dominant_tone"),
+                    "politenessLevel": text_style.get("politeness_level"),
+                    "preferredDateFormat": text_style.get("preferred_date_format"),
+                    "preferredListFormat": text_style.get("preferred_list_format"),
+                },
+            },
+        }
+
+    async def get_approved_list_for_reference(self, user_id: str, document_id: int) -> dict:
+        """같은 팀의 활성 승인본 목록 + default_ref_id."""
+        await self.require_access(user_id, document_id)
+        team_id = await self.repo.get_team_id_by_document(document_id)
+        if not team_id:
+            raise HTTPException(status_code=404, detail="문서를 찾을 수 없습니다.")
+        rows = await self.repo.get_approved_documents_by_team(team_id)
+        data = [
+            {
+                "id": row["id"],
+                "title": row["title"],
+                "approver_id": row["approver_id"],
+                "register_date": str(row["register_date"]) if row["register_date"] else None,
+            }
+            for row in rows
+        ]
+        return {"data": data, "default_ref_id": rows[0]["id"] if rows else None}
+
+    async def prepare_evaluation_payload(self, user_id: str, document_id: int, ref_document_id: int | None) -> dict:
+        """평가 요청용 inp/ref profile 묶음 준비. 외부 평가 서버 호출은 호출자 책임."""
+        await self.require_access(user_id, document_id)
+        inp_profile = await self.repo.get_document_profile(document_id)
+        if not inp_profile:
+            raise HTTPException(status_code=404, detail="평가 대상 문서의 프로파일이 없습니다. 문서 추출이 완료되었는지 확인하세요.")
+
+        if ref_document_id:
+            await self.require_access(user_id, ref_document_id)
+        else:
+            team_id = await self.repo.get_team_id_by_document(document_id)
+            if not team_id:
+                raise HTTPException(status_code=404, detail="문서를 찾을 수 없습니다.")
+            latest = await self.repo.get_latest_approved_document(team_id)
+            if not latest:
+                raise HTTPException(status_code=404, detail="팀에 승인된 레퍼런스 문서가 없습니다.")
+            ref_document_id = latest["id"]
+
+        ref_profile = await self.repo.get_document_profile(ref_document_id)
+        if not ref_profile:
+            raise HTTPException(status_code=404, detail="레퍼런스 문서의 프로파일이 없습니다.")
+        return {
+            "ref_document_id": ref_document_id,
+            "inp_document_id": document_id,
+            "ref_profile": ref_profile,
+            "inp_profile": inp_profile,
+        }
+
+    async def approve_document(self, db, approver_user_id: str, document_id: int) -> dict:
+        """팀장 승인 — status='completed'|'submitted' → 'approved', 스타일 누적, 같은 source의 이전 활성본 archive."""
+        doc = (await db.execute(select(Document).where(Document.id == document_id))).scalars().first()
+        if not doc or doc.status not in ("completed", "submitted"):
+            raise HTTPException(status_code=400, detail="승인 가능한 상태가 아닙니다.")
+        rel = (await db.execute(
+            select(DocumentRelation).where(DocumentRelation.document_id == document_id)
+        )).scalars().first()
+        if not rel:
+            raise HTTPException(status_code=404, detail="문서 관계 정보를 찾을 수 없습니다.")
+        if rel.approver_id != approver_user_id:
+            raise HTTPException(status_code=403, detail="해당 문서의 승인 권한이 없습니다.")
+
+        try:
+            pref = (await db.execute(
+                select(ApproverPreference).where(ApproverPreference.approver_id == rel.approver_id)
+            )).scalars().first()
+            new_profile_data = (await db.execute(
+                select(DocumentProfile.profile_data).where(DocumentProfile.document_id == document_id)
+            )).scalars().first()
+            merged = merge_accumulated_data(
+                existing=pref.accumulated_data if pref else None,
+                new_extracted=doc.extracted_data,
+                new_profile_data=new_profile_data,
+            )
+            if not pref:
+                db.add(ApproverPreference(
+                    approver_id=rel.approver_id,
+                    accumulated_data=merged,
+                    total_approved_count=1,
+                ))
+            else:
+                pref.accumulated_data = merged
+                pref.total_approved_count = merged.get("approved_document_count", pref.total_approved_count + 1)
+                pref.last_updated = datetime.utcnow()
+
+            doc.status = "approved"
+            doc.is_archived = False
+
+            archived_count = 0
+            if doc.source_document_id:
+                archive_result = await db.execute(
+                    update(Document)
+                    .where(
+                        Document.source_document_id == doc.source_document_id,
+                        Document.status == "approved",
+                        Document.id != doc.id,
+                        Document.is_archived == False,
+                    )
+                    .values(is_archived=True)
+                )
+                archived_count = int(archive_result.rowcount or 0)
+
+            await db.commit()
+            return {"archived_previous": archived_count}
+        except HTTPException:
+            raise
+        except Exception as e:
+            await db.rollback()
+            raise HTTPException(status_code=500, detail=f"승인 처리 오류: {str(e)}")
+
+    async def submit_for_review(self, db, user_id: str, document_id: int) -> dict:
+        """작업본을 팀장 검토 대기로 제출. creator 본인만, status 전이: editing/pending/rejected → submitted."""
+        row = (await db.execute(
+            select(Document, DocumentRelation)
+            .join(DocumentRelation, DocumentRelation.document_id == Document.id)
+            .where(Document.id == document_id, Document.is_delete == False)
+        )).first()
+        if not row:
+            raise HTTPException(status_code=404, detail="문서를 찾을 수 없습니다.")
+        doc, rel = row
+        if rel.creator_id != user_id:
+            raise HTTPException(status_code=403, detail="본인이 작성한 작업본만 제출할 수 있습니다.")
+        if doc.source_document_id is None:
+            raise HTTPException(status_code=400, detail="원본 문서는 제출 대상이 아닙니다.")
+        if doc.status not in ("editing", "pending", "rejected"):
+            raise HTTPException(status_code=400, detail=f"현재 상태({doc.status})에서는 제출할 수 없습니다.")
+        if not rel.approver_id:
+            raise HTTPException(status_code=400, detail="해당 팀의 팀장이 지정되지 않아 제출할 수 없습니다.")
+        doc.status = "submitted"
+        await db.commit()
+        return {"approver_id": rel.approver_id}
+
+    async def reject_submission(self, db, approver_user_id: str, document_id: int, reason: str | None) -> dict:
+        """팀장이 제출된 작업본을 반려. 재제출 가능하도록 status='rejected'."""
+        row = (await db.execute(
+            select(Document, DocumentRelation)
+            .join(DocumentRelation, DocumentRelation.document_id == Document.id)
+            .where(Document.id == document_id, Document.is_delete == False)
+        )).first()
+        if not row:
+            raise HTTPException(status_code=404, detail="문서를 찾을 수 없습니다.")
+        doc, rel = row
+        if rel.approver_id != approver_user_id:
+            raise HTTPException(status_code=403, detail="해당 문서의 승인 권한이 없습니다.")
+        if doc.status != "submitted":
+            raise HTTPException(status_code=400, detail=f"검토 대기 상태(submitted)가 아닙니다. 현재: {doc.status}")
+        doc.status = "rejected"
+        await db.commit()
+        return {"reason": reason}
+
+    async def list_review_queue(self, db, approver_user_id: str, team_code: str) -> list[dict]:
+        """팀장 검토 대기 큐 — 본인이 approver 인 status='submitted' 문서들."""
+        rows = (await db.execute(
+            select(
+                Document.id, Document.title, Document.register_date, Document.source_document_id,
+                DocumentRelation.creator_id,
+            )
+            .join(DocumentRelation, DocumentRelation.document_id == Document.id)
+            .where(
+                DocumentRelation.team_id == team_code,
+                DocumentRelation.approver_id == approver_user_id,
+                Document.status == "submitted",
+                Document.is_delete == False,
+            )
+            .order_by(Document.register_date.asc())
+        )).mappings().all()
+        return [
+            {
+                "document_id": r["id"],
+                "title": r["title"],
+                "creator_id": r["creator_id"],
+                "source_document_id": r["source_document_id"],
+                "register_date": str(r["register_date"]) if r["register_date"] else None,
+            }
+            for r in rows
+        ]
+
+    async def review_queue_count(self, db, approver_user_id: str, team_code: str) -> int:
+        """검토 대기 수 — 카드 배지 용."""
+        from sqlalchemy import func as _func
+        cnt = (await db.execute(
+            select(_func.count(Document.id))
+            .join(DocumentRelation, DocumentRelation.document_id == Document.id)
+            .where(
+                DocumentRelation.team_id == team_code,
+                DocumentRelation.approver_id == approver_user_id,
+                Document.status == "submitted",
+                Document.is_delete == False,
+            )
+        )).scalar() or 0
+        return int(cnt)
+
+    async def save_delta_content(self, db, user_id: str, document_id: int, delta_document: Any, title: str | None) -> None:
+        """편집 중인 문서의 Delta 저장 + 선택적 title 변경. creator only."""
+        if not await self.repo.check_document_writer(user_id=user_id, document_id=document_id):
+            raise HTTPException(status_code=404, detail="문서를 찾을 수 없습니다.")
+        doc = await self.repo.get_document_by_id(document_id)
+        if not doc:
+            raise HTTPException(status_code=404, detail="문서를 찾을 수 없습니다.")
+        if not delta_document:
+            raise HTTPException(status_code=400, detail="delta_document가 필요합니다.")
+        if title is not None:
+            title_clean = str(title).strip()
+            if not title_clean:
+                raise HTTPException(status_code=400, detail="제목은 비워둘 수 없습니다.")
+            if len(title_clean) > 200:
+                raise HTTPException(status_code=400, detail="제목이 너무 깁니다 (최대 200자).")
+            doc.title = title_clean
+        current_data = doc.extracted_data or {}
+        current_data["delta_document"] = delta_document
+        doc.extracted_data = current_data
+        flag_modified(doc, "extracted_data")
+        await db.commit()

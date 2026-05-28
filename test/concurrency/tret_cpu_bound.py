@@ -2,7 +2,7 @@ import pytest
 import time
 import asyncio
 from unittest.mock import patch, MagicMock
-from service.document.extraction import run_extraction_pipeline
+from service.document.pipeline.extraction import run_extraction_pipeline
 from service.user.user_service import UserService
 from test.concurrency.conftest import assert_concurrency
 
