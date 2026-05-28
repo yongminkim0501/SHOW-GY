@@ -6,6 +6,7 @@ from sqlalchemy.types import Integer
 from sqlalchemy.orm import aliased
 from bs4 import BeautifulSoup
 
+from core.logger import logger
 from models import Document, DocumentRelation, RecentDocument, AllTrashDocument, UserTeam, ApproverPreference, DocumentProfile, PDFDocumentMetaData, Team, User
 from schemas import DocumentDataSchema
 
@@ -308,7 +309,7 @@ class DocumentRepository:
             ]
 
         except Exception as e:
-            print(f"Error fetching trash list: {e}")
+            logger.exception("trash list 조회 실패")
             raise
 
     async def get_recent_list_by_user_id(self, user_id: str) -> list[DocumentDataSchema]:
@@ -371,7 +372,7 @@ class DocumentRepository:
             ]
 
         except Exception as e:
-            print(f"Error in get_recent_list: {e}")
+            logger.exception("get_recent_list 실패")
             raise
 
     async def get_file_path_and_team_info(self, document_id: int):
@@ -396,7 +397,7 @@ class DocumentRepository:
             return row.file_path, row.team_id
 
         except Exception as e:
-            print(f"조회 중 오류 발생: {e}")
+            logger.exception("조회 중 오류 발생")
             raise
 
     get_file_path_and_team_id = get_file_path_and_team_info  # 별칭

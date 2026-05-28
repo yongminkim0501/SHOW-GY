@@ -5,13 +5,12 @@
 
 프론트(client.ts axios interceptor)는 이 포맷 하나만 알면 됨.
 """
-import traceback
-
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from core.exceptions import BaseCustomException
+from core.logger import logger
 
 
 def _normalized_response(
@@ -53,11 +52,8 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
 
 
 async def unhandled_exception_handler(request: Request, exc: Exception):
-    """예상 못한 일반 Python 예외 — 진짜 버그. traceback 을 stdout 에 찍어 추적 가능하게."""
-    print("\n" + "=" * 50)
-    print(f"❌ 처리되지 않은 예외: {request.url.path}")
-    traceback.print_exc()
-    print("=" * 50 + "\n")
+    """예상 못한 일반 Python 예외 — 진짜 버그. logger.exception 으로 traceback 보존."""
+    logger.exception("처리되지 않은 예외: %s", request.url.path)
     return _normalized_response(
         status_code=500,
         error_code="UnhandledException",

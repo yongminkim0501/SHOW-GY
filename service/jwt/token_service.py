@@ -3,6 +3,7 @@ import traceback
 from fastapi import HTTPException, status, Response
 
 from core.exceptions import AlreadyLogoutToken, UserLogoutFail
+from core.logger import logger
 from core.security import create_jwt_token, verify_access_token
 from schemas.schema_base import ResponseStatus
 from schemas import (
@@ -89,6 +90,5 @@ class JwtAuthService:
         except HTTPException:
             raise
         except Exception as e:
-            print(f"LOGOUT ERROR: {e}")
-            traceback.print_exc()
+            logger.error("LOGOUT ERROR: %s\n%s", e, traceback.format_exc())
             raise UserLogoutFail(detail=str(e) if str(e) else "Internal Server Error")
