@@ -70,11 +70,22 @@ class ChatBotService:
         style_profile: Optional[str],
         ban_word_list: Optional[list],
         ban_context: Optional[Any],
+        team_rule: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
-        """라우터가 받은 ChatbotCallRequest 에 빠진 컨텍스트(스타일/금칙어/금칙 문맥)를
-        문서 승인자 기준으로 자동 채워서 반환. 어떤 조회 실패도 호출을 막지 않음 (warning만)."""
+        """라우터가 받은 ChatbotCallRequest 에 빠진 컨텍스트(스타일/금칙어/금칙 문맥/팀장 명시 규칙)를
+        문서 승인자 기준으로 자동 채워서 반환. 어떤 조회 실패도 호출을 막지 않음 (warning만).
+
+        team_rule 은 ApproverPreference.accumulated_data.team_rule (JSON) 에서 가져온다.
+        구조 예: {"paragraph_structure": "두괄식", "formality_level": "격식",
+                 "sentence_length": "중문", "response_format": "..."}
+        """
         if not document_id or not str(document_id).isdigit():
-            return {"style_profile": style_profile, "ban_word_list": ban_word_list, "ban_context": ban_context}
+            return {
+                "style_profile": style_profile,
+                "ban_word_list": ban_word_list,
+                "ban_context": ban_context,
+                "team_rule": team_rule,
+            }
         try:
             approver_id = await self.document_service.repo.get_approver_id_by_document(int(document_id))
             if approver_id:
@@ -84,12 +95,39 @@ class ChatBotService:
                     ban_word_list = await ban_repo.get_ban_word_list(approver_id=approver_id)
                 if ban_context is None:
                     ban_context = await ban_repo.get_ban_context(approver_id=approver_id)
+                if team_rule is None:
+                    team_rule = await self._fetch_team_rule(approver_id=approver_id)
         except Exception as e:
             logger.warning(
                 f"[chatbot/call] approver 컨텍스트 조회 실패 doc_id={document_id}: "
                 f"{type(e).__name__}: {e}"
             )
-        return {"style_profile": style_profile, "ban_word_list": ban_word_list, "ban_context": ban_context}
+        return {
+            "style_profile": style_profile,
+            "ban_word_list": ban_word_list,
+            "ban_context": ban_context,
+            "team_rule": team_rule,
+        }
+
+    async def _fetch_team_rule(self, approver_id: str) -> Optional[Dict[str, Any]]:
+        """ApproverPreference.accumulated_data.team_rule JSON 조각을 그대로 반환.
+        없으면 None.
+        """
+        try:
+            from sqlalchemy import select
+            from models import ApproverPreference
+            async with self.document_service.repo.session_maker() as session:
+                stmt = select(ApproverPreference).where(
+                    ApproverPreference.approver_id == approver_id
+                )
+                pref = (await session.execute(stmt)).scalars().first()
+                if not pref or not isinstance(pref.accumulated_data, dict):
+                    return None
+                tr = pref.accumulated_data.get("team_rule")
+                return tr if isinstance(tr, dict) else None
+        except Exception as e:
+            logger.warning(f"[chatbot/call] team_rule 조회 실패: {type(e).__name__}: {e}")
+            return None
 
     @staticmethod
     async def serialize_llm_data(response_type: str, data: Any) -> Dict[str, Any]:
@@ -122,6 +160,16 @@ class ChatBotService:
                 negative_sentence_reason=fr.get("negative_sentence_reason") or [],
                 highlighted_delta=h_delta,
             ).model_dump()
+
+        if response_type == "apply_document":
+            # AI 의 apply_last_suggestion_tool 결과 — 채팅 explain + revised_document 둘 다 전달
+            revised = ""
+            if isinstance(data, dict):
+                revised = data.get("revised_document") or ""
+            return {
+                "final_response": fr if isinstance(fr, str) else str(fr or ""),
+                "revised_document": revised,
+            }
 
         if response_type in ("final_edit", "edit_document"):
             # AI가 HTML 문자열로 반환하면 Quill Delta로 변환 (fallback용)
@@ -161,6 +209,8 @@ class ChatBotService:
             style_profile: Optional[str] = None,
             ban_word_list: Optional[list] = None,
             ban_context: Optional[Any] = None,
+            input_docs: Optional[str] = None,
+            team_rule: Optional[Dict[str, Any]] = None,
     ) -> ChatbotResponse:
         target_url = f"{settings.SERVER_URL}/api/v1/chatbot/request"
 
@@ -189,6 +239,8 @@ class ChatBotService:
                 style_profile=style_profile,
                 ban_word_list=ban_word_list,
                 ban_context=ban_context,
+                input_docs=input_docs,
+                team_rule=team_rule,
             )
 
             client = _get_http_client()

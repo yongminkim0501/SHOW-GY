@@ -1,7 +1,8 @@
 import logging
 import traceback
+from pathlib import Path
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, UploadFile, File, HTTPException
 from fastapi.responses import JSONResponse
 
 from api.v1.depends import get_chatbot_service, get_current_user, get_document_service, get_ban_repo
@@ -38,6 +39,7 @@ async def call_chatbot_unified(
         style_profile=request.style_profile,
         ban_word_list=request.ban_word_list,
         ban_context=request.ban_context,
+        team_rule=request.team_rule,
     )
     try:
         return await chatbot_service.request_llm(
@@ -51,7 +53,8 @@ async def call_chatbot_unified(
             json_document=request.json_document,
             topic_id=request.topic_id,
             negative_id=request.negative_id,
-            **ctx,
+            input_docs=request.input_docs,
+            **ctx,  # style_profile / ban_word_list / ban_context / team_rule
         )
     except Exception as e:
         err_msg = str(e).strip() or "요청 처리 중 오류가 발생했습니다."
@@ -148,6 +151,65 @@ async def call_llm_follow_up(
                 "title": "",
             },
         )
+
+
+@router.post("/extract-attachment")
+async def extract_chat_attachment(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+):
+    """챗봇 입력창 첨부 파일 → 텍스트 추출.
+
+    PDF: PyMuPDF, TXT/MD: 직독. 응답: { text, filename, char_count }
+    이 텍스트를 다음 챗봇 메시지의 input_docs 필드로 전송하면 AI 가 참고 문서로 활용.
+    """
+    filename = file.filename or "attachment"
+    ext = Path(filename).suffix.lower()
+    allowed = {".pdf", ".txt", ".md"}
+    if ext not in allowed:
+        raise HTTPException(status_code=400, detail=f"지원되지 않는 파일 형식: {ext}")
+
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(status_code=400, detail="빈 파일입니다.")
+    max_bytes = 20 * 1024 * 1024
+    if len(raw) > max_bytes:
+        raise HTTPException(status_code=400, detail="파일이 너무 큽니다 (20MB 제한).")
+
+    text = ""
+    try:
+        if ext == ".pdf":
+            import fitz  # PyMuPDF
+            import io
+            doc = fitz.open(stream=raw, filetype="pdf")
+            pages: list[str] = []
+            try:
+                for page in doc:
+                    t = (page.get_text("text") or "").strip()
+                    if t:
+                        pages.append(t)
+            finally:
+                doc.close()
+            text = "\n\n".join(pages)
+        else:
+            text = raw.decode("utf-8", errors="ignore")
+    except Exception as e:
+        logger.error(f"[chatbot/extract-attachment] 추출 실패 {filename}: {e}")
+        raise HTTPException(status_code=500, detail=f"텍스트 추출 실패: {e}")
+
+    # 안전망: 너무 긴 텍스트는 잘라서 보냄
+    MAX_CHARS = 30_000
+    if len(text) > MAX_CHARS:
+        text = text[:MAX_CHARS] + "\n\n[... 이하 생략 ...]"
+
+    return {
+        "status": "success",
+        "data": {
+            "filename": filename,
+            "text": text,
+            "char_count": len(text),
+        },
+    }
 
 
 @router.get("/sessions/{document_id}")

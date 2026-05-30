@@ -150,7 +150,13 @@ def _render_table(ops: list[dict], block: dict) -> None:
 
 
 def _render_divider(ops: list[dict]) -> None:
-    _push_text(ops, "───")
+    """SgDividerBlot 으로 박히는 1급 콘텐츠 divider.
+
+    프론트 (`summary/dividerBlot.ts`) 의 BlockEmbed 와 짝이 맞아야 한다:
+      blotName = "divider", insert op = {"divider": True}
+    BlockEmbed 자체가 한 줄을 차지하지만, 안전하게 다음 라인 분리를 위해 줄바꿈도 함께 push.
+    """
+    ops.append({"insert": {"divider": True}})
     _push_newline(ops)
 
 
@@ -165,10 +171,90 @@ _BLOCK_RENDERERS = {
 }
 
 
+def _block_is_empty(block: dict) -> bool:
+    """블록이 시각적으로 빈지 판정 (정규화 시 제거 대상)."""
+    btype = block.get("type")
+    if btype == "paragraph":
+        text = str(block.get("text") or "").strip()
+        runs = block.get("runs") or []
+        runs_text = "".join(
+            str(r.get("text") or "") for r in runs if isinstance(r, dict)
+        ).strip()
+        return not (text or runs_text)
+    if btype in ("bullet_list", "ordered_list"):
+        items = [str(i).strip() for i in (block.get("items") or []) if str(i).strip()]
+        return not items
+    if btype == "heading":
+        return not str(block.get("text") or "").strip()
+    if btype == "blockquote":
+        return not str(block.get("text") or "").strip()
+    if btype == "table":
+        rows = block.get("rows") or []
+        return not any(any(str(c).strip() for c in (r or [])) for r in rows)
+    return False
+
+
+def _normalize_blocks(blocks: list[dict]) -> list[dict]:
+    """LLM 출력 시각 정리 — system prompt 만으로 못 잡는 케이스를 코드 단에서 한 번 더.
+
+    규칙:
+    1. 빈 블록 제거.
+    2. bullet/ordered list item 이 1개면 paragraph 로 흡수.
+    3. 행이 2개 이하 또는 열이 1개인 table → bullet_list 로 변환 (시각적 표 가치 없음).
+    4. 두 번째 이후 H2 직전에 divider 블록 자동 삽입 — 섹션 시각 구분 (콘텐츠로 박혀 PDF/외부 보존).
+       단 *직전 블록이 이미 divider 거나 heading* 이면 중복 삽입 안 함.
+    """
+    cleaned: list[dict] = []
+    h2_count = 0
+    for b in blocks:
+        if not isinstance(b, dict):
+            continue
+        if _block_is_empty(b):
+            continue
+
+        btype = b.get("type")
+
+        # 단일 item bullet/ordered → paragraph
+        if btype in ("bullet_list", "ordered_list"):
+            items = [str(i).strip() for i in (b.get("items") or []) if str(i).strip()]
+            if len(items) == 1:
+                cleaned.append({"type": "paragraph", "text": items[0]})
+                continue
+            b = {"type": btype, "items": items}
+
+        # 1열 또는 2행 이하 table → bullet_list 로 강등 (시각적 표 가치 없음)
+        if btype == "table":
+            rows = [
+                [str(c).strip() for c in (r or [])]
+                for r in (b.get("rows") or [])
+                if any(str(c).strip() for c in (r or []))
+            ]
+            n_rows = len(rows)
+            n_cols = max((len(r) for r in rows), default=0)
+            if n_rows <= 2 or n_cols <= 1:
+                flat = [" ".join([c for c in r if c]) for r in rows]
+                flat = [s for s in flat if s]
+                if len(flat) == 1:
+                    cleaned.append({"type": "paragraph", "text": flat[0]})
+                elif flat:
+                    cleaned.append({"type": "bullet_list", "items": flat})
+                continue
+            b = {"type": "table", "rows": rows}
+
+        # H2 자동 divider 임시 비활성 — DividerBlot 호환성 확인 후 재활성.
+        # CSS border-bottom 으로 시각 구분 유지.
+        # (이전 로직: 두 번째 H2 직전에 {"type":"divider"} 삽입)
+
+        cleaned.append(b)
+
+    return cleaned
+
+
 def summary_json_to_delta(summary: dict) -> dict:
     """{title, blocks} → Quill Delta {ops: [...]}.
 
     title 은 H1 heading 으로 자동 변환되어 최상단에 들어간다.
+    blocks 는 _normalize_blocks 로 시각 정리 후 렌더링.
     """
     ops: list[dict] = []
 
@@ -176,24 +262,30 @@ def summary_json_to_delta(summary: dict) -> dict:
     if title:
         _render_heading(ops, {"type": "heading", "level": 1, "text": title})
 
-    blocks = summary.get("blocks") or []
-    if isinstance(blocks, list):
-        for block in blocks:
-            if not isinstance(block, dict):
-                continue
-            block_type = block.get("type")
-            # title 을 이미 H1 으로 넣었으므로, 첫 블록이 같은 H1 텍스트면 중복 방지
-            if (
-                title
-                and block_type == "heading"
-                and int(block.get("level", 2) or 2) == 1
-                and str(block.get("text") or "").strip() == title
-            ):
-                continue
-            renderer = _BLOCK_RENDERERS.get(block_type)
-            if renderer is None:
-                continue
-            renderer(ops, block)
+    raw_blocks = summary.get("blocks") or []
+    if not isinstance(raw_blocks, list):
+        raw_blocks = []
+
+    # title 중복 헤딩 사전 제거
+    filtered: list[dict] = []
+    for block in raw_blocks:
+        if not isinstance(block, dict):
+            continue
+        if (
+            title
+            and block.get("type") == "heading"
+            and int(block.get("level", 2) or 2) == 1
+            and str(block.get("text") or "").strip() == title
+        ):
+            continue
+        filtered.append(block)
+
+    blocks = _normalize_blocks(filtered)
+    for block in blocks:
+        renderer = _BLOCK_RENDERERS.get(block.get("type"))
+        if renderer is None:
+            continue
+        renderer(ops, block)
 
     # Quill 은 마지막에 항상 "\n" 으로 끝나야 함 — 보장
     if not ops or not (isinstance(ops[-1].get("insert"), str) and ops[-1]["insert"].endswith("\n")):
