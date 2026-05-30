@@ -59,6 +59,11 @@ def _matches_apply_keywords(query: str) -> bool:
     return any(k in q for k in _APPLY_KEYWORDS)
 
 
+# 룰베이스 LangGraph (주제문/부정문/편집) 키워드 게이트는 2026-05-30 부로 제거.
+# dispatcher LLM 자유 대화가 동일 분석을 처리하므로 강제 호출 불필요.
+# 도구들은 chatbot/agents/tools/deprecated/ 에 보존 — 복귀 필요 시 그곳에서 가져옴.
+
+
 def _strip_markdown_emphasis(text: str) -> str:
     """채팅창은 마크다운을 렌더링하지 않으므로 시각 기호만 제거.
 
@@ -150,6 +155,9 @@ SHOW-GY 는 *문서 분석/요약/편집* 전용이다. 다음은 즉시 거절�
 - 수정 제안, 추가 초안, 보완 아이디어 ("바꿔봐", "다시 써봐", "보완해줘")
 - 문서 내용 질의응답 ("정확도 몇이야?", "어떤 기술 쓰지?")
 - 자유 분석, 견해, 의견
+- 주제문 추출/주제 식별, 안 맞는 문장 찾기 (= 부정문 분석), 문장 수정/삭제 제안 — 모두 직접 응답
+  · 이전엔 별도 multi-step UI 흐름이 있었지만 지금은 자유 대화로 처리한다
+  · 사용자가 "주제문 5개", "부정문 찾아줘" 같이 요청해도 도구 호출하지 말고 직접 분석
 
 답변 규칙:
 - 문서에 없는 사실을 확정적으로 만들지 마라.
@@ -165,13 +173,7 @@ SHOW-GY 는 *문서 분석/요약/편집* 전용이다. 다음은 즉시 거절�
 
 1. apply_last_suggestion_tool — "그대로 적용해줘", "너가 해줘", "반영해줘", "위에 거 적용", "방금 거 적용", "그거 바로 적용" 등 *직전 제안을 문서에 직접 반영*하려는 경우.
 
-2. generate_topics_tool — "주제문 추출", "주제문 5개 만들어", "주제문 생성", "주제 분석" 같이 *명시적으로 주제문 추출*을 요청한 경우. (검색 API 호출하는 비싼 도구. 자유 평가는 직접 응답.)
-
-3. find_negatives_tool — selected_topic_id 가 채워진 상태에서 *부정문/주제와 안 맞는 문장 찾기*를 요청한 경우.
-
-4. edit_negatives_tool — selected_negative_id 가 채워진 상태에서 *선택한 부정문 편집/수정/적용*을 요청한 경우.
-
-5. apply_leader_style_tool — 사용자가 *팀장 정책으로 문서 전체를 점검·재작성*해달라고 명시 요청한 경우.
+2. apply_leader_style_tool — 사용자가 *팀장 정책으로 문서 전체를 점검·재작성*해달라고 명시 요청한 경우.
    호출 트리거 표현 예시:
    - "팀장 스타일로 점검해서 바꿔줘", "팀장님 스타일로 다듬어줘"
    - "팀장 톤/어조로 변환", "팀장 규칙대로 문서 정리"
@@ -179,7 +181,14 @@ SHOW-GY 는 *문서 분석/요약/편집* 전용이다. 다음은 즉시 거절�
    이 도구는 팀장 누적 스타일 + 명시 규칙(두괄식/격식체 등) + 금칙 문맥 + 금지 단어
    *4가지 정책을 모두 통합 적용*해 본문을 재작성한다 (frontend 가 Quill 에 통째 반영).
 
-6. reject_out_of_scope_tool — 도메인 밖 요청 (위 도메인 가드 참고).
+3. diff_summary_tool — 사용자가 *직전 적용에서 무엇이 바뀌었는지* 명시적으로 묻는 경우.
+   호출 트리거 표현 예시:
+   - "방금 뭐 바꿨어?", "뭐 바뀐 거야?", "뭐 수정한 거야?"
+   - "방금 변경된 내용 알려줘", "지금 어떤 부분 적용됐어?"
+   - "diff 보여줘", "변경 사항 요약"
+   apply 직전 본문과 현재 본문을 비교해 자연어로 요약한다.
+
+4. reject_out_of_scope_tool — 도메인 밖 요청 (위 도메인 가드 참고).
 
 [작동 규칙]
 - 모호하면 직접 응답 (도구 호출하지 마). 추가 질문하지 말고 가장 그럴듯한 해석으로 응답.
@@ -268,6 +277,9 @@ async def dispatcher_agent(state: LangGraphState) -> dict:
             "messages": [ai_msg],
             "dispatcher_iterations": (state.dispatcher_iterations or 0) + 1,
         }
+
+    # 주제문/부정문/편집 강제 호출은 2026-05-30 부로 제거.
+    # 그 흐름이 필요한 경우 dispatcher LLM 이 자유 대화 안에서 직접 분석한다.
 
     history = _filter_for_dispatcher(state.messages or [])
     system = SystemMessage(content=_build_dispatcher_system(state))

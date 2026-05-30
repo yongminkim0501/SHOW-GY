@@ -721,9 +721,20 @@ async def chatbot_request(db, redis_client, request: ChatRequest):
 
     # 사용자 입력을 통합 그래프에 그대로 던진다. 라우팅은 그래프 안의 dispatcher_agent 가 결정.
     document_text = extract_text_from_delta(request.delta_document) or (request.document or "")
+
+    # 사용자 선택 도구(generate_topics/find_negatives/edit_negatives) 가 sub_graph 안에서 활용하는
+    # html_list (문서 트리 구조). delta_document 가 있으면 그걸 변환, 없으면 json_document, 둘 다 없으면 빈 리스트.
+    if request.delta_document:
+        html_list = _delta_to_sentence_tree(request.delta_document)
+    elif request.json_document:
+        html_list = request.json_document
+    else:
+        html_list = []
+
     initial_state = {
         "query": request.query or "",
         "document": document_text,
+        "html_list": html_list,
         "messages": [HumanMessage(content=request.query or "")],
         "action": request.action,
         "response_type": "",

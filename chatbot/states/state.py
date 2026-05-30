@@ -68,6 +68,7 @@ class LangGraphState(BaseModel):
     domain_in_scope: bool = False        # domain_guard 판정 결과
     dispatcher_iterations: int = 0       # dispatcher_agent ⇌ tool_node 루프 안전 카운터 (max=5). iteration_count 와는 별도
     revised_document: str = ""           # apply_last_suggestion_tool 결과. frontend Quill 에 통째 적용
+    previous_document: str = ""          # apply 직전의 본문 백업 (diff_summary_tool 용)
 
     class Config:
         arbitrary_types_allowed = True

@@ -935,3 +935,67 @@ async def handle_apply_leader_style_revise(
             "revised_document": revised,
         },
     }
+
+
+# ─────────────────────────────────────────────────────────
+# 7. DIFF_SUMMARY (직전 apply 의 변경 사항 요약)
+# ─────────────────────────────────────────────────────────
+
+diff_summary_prompt = ChatPromptTemplate.from_messages([
+    ("system", """너는 두 버전의 문서를 받아 *방금 무엇이 바뀌었는지* 짧고 명확하게 요약하는 어시스턴트야.
+
+[입력]
+- BEFORE: 적용 *직전* 의 문서 본문
+- AFTER: 적용 *후* 의 문서 본문
+
+[출력 규칙]
+- 한국어 자연어 응답. 친근하고 간결하게.
+- 5~8문장 또는 '- ' 불릿 3~6개 정도 분량.
+- 다음 관점에서 요약:
+  · 새로 추가된 섹션·문단·문장
+  · 삭제된 내용
+  · 톤/스타일 변화 (예: 격식체 강화, 종결어미 통일)
+  · 구조 변화 (헤딩 추가/병합, 불릿 형식 변경)
+- 너무 자잘한 차이 (조사 1-2개 차이) 는 묶어서 표현.
+- BEFORE 와 AFTER 가 거의 같으면 "큰 변경은 없어요." 라고만.
+- 마크다운 별표 강조(**, __) 금지. 본문이 아니라 *대화* 응답이다.
+"""),
+    ("human", "[BEFORE — 적용 전]\n{before}\n\n[AFTER — 적용 후]\n{after}\n\n위 두 버전의 차이를 요약해줘."),
+])
+
+
+async def handle_diff_summary(
+    previous_document: str,
+    current_document: str,
+) -> dict:
+    """직전 apply 의 변경 사항을 사용자에게 자연어로 요약."""
+    before = (previous_document or "").strip()
+    after = (current_document or "").strip()
+
+    if not before and not after:
+        return _success("flex_document", "비교할 문서가 없어요.")
+    if not before:
+        return _success(
+            "flex_document",
+            "이전 본문 정보가 없어서 변경 전후를 비교할 수가 없어요. "
+            "보완 적용은 한 번 이상 진행한 다음 다시 물어봐 주세요.",
+        )
+    if not after:
+        return _success("flex_document", "현재 본문이 비어 있어요.")
+    if before == after:
+        return _success("flex_document", "두 버전이 같아서 변경된 게 없어요.")
+
+    truncated_before = _truncate_doc(before, max_chars=4000)
+    truncated_after = _truncate_doc(after, max_chars=4000)
+
+    try:
+        chain = diff_summary_prompt | get_chat_model("flex_document", temperature=0.2)
+        resp = await chain.ainvoke({
+            "before": truncated_before,
+            "after": truncated_after,
+        })
+        text = _llm_text(resp)
+        return _success("flex_document", text or "변경 사항을 요약하지 못했어요.")
+    except Exception as e:
+        logger.error(f"diff_summary 실패: {e}")
+        return _success("flex_document", "변경 사항 요약 중 오류가 발생했습니다.")

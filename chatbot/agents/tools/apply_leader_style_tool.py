@@ -78,6 +78,8 @@ async def apply_leader_style_tool(
             "response_type": response_type,
             "final_response": explain,
             "revised_document": revised,
+            # diff_summary_tool 이 "방금 뭐 바꿨어?" 응답하려면 적용 *전* 본문이 필요.
+            "previous_document": document,
         },
         goto="unified_response_node",
     )
