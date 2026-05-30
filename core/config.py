@@ -114,6 +114,7 @@ class Settings(BaseSettings):
     MODEL_BACKEND_EDIT: str = ""
     MODEL_BACKEND_EDIT_FALLBACK: str = ""
     MODEL_BACKEND_EDITOR_DELTA: str = ""
+    MODEL_BACKEND_FLEX_DOCUMENT: str = ""  # 자유 문서 질의/요약/수정 fallback. Claude 사용 시 "anthropic"
     MODEL_BACKEND_TITLE: str = ""  # OpenAI quota 소진으로 임시 default(gemini) fallback. 복구 시 "openai" 복원
     MODEL_BACKEND_HTML_RENDER: str = ""  # 동일
     MODEL_BACKEND_EXCEPTION: str = ""  # 동일
@@ -127,6 +128,7 @@ class Settings(BaseSettings):
     MODEL_NAME_EDIT: str = ""
     MODEL_NAME_EDIT_FALLBACK: str = ""
     MODEL_NAME_EDITOR_DELTA: str = ""
+    MODEL_NAME_FLEX_DOCUMENT: str = ""
     MODEL_NAME_TITLE: str = ""
     MODEL_NAME_HTML_RENDER: str = ""
     MODEL_NAME_EXCEPTION: str = ""

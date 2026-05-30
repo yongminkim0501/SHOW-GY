@@ -17,6 +17,7 @@
 | MAIN_TOPIC | LangGraph workflow | 워크플로우 | 문서 주제 추출 (검색+LLM) |
 | NEGATIVE_SELECTION | LangGraph workflow | 워크플로우 | 부정문 감지 |
 | EDIT_DOCUMENT | LangGraph workflow | 워크플로우 | 선택 문장 편집 |
+| FLEX_DOCUMENT | `handle_flexible_document_task` | simple handler | 자유 문서 작업 fallback (요약/검색/수정/추가) |
 | SUMMARY | `handle_summary` | simple handler | 문서 요약 (LLM 1회) |
 | QA | `handle_qa` | simple handler | 문서 질의응답 (validate+answer) |
 | GENERAL_CHAT | `handle_general_chat` | simple handler | 인사/도움말 |
@@ -26,9 +27,9 @@
 ## Intent 분류 최적화
 1. 키워드 빠른 매칭 (LLM 호출 없이):
    - 팀장 스타일: 12개 패턴 즉시 → APPLY_LEADER_STYLE
-   - 요약: "요약/줄여/핵심만" → SUMMARY
+   - 자유 문서 작업: "요약/추가/수정/검색/설명" → FLEX_DOCUMENT
    - 인사: "안녕/고마워" → GENERAL_CHAT
-   - 워크플로우: "분석/주제/이상한/부정문" → workflow 직행 (classify_intent 스킵)
+   - 워크플로우: "분석/주제/부정문/문제 문장" → workflow 직행 (classify_intent 스킵)
 2. 애매한 query만 LLM 분류기 호출
 
 ## 워크플로우 노드 구조

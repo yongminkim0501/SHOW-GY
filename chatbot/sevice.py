@@ -607,7 +607,7 @@ async def chatbot_request(db, redis_client, request: ChatRequest):
     from chatbot.metrics import track_action, track_workflow_node
     from chatbot.handlers.simple_handlers import (
         classify_intent, handle_summary, handle_qa, handle_general_chat,
-        handle_apply_leader_style,
+        handle_apply_leader_style, handle_flexible_document_task,
         extract_text_from_delta,
     )
 
@@ -643,7 +643,22 @@ async def chatbot_request(db, redis_client, request: ChatRequest):
                 document_text=_doc_text(),
                 style_profile=getattr(request, "style_profile", "") or "",
             )
+        if intent == "FLEX_DOCUMENT":
+            return await handle_flexible_document_task(query, _doc_text())
         return None
+
+    def _is_main_workflow_query(q_lower: str) -> bool:
+        main_keywords = ("분석", "주제", "주제문", "메인 토픽", "main topic")
+        negative_keywords = ("부정문", "부정적인", "이상한 문장", "어색한 문장", "문제 문장")
+        return any(kw in q_lower for kw in main_keywords + negative_keywords)
+
+    def _is_flexible_document_query(q_lower: str) -> bool:
+        flex_keywords = (
+            "요약", "줄여", "핵심", "정리", "찾아", "검색", "알려", "설명",
+            "추가", "넣어", "보완", "늘려", "확장", "초안",
+            "수정", "고쳐", "다듬", "바꿔", "재작성", "다시 써", "자연스럽",
+        )
+        return any(kw in q_lower for kw in flex_keywords)
 
     if request.action == "summary":
         response = await _dispatch_simple("SUMMARY")
@@ -663,15 +678,15 @@ async def chatbot_request(db, redis_client, request: ChatRequest):
         # 팀장 스타일 — 키워드 즉시 매칭
         if any(k.lower() in q_lower for k in _LEADER_STYLE_KEYWORDS):
             fast_intent = "APPLY_LEADER_STYLE"
-        # 요약 패턴
-        elif any(kw in q_lower for kw in ("요약", "줄여", "핵심만", "한 줄로")):
-            fast_intent = "SUMMARY"
         # 인사/감사 패턴
         elif q_lower in ("안녕", "안녕하세요", "고마워", "감사", "도움말", "help"):
             fast_intent = "GENERAL_CHAT"
-        # 워크플로우 직행 패턴 (classify_intent LLM 호출 스킵 — 3초 절약)
-        elif any(kw in q_lower for kw in ("분석", "주제", "이상한", "부정문", "어색한", "찾아줘", "검토")):
+        # 워크플로우 직행 패턴: 주제문/부정문처럼 UI 선택이 필요한 메인 로직만 태운다.
+        elif _is_main_workflow_query(q_lower):
             fast_intent = "WORKFLOW"
+        # 자유 문서 작업: 요약/검색/수정/추가 등은 Claude/LangChain fallback으로 처리한다.
+        elif _is_flexible_document_query(q_lower):
+            fast_intent = "FLEX_DOCUMENT"
 
         if fast_intent == "WORKFLOW":
             # 워크플로우 직행 — classify_intent 스킵
@@ -685,8 +700,18 @@ async def chatbot_request(db, redis_client, request: ChatRequest):
         else:
             # 애매한 query → LLM 분류 필요
             intent = await classify_intent(q)
-            if intent in ("SUMMARY", "QA", "GENERAL_CHAT", "APPLY_LEADER_STYLE"):
+            if intent in ("SUMMARY", "QA", "GENERAL_CHAT", "APPLY_LEADER_STYLE", "FLEX_DOCUMENT"):
                 simple_response = await _dispatch_simple(intent)
+                response = simple_response if simple_response is not None else await first_action(
+                    request=request, config=config
+                )
+            elif intent == "EDIT_DOCUMENT" and not _is_main_workflow_query(q_lower):
+                simple_response = await _dispatch_simple("FLEX_DOCUMENT")
+                response = simple_response if simple_response is not None else await first_action(
+                    request=request, config=config
+                )
+            elif intent == "EXCEPTION" and _doc_text() and _is_flexible_document_query(q_lower):
+                simple_response = await _dispatch_simple("FLEX_DOCUMENT")
                 response = simple_response if simple_response is not None else await first_action(
                     request=request, config=config
                 )
