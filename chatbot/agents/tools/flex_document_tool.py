@@ -9,7 +9,7 @@ from langchain_core.tools import tool
 from langgraph.prebuilt import InjectedState
 
 from chatbot.states.state import LangGraphState
-from chatbot.handlers.simple_handlers import handle_flexible_document_task
+from chatbot.handlers import simple_handlers
 
 
 @tool
@@ -27,6 +27,6 @@ async def flex_document_tool(
     """
     document = state.document or ""
     history = state.messages or []
-    result = await handle_flexible_document_task(query, document, history=history)
+    result = await simple_handlers.handle_flexible_document_task(query, document, history=history)
     data = (result or {}).get("data") or {}
     return data.get("final_response") or "요청을 처리할 수 없습니다."

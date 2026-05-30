@@ -5,7 +5,7 @@ from langgraph.prebuilt import InjectedState
 from langgraph.types import Command
 
 from chatbot.states.state import LangGraphState
-from chatbot.handlers.simple_handlers import handle_apply_leader_style
+from chatbot.handlers import simple_handlers
 
 
 @tool
@@ -18,7 +18,7 @@ async def apply_leader_style_tool(
     query = state.query or ""
     document = state.document or ""
     style_profile = state.style_profile or ""
-    result = await handle_apply_leader_style(
+    result = await simple_handlers.handle_apply_leader_style(
         query=query,
         document_text=document,
         style_profile=style_profile,

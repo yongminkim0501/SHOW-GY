@@ -4,7 +4,7 @@ from langchain_core.tools import tool
 from langgraph.prebuilt import InjectedState
 
 from chatbot.states.state import LangGraphState
-from chatbot.handlers.simple_handlers import handle_summary
+from chatbot.handlers import simple_handlers
 
 
 @tool
@@ -17,6 +17,6 @@ async def summary_tool(
     """
     document = state.document or ""
     query = state.query or "요약해줘"
-    result = await handle_summary(query, document)
+    result = await simple_handlers.handle_summary(query, document)
     data = (result or {}).get("data") or {}
     return data.get("final_response") or "요약을 생성할 수 없습니다."

@@ -4,7 +4,7 @@ from langchain_core.tools import tool
 from langgraph.prebuilt import InjectedState
 
 from chatbot.states.state import LangGraphState
-from chatbot.handlers.simple_handlers import handle_qa
+from chatbot.handlers import simple_handlers
 
 
 @tool
@@ -18,6 +18,6 @@ async def qa_tool(
         question: 사용자 질문.
     """
     document = state.document or ""
-    result = await handle_qa(question, document)
+    result = await simple_handlers.handle_qa(question, document)
     data = (result or {}).get("data") or {}
     return data.get("final_response") or "답변을 생성할 수 없습니다."

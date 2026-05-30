@@ -9,7 +9,7 @@ from langgraph.prebuilt import InjectedState
 from langgraph.types import Command
 
 from chatbot.states.state import LangGraphState
-from chatbot.handlers.simple_handlers import handle_apply_last_suggestion
+from chatbot.handlers import simple_handlers
 
 
 @tool
@@ -26,7 +26,7 @@ async def apply_last_suggestion_tool(
     """
     document = state.document or ""
     history = state.messages or []
-    result = await handle_apply_last_suggestion(query, document, history=history)
+    result = await simple_handlers.handle_apply_last_suggestion(query, document, history=history)
     data = (result or {}).get("data") or {}
     return Command(
         update={

@@ -21,7 +21,7 @@ async def test_flex_document_tool_calls_handler():
     state = _make_state()
     fake_response = {"data": {"final_response": "보완 제안 텍스트"}}
     with patch(
-        "chatbot.agents.tools.flex_document_tool.handle_flexible_document_task",
+        "chatbot.handlers.simple_handlers.handle_flexible_document_task",
         new=AsyncMock(return_value=fake_response),
     ):
         result = await flex_document_tool.ainvoke({
@@ -42,7 +42,7 @@ async def test_apply_last_suggestion_tool_returns_command():
         }
     }
     with patch(
-        "chatbot.agents.tools.apply_last_suggestion_tool.handle_apply_last_suggestion",
+        "chatbot.handlers.simple_handlers.handle_apply_last_suggestion",
         new=AsyncMock(return_value=fake_response),
     ):
         result = await apply_last_suggestion_tool.ainvoke({
@@ -60,7 +60,7 @@ async def test_qa_tool_returns_text():
     state = _make_state()
     fake_response = {"data": {"final_response": "답변 텍스트"}}
     with patch(
-        "chatbot.agents.tools.qa_tool.handle_qa",
+        "chatbot.handlers.simple_handlers.handle_qa",
         new=AsyncMock(return_value=fake_response),
     ):
         result = await qa_tool.ainvoke({
@@ -75,7 +75,7 @@ async def test_summary_tool_returns_text():
     state = _make_state()
     fake_response = {"data": {"final_response": "요약본"}}
     with patch(
-        "chatbot.agents.tools.summary_tool.handle_summary",
+        "chatbot.handlers.simple_handlers.handle_summary",
         new=AsyncMock(return_value=fake_response),
     ):
         result = await summary_tool.ainvoke({"state": state})
