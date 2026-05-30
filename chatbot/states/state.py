@@ -67,6 +67,7 @@ class LangGraphState(BaseModel):
     # 🆕 통합 LangGraph 추가 필드
     domain_in_scope: bool = False        # domain_guard 판정 결과
     dispatcher_iterations: int = 0       # dispatcher_agent ⇌ tool_node 루프 안전 카운터 (max=5). iteration_count 와는 별도
+    revised_document: str = ""           # apply_last_suggestion_tool 결과. frontend Quill 에 통째 적용
 
     class Config:
         arbitrary_types_allowed = True

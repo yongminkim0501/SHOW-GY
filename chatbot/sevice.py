@@ -735,6 +735,9 @@ async def chatbot_request(db, redis_client, request: ChatRequest):
         "ban_context": getattr(request, "ban_context", None),
         "team_rule": getattr(request, "team_rule", None) or {},
         "dispatcher_iterations": 0,
+        # 챗봇 입력창에 첨부한 참고 문서 텍스트 (이미 backend 가 추출 완료)
+        "input_docs": getattr(request, "input_docs", None) or "",
+        "input_docs_check": bool(getattr(request, "input_docs", None)),
     }
     final_state = await langgraph_app.ainvoke(initial_state, config=config)
 

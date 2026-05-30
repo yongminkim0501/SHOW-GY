@@ -2,20 +2,27 @@
 직전 AI 제안을 현재 문서에 직접 반영하는 도구.
 
 response_type=apply_document 를 신호로 던지고 unified_response_node 로 점프.
+LangGraph 0.4+ 요구사항: Command.update 안에 매칭 ToolMessage 가 있어야 한다.
 """
+import logging
 from typing import Annotated
-from langchain_core.tools import tool
+
+from langchain_core.tools import tool, InjectedToolCallId
+from langchain_core.messages import ToolMessage
 from langgraph.prebuilt import InjectedState
 from langgraph.types import Command
 
 from chatbot.states.state import LangGraphState
 from chatbot.handlers import simple_handlers
 
+logger = logging.getLogger(__name__)
+
 
 @tool
 async def apply_last_suggestion_tool(
     query: str,
     state: Annotated[LangGraphState, InjectedState],
+    tool_call_id: Annotated[str, InjectedToolCallId],
 ) -> Command:
     """직전 대화에서 AI 가 제안한 보완/수정/추가 내용을 현재 문서에 직접 반영한다.
 
@@ -28,11 +35,27 @@ async def apply_last_suggestion_tool(
     history = state.messages or []
     result = await simple_handlers.handle_apply_last_suggestion(query, document, history=history)
     data = (result or {}).get("data") or {}
+    explain = data.get("final_response") or "직전 제안을 반영했습니다."
+    revised = data.get("revised_document") or ""
+
+    logger.warning(
+        "[APPLY-TOOL-DEBUG] query=%r doc_len=%s history_len=%s response_type=%s explain_len=%s revised_len=%s revised_preview=%r",
+        (query or "")[:80],
+        len(document),
+        len(history),
+        (result or {}).get("response_type"),
+        len(explain),
+        len(revised),
+        revised[:200] if revised else "<EMPTY>",
+    )
     return Command(
         update={
+            "messages": [
+                ToolMessage(explain, tool_call_id=tool_call_id, name="apply_last_suggestion_tool")
+            ],
             "response_type": "apply_document",
-            "final_response": data.get("final_response") or "직전 제안을 반영했습니다.",
-            "revised_document": data.get("revised_document") or "",
+            "final_response": explain,
+            "revised_document": revised,
         },
         goto="unified_response_node",
     )

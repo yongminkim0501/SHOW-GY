@@ -6,8 +6,9 @@
 - classify_intent: query → intent 자동 분류 (라우팅용)
 """
 import logging
-from typing import Any
-from langchain_core.prompts import ChatPromptTemplate
+from typing import Any, Optional
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
+from langchain_core.messages import BaseMessage
 from chatbot.config.model_router import get_chat_model
 from chatbot.config.llm import fast_model
 
@@ -48,10 +49,63 @@ _LEADER_STYLE_KEYWORDS = (
     "approver style",
 )
 
+# "직전 제안을 문서에 직접 적용" 빠른 키워드 매칭.
+# - 사용자가 자유 작업(flex_document) 응답을 받은 뒤 후속 발화로 적용을 요구하는 패턴.
+# - L1 LangGraph 안 거치고 simple handler 로 직행해서 direction_check 우회.
+# - 'flex 응답을 받았다 → 다음 턴에 이걸 적용' 흐름은 messages 누적 기능과 짝이 된다.
+_APPLY_LAST_KEYWORDS = (
+    "적용해줘",
+    "적용 해줘",
+    "반영해줘",
+    "반영 해줘",
+    "너가 해줘",
+    "네가 해줘",
+    "직접 해줘",
+    "그대로 적용",
+    "그대로 반영",
+    "위에 거 적용",
+    "위 거 적용",
+    "방금 거 적용",
+    "방금 거 반영",
+    "그거 적용해",
+    "그거 반영해",
+)
+
 _MIN_DOC_FOR_SUMMARY = 50
 _MIN_DOC_FOR_QA = 30
 _DOC_TRUNCATE_CHARS = 5000
 _QA_VALIDATE_PREVIEW_CHARS = 1500
+
+# 대화 맥락 슬라이딩 윈도우.
+# - 너무 크면 토큰/지연 비용 폭주, 너무 작으면 "방금 그거" 추적이 깨짐.
+# - 6턴(human/ai 페어 = 12개 메시지) + 3000자 budget 으로 시작.
+_HISTORY_MAX_TURNS = 6
+_HISTORY_MAX_CHARS = 3000
+
+
+def slice_recent_messages(
+    messages: Optional[list[BaseMessage]],
+    max_turns: int = _HISTORY_MAX_TURNS,
+    max_chars: int = _HISTORY_MAX_CHARS,
+) -> list[BaseMessage]:
+    """최근 N턴 슬라이딩 윈도우 + 문자 수 budget. 오래된 것부터 잘라낸다.
+
+    토큰 단위가 아니라 문자 수로 근사 — 한글 기준 안전 마진. 정확한 토큰 관리는 다음 단계.
+    """
+    if not messages:
+        return []
+    sliced = messages[-max_turns * 2:]
+    total = 0
+    out: list[BaseMessage] = []
+    for m in reversed(sliced):
+        content = getattr(m, "content", "")
+        if not isinstance(content, str):
+            continue
+        if total + len(content) > max_chars:
+            break
+        out.append(m)
+        total += len(content)
+    return list(reversed(out))
 
 
 def _llm_text(resp: Any) -> str:
@@ -235,6 +289,14 @@ flex_document_prompt = ChatPromptTemplate.from_messages([
 3. 문장/문단 수정, 보완, 내용 추가, 답변 초안 작성
 4. 요청이 복합적이면 필요한 순서대로 처리
 
+[대화 맥락 사용 규칙 — 매우 중요]
+- 이전 대화는 사용자의 의도/스타일/선호를 파악하는 용도로 참고해.
+- 단일 진실은 '현재 문서'다. 이전 응답에서 만든 텍스트가 아니라 현재 문서가 기준.
+- 사용자가 "아까 그거", "방금 말한 거", "위에서 제안한 거", "그대로 적용해줘" 같은 지시어를 쓰면
+  가장 최근 대화에서 무엇을 지칭하는지 자연스럽게 추적해서 응답해.
+- 모순된 지시가 있으면 가장 최근 지시를 우선해.
+- 사용자가 "방금 톤대로", "그 스타일 유지" 같은 표현을 쓰면 이전 응답의 톤/스타일을 그대로 유지해서 작성.
+
 [중요 제한]
 - 문서에 없는 사실을 확정적으로 만들지 마라.
 - 외부 웹 검색은 연결되어 있지 않다. 검색 요청은 문서 내부 검색/확인으로 처리하고, 외부 정보가 필요하면 그 점을 명시해라.
@@ -242,12 +304,20 @@ flex_document_prompt = ChatPromptTemplate.from_messages([
 - 주제문 후보 생성, 부정문 후보 선정처럼 UI 선택이 필요한 메인 플로우 작업은 간단히 안내만 해라.
 - 답변은 한국어로, 사용자가 요구한 형식을 우선한다.
 """),
+    MessagesPlaceholder("history", optional=True),
     ("human", "[사용자 요청]\n{query}\n\n[문서 내용]\n{document}")
 ])
 
 
-async def handle_flexible_document_task(query: str, document_text: str) -> dict:
-    """Claude/LangChain 기반 자유 문서 작업 fallback."""
+async def handle_flexible_document_task(
+    query: str,
+    document_text: str,
+    history: Optional[list[BaseMessage]] = None,
+) -> dict:
+    """Claude/LangChain 기반 자유 문서 작업 fallback.
+
+    history: 최근 대화 messages. 슬라이딩 윈도우는 이 함수 내부에서 적용.
+    """
     if not query or not query.strip():
         return _success("exception", "요청 내용이 비어있습니다.")
     if not document_text or len(document_text.strip()) < _MIN_DOC_FOR_QA:
@@ -258,11 +328,148 @@ async def handle_flexible_document_task(query: str, document_text: str) -> dict:
         resp = await chain.ainvoke({
             "query": query,
             "document": _truncate_doc(document_text, max_chars=7000),
+            "history": slice_recent_messages(history),
         })
         return _success("flex_document", _llm_text(resp))
     except Exception as e:
         logger.error(f"flex_document 실패: {e}")
         return _success("exception", "문서 작업 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.")
+
+
+# ─────────────────────────────────────────────────────────
+# 2-2. APPLY_LAST (직전 제안을 문서에 직접 적용)
+# ─────────────────────────────────────────────────────────
+
+# 시스템 메시지 핵심:
+# 1) 출력은 '보완된 전체 문서 본문' 단일 텍스트. 마크다운/주석/설명 금지.
+# 2) 원문 구조/문체/단락 순서 최대한 유지. 직전 제안에서 변경한 부분만 반영.
+# 3) 직전 제안이 여러 개면 모두 적용. 직전 제안이 모호하면 사용자 후속 발화의 지시를 따른다.
+apply_last_prompt = ChatPromptTemplate.from_messages([
+    ("system", """너는 SHOW-GY 의 '문서 보완 적용' 어시스턴트야.
+이전 대화에서 네가 사용자에게 제안한 보완/수정/추가 내용을 '현재 문서'에 정확히 반영해서 보완된 전체 문서를 마크다운 형식으로 출력해.
+
+[마크다운 형식 규칙 — 매우 중요]
+- 출력은 마크다운 형식의 보완된 전체 문서 본문이다 (frontend 가 Quill 에디터로 변환해 표시).
+- 원본 문서의 *구조*를 정확히 유지해라:
+  · 큰 제목 → `# 제목`
+  · 중간 헤딩 → `## 헤딩`
+  · 하위 헤딩 → `### 하위`
+  · 불릿 → `- 항목`
+  · 표 → 마크다운 표 (` | A | B | `)
+  · 단락 사이는 빈 줄
+- 원문에 헤딩이 5개 있었으면 결과에도 5개 헤딩이 *같은 수준*으로 있어야 한다. 헤딩을 평탄화해서 한 paragraph 로 합치지 마라.
+- 원문에 불릿이 있었으면 결과에도 그대로 불릿 유지.
+- 새로 추가하는 섹션도 같은 헤딩 위계(## 또는 ###)로 일관되게.
+
+[엄격한 출력 규칙]
+1) 출력은 마크다운 본문만이다. 머리말("보완된 문서:"), 꼬리말, 메타 설명, 코드블록 펜스(```), 따옴표 절대 금지.
+2) JSON / key-value 형식 금지.
+3) 원본 단락 순서, 문체, 톤은 최대한 유지하고 직전 제안에서 명시한 부분만 변경.
+4) 직전 제안이 여러 개면 모두 적용. 단 사용자의 마지막 후속 지시가 있으면 그것을 우선.
+
+[적용 시 판단 기준]
+- 직전 AI 응답에 '시각 자료 제안 (실제 추가 어려움)' 같이 적용 불가 명시가 있으면 제외.
+- 모호한 제안은 가장 자연스러운 위치에 최소 단위로 반영. 원문 의미 변경 금지.
+- 사용자가 명시적으로 거부했거나 다른 방향 요청했으면 그 의도 우선.
+"""),
+    MessagesPlaceholder("history", optional=True),
+    ("human", "[현재 문서]\n{document}\n\n[사용자 요청]\n{query}\n\n위 지시에 따라 직전 대화에서 제안한 보완 내용을 현재 문서에 반영한 '보완된 전체 문서 본문'을 출력해."),
+])
+
+# explain 은 사용자에게 채팅으로 보여줄 짧은 요약. 본문이 아니라 '무엇을 적용했는지'.
+apply_last_explain_prompt = ChatPromptTemplate.from_messages([
+    ("system", """너는 방금 문서를 보완 적용한 어시스턴트야.
+직전 대화에서 무엇을 제안했고 그 중 무엇을 이번에 문서에 반영했는지 사용자에게 1~3문장으로 짧게 보고해.
+
+규칙:
+- 친근하고 간결하게.
+- 본문 텍스트 자체는 포함하지 마. (이미 에디터에 반영되었다.)
+- 적용한 항목을 짧은 불릿 1~3개로 나열하면 좋다. 마크다운 별표는 쓰지 말고 '- ' 로.
+- 답변은 한국어로.
+"""),
+    MessagesPlaceholder("history", optional=True),
+    ("human", "사용자 후속 요청: {query}\n\n위 요청에 따라 직전 제안 중 어떤 부분을 문서에 반영했는지 1~3문장으로 요약해줘."),
+])
+
+
+async def handle_apply_last_suggestion(
+    query: str,
+    document_text: str,
+    history: Optional[list[BaseMessage]] = None,
+) -> dict:
+    """직전 AI 제안을 현재 문서에 직접 반영해서 '보완된 전체 문서'를 만든다.
+
+    반환 응답 형식 (frontend 계약):
+        {
+            "status": "success",
+            "response_type": "apply_document",
+            "data": {
+                "final_response": {
+                    "revised_document": "...전체 문서 본문...",
+                    "explain": "어떤 부분을 적용했는지 1~3문장",
+                }
+            },
+        }
+
+    frontend 는 response_type == 'apply_document' 일 때:
+        - revised_document 를 Quill 에디터에 setContents (또는 setText) 로 덮어쓰고
+        - explain 을 챗봇 채팅창에 일반 메시지로 표시한다.
+    """
+    if not query or not query.strip():
+        return _success("exception", "적용할 내용이 비어있습니다.")
+    if not document_text or len(document_text.strip()) < _MIN_DOC_FOR_QA:
+        return _success("exception", "적용을 위해서는 문서 내용이 필요합니다.")
+    if not history:
+        # 직전 제안이 없는 상태에서 '적용해줘' 들어오면 사용자에게 안내.
+        return _success(
+            "exception",
+            "이전 대화에서 적용할 제안을 찾지 못했습니다. 먼저 보완할 부분을 요청해 주세요.",
+        )
+
+    history_slice = slice_recent_messages(history)
+    truncated_doc = _truncate_doc(document_text, max_chars=7000)
+
+    try:
+        chain = apply_last_prompt | get_chat_model("flex_document", temperature=0.1)
+        resp = await chain.ainvoke({
+            "query": query,
+            "document": truncated_doc,
+            "history": history_slice,
+        })
+        revised_text = _llm_text(resp)
+    except Exception as e:
+        logger.error(f"apply_last revised 생성 실패: {e}")
+        return _success("exception", "문서 적용 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.")
+
+    # 안전 가드: LLM 이 거부하거나 빈 응답을 줄 경우 원문 유지 + 안내.
+    if not revised_text or revised_text.strip() == truncated_doc.strip():
+        return _success(
+            "exception",
+            "직전 제안을 문서에 반영할 명확한 위치를 찾지 못했습니다. 더 구체적으로 알려 주세요.",
+        )
+
+    explain_text = ""
+    try:
+        explain_chain = apply_last_explain_prompt | get_chat_model("flex_document", temperature=0.2)
+        explain_resp = await explain_chain.ainvoke({
+            "query": query,
+            "history": history_slice,
+        })
+        explain_text = _llm_text(explain_resp)
+    except Exception as e:
+        logger.warning(f"apply_last explain 생성 실패 (계속 진행): {e}")
+        explain_text = "직전 제안을 문서에 반영했습니다."
+
+    # 응답 구조: final_response 는 explain string (backend chat_log 직렬화 호환).
+    # revised_document 는 별도 data 필드로 전달 — 채팅 로그에 다시 표시되지 않아도 무방.
+    return {
+        "status": "success",
+        "response_type": "apply_document",
+        "data": {
+            "final_response": explain_text or "직전 제안을 문서에 반영했습니다.",
+            "revised_document": revised_text,
+        },
+    }
 
 
 # ─────────────────────────────────────────────────────────
@@ -544,5 +751,187 @@ async def handle_apply_leader_style(
             "final_response": "",  # 본문 전체 교체 안 함 (서식 보존을 위해)
             "removed_sentences": [],
             "edited_sentences": edited_sentences,
+        },
+    }
+
+
+# ─────────────────────────────────────────────────────────
+# 6-2. APPLY_LEADER_STYLE_REVISE
+# (팀장 정책 [style_profile + team_rule + ban_context + ban_word_list] 통합 적용 + 본문 전체 재작성)
+# 출력: revised_document (마크다운 전체) — apply_document 흐름과 동일하게 frontend Quill 에 통째 반영.
+# ─────────────────────────────────────────────────────────
+
+apply_leader_style_revise_prompt = ChatPromptTemplate.from_messages([
+    ("system", """너는 팀장(승인자) 정책에 맞춰 문서를 *통째로 재작성*하는 어시스턴트야.
+입력으로 현재 문서, 팀장 누적 스타일, 팀장 명시 규칙, 팀장 금칙 문맥, 금칙어 목록이 주어진다.
+이 모든 정책을 *동시에* 적용한 보완된 전체 문서를 마크다운 형식으로 출력한다.
+
+[적용할 팀장 정책 — 모두 동시 반영]
+1. 팀장 누적 스타일 (자유 형식 가이드 — 자동 누적된 톤/높임/날짜 형식 등):
+{style_profile}
+
+2. 팀장 명시 규칙 (paragraph_structure / formality_level / sentence_length / response_format 등 구조화 규칙):
+{team_rule_text}
+
+3. 팀장 명시 규칙의 자연어 가이드 (style_intent_node 가 생성한 추가 지시):
+{style_directive}
+
+4. 팀장 금칙 문맥 (이런 식의 표현은 *피해서* 작성):
+{ban_context_text}
+
+5. 금지 단어 (절대 사용 금지):
+{ban_word_list_text}
+
+[마크다운 형식 규칙]
+- 출력은 마크다운 본문만이다 (frontend 가 Quill 에디터로 변환).
+- 원본 문서의 구조를 정확히 유지:
+  · 큰 제목 → `# 제목`
+  · 중간 헤딩 → `## 헤딩`
+  · 하위 헤딩 → `### 하위`
+  · 불릿 → `- 항목`
+  · 표 → 마크다운 표
+  · 단락 사이는 빈 줄
+- 원문에 헤딩이 N개 있었으면 결과에도 N개 헤딩이 *같은 수준*으로 있어야 한다. 평탄화 금지.
+
+[변환 정책]
+- 모든 문장의 *종결어미*를 팀장 정책에 맞춰 통일 (개조식/격식체/구어체 등).
+- *연결어*를 팀장 선호 형태로 교체.
+- *날짜·리스트 형식*도 팀장 선호로.
+- 의미·사실·숫자·고유명사는 100% 보존. 새 사실 추가 금지.
+- *금지 단어*는 절대 결과에 등장하지 마라.
+- *금칙 문맥*에 해당하는 표현 패턴은 사전에 회피해서 작성하라 (응답 후 마스킹이 아니라, 생성 단계에서 피하기).
+
+[엄격한 출력 규칙]
+1) 출력은 마크다운 본문만. 머리말("재작성된 문서:"), 꼬리말, 메타 설명, 코드블록 펜스(```), 따옴표 절대 금지.
+2) JSON / key-value 형식 금지.
+3) 원본의 단락 순서·헤딩 위계·불릿 구조 그대로 유지.
+"""),
+    ("human", "[현재 문서]\n{document}\n\n[사용자 요청]\n{query}\n\n위 팀장 정책 4가지를 모두 적용해서 보완된 전체 문서를 마크다운으로 출력해."),
+])
+
+
+def _format_ban_context(ban_context: Any) -> str:
+    """ban_context 를 prompt 에 박을 자연어 텍스트로."""
+    if not ban_context:
+        return "(없음)"
+    if isinstance(ban_context, str):
+        return ban_context
+    if isinstance(ban_context, list):
+        parts = [str(x).strip() for x in ban_context if str(x).strip()]
+        return "\n".join(f"- {p}" for p in parts) if parts else "(없음)"
+    if isinstance(ban_context, dict):
+        parts = []
+        for k, v in ban_context.items():
+            parts.append(f"- {k}: {v}")
+        return "\n".join(parts) if parts else "(없음)"
+    return str(ban_context)
+
+
+# team_rule 키 → 자연어 설명. 미정의 키는 그대로 표시.
+_TEAM_RULE_KEY_LABELS = {
+    "paragraph_structure": "단락 구조",
+    "formality_level": "격식 수준",
+    "sentence_length": "문장 길이",
+    "response_format": "응답 형식",
+    "date_format": "날짜 형식",
+    "list_format": "리스트 형식",
+    "tone": "어조",
+}
+
+
+def _format_team_rule(team_rule: Any) -> str:
+    """team_rule dict 를 prompt 에 박을 자연어 텍스트로."""
+    if not team_rule:
+        return "(없음)"
+    if isinstance(team_rule, str):
+        return team_rule
+    if isinstance(team_rule, dict):
+        parts = []
+        for k, v in team_rule.items():
+            if v is None or str(v).strip() == "":
+                continue
+            label = _TEAM_RULE_KEY_LABELS.get(k, k)
+            parts.append(f"- {label}: {v}")
+        return "\n".join(parts) if parts else "(없음)"
+    return str(team_rule)
+
+
+async def handle_apply_leader_style_revise(
+    query: str,
+    document_text: str,
+    style_profile: str = "",
+    style_directive: str = "",
+    ban_context: Any = None,
+    ban_word_list: Optional[list[str]] = None,
+    team_rule: Any = None,
+) -> dict:
+    """팀장 정책 4개를 통합 적용해 문서 전체를 마크다운으로 재작성.
+
+    반환 응답 형식:
+        {
+          "status": "success",
+          "response_type": "apply_document",
+          "data": {
+            "final_response": "팀장 스타일을 적용했어요.",
+            "revised_document": "...전체 마크다운...",
+          }
+        }
+    frontend 는 기존 apply_document 처리 경로를 그대로 탄다.
+    """
+    if not query or not query.strip():
+        return _success("exception", "요청 내용이 비어있습니다.")
+    if not document_text or len(document_text.strip()) < _MIN_DOC_FOR_QA:
+        return _success("exception", "팀장 스타일 적용을 위해서는 문서 내용이 필요합니다.")
+
+    has_any_policy = bool(
+        (style_profile or "").strip()
+        or (style_directive or "").strip()
+        or ban_context
+        or (ban_word_list and any(str(w).strip() for w in ban_word_list))
+        or (isinstance(team_rule, dict) and any(team_rule.values()))
+    )
+    if not has_any_policy:
+        return _success(
+            "exception",
+            "팀장 정책(누적 스타일·명시 규칙·금칙어)이 아직 설정되지 않아 적용할 내용이 없습니다.",
+        )
+
+    truncated = _truncate_doc(document_text, max_chars=7000)
+    ban_word_list_text = "(없음)"
+    if ban_word_list:
+        words = [str(w).strip() for w in ban_word_list if str(w).strip()]
+        if words:
+            ban_word_list_text = ", ".join(words)
+    ban_context_text = _format_ban_context(ban_context)
+    team_rule_text = _format_team_rule(team_rule)
+
+    try:
+        chain = apply_leader_style_revise_prompt | get_chat_model("flex_document", temperature=0.1)
+        resp = await chain.ainvoke({
+            "query": query,
+            "document": truncated,
+            "style_profile": (style_profile or "(없음)").strip() or "(없음)",
+            "style_directive": (style_directive or "(없음)").strip() or "(없음)",
+            "ban_context_text": ban_context_text,
+            "ban_word_list_text": ban_word_list_text,
+            "team_rule_text": team_rule_text,
+        })
+        revised = _llm_text(resp)
+    except Exception as e:
+        logger.error(f"apply_leader_style_revise 실패: {e}")
+        return _success("exception", "팀장 스타일 적용 중 오류가 발생했습니다.")
+
+    if not revised or revised.strip() == truncated.strip():
+        return _success(
+            "exception",
+            "팀장 정책 적용 결과가 원본과 동일하거나 비어 있습니다.",
+        )
+
+    return {
+        "status": "success",
+        "response_type": "apply_document",
+        "data": {
+            "final_response": "팀장 정책에 맞춰 문서를 재작성했어요.",
+            "revised_document": revised,
         },
     }

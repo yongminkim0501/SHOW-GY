@@ -3,8 +3,13 @@
 
 dispatcher_agent 가 사용자 발화가 문서 작업과 무관하다고 판단했을 때 호출.
 Command(update=...) 로 state.response_type=exception 세팅 + 즉시 unified_response_node 로 점프.
+
+LangGraph 0.4+ : Command.update 안에 매칭되는 ToolMessage 가 반드시 있어야 한다.
 """
-from langchain_core.tools import tool
+from typing import Annotated
+
+from langchain_core.tools import tool, InjectedToolCallId
+from langchain_core.messages import ToolMessage
 from langgraph.types import Command
 
 
@@ -16,7 +21,10 @@ SERVICE_REFUSAL_MESSAGE = (
 
 
 @tool
-async def reject_out_of_scope_tool(reason: str) -> Command:
+async def reject_out_of_scope_tool(
+    reason: str,
+    tool_call_id: Annotated[str, InjectedToolCallId],
+) -> Command:
     """문서 작업 도메인 밖 요청(잡담/외부 정보 검색/코딩 도움 등)을 정중히 거절한다.
 
     Args:
@@ -24,6 +32,9 @@ async def reject_out_of_scope_tool(reason: str) -> Command:
     """
     return Command(
         update={
+            "messages": [
+                ToolMessage(SERVICE_REFUSAL_MESSAGE, tool_call_id=tool_call_id, name="reject_out_of_scope_tool")
+            ],
             "response_type": "exception",
             "final_response": SERVICE_REFUSAL_MESSAGE,
         },
