@@ -999,3 +999,69 @@ async def handle_diff_summary(
     except Exception as e:
         logger.error(f"diff_summary 실패: {e}")
         return _success("flex_document", "변경 사항 요약 중 오류가 발생했습니다.")
+
+
+# ─────────────────────────────────────────────────────────
+# 8. RESTORE_MARKDOWN_FORMAT (마크다운 양식 복원 — 본문은 유지)
+# ─────────────────────────────────────────────────────────
+
+restore_markdown_format_prompt = ChatPromptTemplate.from_messages([
+    ("system", """너는 SHOW-GY 의 '문서 양식 복원' 어시스턴트야.
+입력으로 받은 본문의 *텍스트 내용은 한 글자도 추가/삭제/변경하지 않고* 마크다운 헤딩/리스트/표 같은 구조 표기만 복원해서 출력해.
+
+[복원 규칙 — 엄격]
+- 가장 위에 있는 문서 제목으로 보이는 한 줄 → `# 제목`
+- 굵게 강조된 라벨/섹션 이름으로 보이는 줄 → `## 헤딩` (제목보다 한 단계 낮게 일관)
+- 그 아래 하위 항목으로 보이는 줄 → `### 하위 헤딩`
+- 점·중간점·하이픈으로 시작하는 줄 또는 "1. 2. 3." 으로 시작하는 줄 → `- 항목` 또는 `1. 항목`
+- "라벨: 값", "키 — 값" 형태가 반복되면 그대로 두거나 표(`| A | B |`)로
+- 단락과 단락 사이는 빈 줄
+
+[금지]
+1. 본문 텍스트 자체의 단어/어순/숫자/조사 변경 절대 금지
+2. 새로운 내용 추가 금지 (헤딩 텍스트도 본문에 있던 것 그대로 사용)
+3. 요약/축약/재작성 금지
+4. 출력은 마크다운 본문만, 머리말/꼬리말/코드블록 펜스(```) 금지
+
+[판단 기준]
+- 원문에 이미 마크다운 헤딩(`#`, `##`)이 있으면 그대로 두고 부족한 부분만 보완
+- 평문이면 줄바꿈·문장 길이·반복 패턴으로 헤딩 후보 추정
+- 애매하면 적용하지 마라 (잘못된 복원보다 변환 안 함이 안전)
+"""),
+    ("human", "[현재 본문 — 양식이 풀린 상태일 수 있음]\n{document}\n\n위 규칙대로 텍스트 내용은 그대로 두고 마크다운 구조만 복원한 본문을 출력해."),
+])
+
+
+async def handle_restore_markdown_format(document_text: str) -> dict:
+    """본문 텍스트는 유지하고 마크다운 구조만 복원.
+
+    응답 형식: apply_document 분기 (revised_document 로 frontend Quill 통째 반영)
+    """
+    if not document_text or not document_text.strip():
+        return _success("exception", "복원할 본문이 없어요.")
+
+    truncated = _truncate_doc(document_text, max_chars=7000)
+
+    try:
+        chain = restore_markdown_format_prompt | get_chat_model("flex_document", temperature=0.0)
+        resp = await chain.ainvoke({"document": truncated})
+        restored = _llm_text(resp)
+    except Exception as e:
+        logger.error(f"restore_markdown_format 실패: {e}")
+        return _success("exception", "양식 복원 중 오류가 발생했습니다.")
+
+    if not restored or restored.strip() == truncated.strip():
+        return _success(
+            "exception",
+            "본문이 이미 정돈된 형식이거나 복원할 만한 구조 단서를 찾지 못했어요.",
+        )
+
+    explain = "본문 내용은 그대로 두고 마크다운 헤딩/리스트 구조만 복원했어요."
+    return {
+        "status": "success",
+        "response_type": "apply_document",
+        "data": {
+            "final_response": explain,
+            "revised_document": restored,
+        },
+    }
