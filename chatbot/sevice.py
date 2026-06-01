@@ -2,15 +2,15 @@ import re
 import logging
 from typing import Any, Dict, Tuple
 
-from langchain_core.messages import HumanMessage
-from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.messages import HumanMessage, AIMessage, BaseMessage
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 
 from core.exceptions import ActionError
 
 logger = logging.getLogger(__name__)
 from schemas.schema import ChatRequest, LLMResponse
 from chatbot.config.model_router import get_chat_model
-from chatbot.workflows.workflow import app as langgraph_app
+from chatbot.workflows.unified_workflow import app as langgraph_app
 
 SUPPORTED_INTENTS = {"rewrite", "summarize", "insert", "delete", "tone_change"}
 
@@ -59,8 +59,13 @@ delta_edit_prompt = ChatPromptTemplate.from_messages([
 - tone_change: 의미 유지 + 요청 톤으로 변경
 - insert: 선택 문장 문맥상 자연스럽게 들어갈 한 문장 생성
 - delete: 빈 문자열 출력
+
+대화 맥락 사용:
+- 이전 대화가 있으면 사용자가 일관되게 유지하려는 톤/스타일/포맷을 파악해서 동일하게 적용합니다.
+- 단, 출력은 여전히 "문장 텍스트"만 — 이전 대화를 인용하거나 설명하지 않습니다.
 """,
     ),
+    MessagesPlaceholder("history", optional=True),
     (
         "human",
         """intent: {intent}
@@ -171,11 +176,16 @@ async def _generate_edited_text(
     selected_text: str,
     before_text: str,
     after_text: str,
+    history: list[BaseMessage] | None = None,
 ) -> str:
     if intent == "delete":
         return ""
     if intent in {"rewrite", "summarize", "tone_change"} and not selected_text.strip():
         return ""
+
+    # 슬라이딩 윈도우 적용. simple_handlers의 헬퍼를 재사용해 정책 일관성 유지.
+    from chatbot.handlers.simple_handlers import slice_recent_messages
+    history_slice = slice_recent_messages(history)
 
     try:
         chain = delta_edit_prompt | get_chat_model("editor_delta")
@@ -186,6 +196,7 @@ async def _generate_edited_text(
                 "before_text": before_text,
                 "selected_text": selected_text,
                 "after_text": after_text,
+                "history": history_slice,
             }
         )
         generated = response.content if hasattr(response, "content") else str(response)
@@ -239,7 +250,10 @@ def _explain_by_intent(intent: str) -> str:
     return mapping.get(intent, "선택 문장을 편집했습니다.")
 
 
-async def handle_editor_delta_request(request: ChatRequest) -> Dict[str, Any]:
+async def handle_editor_delta_request(
+    request: ChatRequest,
+    history: list[BaseMessage] | None = None,
+) -> Dict[str, Any]:
     intent = _normalize_intent(request)
     index, length = _resolve_index_length(request)
     selected_text = _resolve_selected_text(request, index, length)
@@ -270,6 +284,7 @@ async def handle_editor_delta_request(request: ChatRequest) -> Dict[str, Any]:
         selected_text=selected_text,
         before_text=before_text,
         after_text=after_text,
+        history=history,
     )
 
     if intent in {"rewrite", "summarize", "tone_change"} and not insert_text:
@@ -297,7 +312,14 @@ async def handle_editor_delta_request(request: ChatRequest) -> Dict[str, Any]:
 async def chatbot_editor_request(request: ChatRequest) -> Dict[str, Any]:
     if not _is_editor_delta_request(request):
         raise ActionError()
-    return await handle_editor_delta_request(request)
+    # thread_id 가 있으면 LangGraph state.messages 에서 최근 대화 가져와서 스타일 일관성에 활용.
+    # 없으면 history=[] 로 폴백 — 기존 동작과 동일.
+    history: list[BaseMessage] = []
+    thread_id = getattr(request, "thread_id", None)
+    if thread_id:
+        config = {"configurable": {"thread_id": thread_id}}
+        history = await _get_prior_messages(config)
+    return await handle_editor_delta_request(request, history=history)
 
 
 def _delta_to_sentence_tree(delta: dict) -> list[dict]:
@@ -602,14 +624,86 @@ async def exception(config):
         "data": state_data
     }
 
+async def _get_prior_messages(config: dict) -> list[BaseMessage]:
+    """LangGraph state 에서 messages 추출. 세션 없거나 실패하면 빈 리스트.
+
+    Simple handler 경로는 LangGraph 를 거치지 않으므로 직접 state 스냅샷을 읽어 history 로 활용.
+    """
+    try:
+        snapshot = await langgraph_app.aget_state(config)
+        values = snapshot.values if snapshot and hasattr(snapshot, "values") else None
+        if isinstance(values, dict):
+            msgs = values.get("messages") or []
+            if isinstance(msgs, list):
+                return msgs
+    except Exception as e:
+        logger.warning(f"_get_prior_messages 실패 (history=[] 로 폴백): {e}")
+    return []
+
+
+async def _append_simple_history(config: dict, user_text: str, ai_text: str) -> None:
+    """Simple handler 응답을 LangGraph state.messages 에 누적.
+
+    LangGraphState.messages 에는 add_messages reducer 가 붙어 있어 update_state 로 넘기면 자동 append.
+    workflow 를 안 거치는 simple handler 경로의 대화도 다음 턴 history 로 이어지게 만든다.
+
+    LangGraph 가 'aupdate_state' 호출 시 그래프의 어느 노드 위치에서 업데이트하는지 모르면
+    'Ambiguous update, specify as_node' 로 거절한다. as_node 를 명시해야 한다.
+    - 빈 thread: 가상의 '__start__' 위치에서 update (entry 직후로 인식됨)
+    - 기존 thread: 마지막으로 실행된 노드 이름을 그대로 사용
+    """
+    if not user_text and not ai_text:
+        return
+    to_append: list[BaseMessage] = []
+    if user_text:
+        to_append.append(HumanMessage(content=user_text))
+    if ai_text:
+        to_append.append(AIMessage(content=ai_text))
+    if not to_append:
+        return
+
+    # 현재 thread state 의 마지막 실행 노드를 찾아 as_node 로 넘긴다.
+    as_node = "__start__"
+    try:
+        snap = await langgraph_app.aget_state(config)
+        # snapshot.next 가 다음 실행 예정 노드 튜플. 그 직전 노드를 추정해야 하지만,
+        # 단순화를 위해 metadata.step 기반 or '__start__' 폴백을 사용.
+        # langgraph 0.x: snap 에 'metadata' 와 'config' 가 있다. 가장 단순한 방법은
+        # next 가 비어 있고 values 가 비어 있으면 새 thread → '__start__'.
+        # 그 외는 reducer 만 트리거하면 되므로 임의 노드명도 동작한다.
+        snap_values = getattr(snap, "values", None) if snap else None
+        if isinstance(snap_values, dict) and snap_values:
+            # 기존 thread 가 있으면 add_messages reducer 만 트리거되면 충분.
+            # 'simple_handler_turn' 은 그래프에 없지만 langgraph 는 unknown 노드명도
+            # state update 용으로 받아들인다 (channels 만 갱신).
+            as_node = "simple_handler_turn"
+    except Exception:
+        pass
+
+    try:
+        await langgraph_app.aupdate_state(config, {"messages": to_append}, as_node=as_node)
+    except Exception as e:
+        logger.warning(f"_append_simple_history 실패 (계속 진행) as_node={as_node}: {e}")
+
+
+def _extract_ai_text_for_history(simple_response: dict | None) -> str:
+    """Simple handler 결과 dict 에서 history 에 적을 AI 텍스트 추출.
+
+    final_response 가 문자열인 경우만 누적. dict/list (apply_leader_style 등) 는 1단계 범위 밖.
+    """
+    if not simple_response:
+        return ""
+    data = simple_response.get("data") or {}
+    final = data.get("final_response")
+    if isinstance(final, str):
+        return final
+    return ""
+
+
 async def chatbot_request(db, redis_client, request: ChatRequest):
     import time
     from chatbot.metrics import track_action, track_workflow_node
-    from chatbot.handlers.simple_handlers import (
-        classify_intent, handle_summary, handle_qa, handle_general_chat,
-        handle_apply_leader_style, handle_flexible_document_task,
-        extract_text_from_delta,
-    )
+    from chatbot.handlers.simple_handlers import extract_text_from_delta
 
     config = {
         "configurable": {
@@ -625,126 +719,52 @@ async def chatbot_request(db, redis_client, request: ChatRequest):
     track_action(request.action)
     _start = time.time()
 
-    def _doc_text() -> str:
-        return extract_text_from_delta(request.delta_document) or (request.document or "")
+    # 사용자 입력을 통합 그래프에 그대로 던진다. 라우팅은 그래프 안의 dispatcher_agent 가 결정.
+    document_text = extract_text_from_delta(request.delta_document) or (request.document or "")
 
-    async def _dispatch_simple(intent: str):
-        """summary/qa/general_chat/apply_leader_style simple handler 호출."""
-        query = request.query or ""
-        if intent == "SUMMARY":
-            return await handle_summary(query, _doc_text())
-        if intent == "QA":
-            return await handle_qa(query, _doc_text())
-        if intent == "GENERAL_CHAT":
-            return await handle_general_chat(query)
-        if intent == "APPLY_LEADER_STYLE":
-            return await handle_apply_leader_style(
-                query=query,
-                document_text=_doc_text(),
-                style_profile=getattr(request, "style_profile", "") or "",
-            )
-        if intent == "FLEX_DOCUMENT":
-            return await handle_flexible_document_task(query, _doc_text())
-        return None
-
-    def _is_main_workflow_query(q_lower: str) -> bool:
-        main_keywords = ("분석", "주제", "주제문", "메인 토픽", "main topic")
-        negative_keywords = ("부정문", "부정적인", "이상한 문장", "어색한 문장", "문제 문장")
-        return any(kw in q_lower for kw in main_keywords + negative_keywords)
-
-    def _is_flexible_document_query(q_lower: str) -> bool:
-        flex_keywords = (
-            "요약", "줄여", "핵심", "정리", "찾아", "검색", "알려", "설명",
-            "추가", "넣어", "보완", "늘려", "확장", "초안",
-            "수정", "고쳐", "다듬", "바꿔", "재작성", "다시 써", "자연스럽",
-        )
-        return any(kw in q_lower for kw in flex_keywords)
-
-    if request.action == "summary":
-        response = await _dispatch_simple("SUMMARY")
-    elif request.action == "qa":
-        response = await _dispatch_simple("QA")
-    elif request.action == "general_chat":
-        response = await _dispatch_simple("GENERAL_CHAT")
-
-    elif request.action == "first":
-        # first action: 2단계 분류로 불필요한 LLM 호출 제거
-        # Step 1: 키워드 빠른 매칭 (LLM 호출 없이 simple handler 대상 판별)
-        from chatbot.handlers.simple_handlers import _LEADER_STYLE_KEYWORDS
-        q = (request.query or "").strip()
-        q_lower = q.lower()
-
-        fast_intent = None
-        # 팀장 스타일 — 키워드 즉시 매칭
-        if any(k.lower() in q_lower for k in _LEADER_STYLE_KEYWORDS):
-            fast_intent = "APPLY_LEADER_STYLE"
-        # 인사/감사 패턴
-        elif q_lower in ("안녕", "안녕하세요", "고마워", "감사", "도움말", "help"):
-            fast_intent = "GENERAL_CHAT"
-        # 워크플로우 직행 패턴: 주제문/부정문처럼 UI 선택이 필요한 메인 로직만 태운다.
-        elif _is_main_workflow_query(q_lower):
-            fast_intent = "WORKFLOW"
-        # 자유 문서 작업: 요약/검색/수정/추가 등은 Claude/LangChain fallback으로 처리한다.
-        elif _is_flexible_document_query(q_lower):
-            fast_intent = "FLEX_DOCUMENT"
-
-        if fast_intent == "WORKFLOW":
-            # 워크플로우 직행 — classify_intent 스킵
-            response = await first_action(request=request, config=config)
-        elif fast_intent:
-            # 키워드 매칭 성공 → LLM 호출 없이 simple handler
-            simple_response = await _dispatch_simple(fast_intent)
-            response = simple_response if simple_response is not None else await first_action(
-                request=request, config=config
-            )
-        else:
-            # 애매한 query → LLM 분류 필요
-            intent = await classify_intent(q)
-            if intent in ("SUMMARY", "QA", "GENERAL_CHAT", "APPLY_LEADER_STYLE", "FLEX_DOCUMENT"):
-                simple_response = await _dispatch_simple(intent)
-                response = simple_response if simple_response is not None else await first_action(
-                    request=request, config=config
-                )
-            elif intent == "EDIT_DOCUMENT" and not _is_main_workflow_query(q_lower):
-                simple_response = await _dispatch_simple("FLEX_DOCUMENT")
-                response = simple_response if simple_response is not None else await first_action(
-                    request=request, config=config
-                )
-            elif intent == "EXCEPTION" and _doc_text() and _is_flexible_document_query(q_lower):
-                simple_response = await _dispatch_simple("FLEX_DOCUMENT")
-                response = simple_response if simple_response is not None else await first_action(
-                    request=request, config=config
-                )
-            else:
-                # MAIN_TOPIC/NEGATIVE/EDIT/EXCEPTION → 바로 workflow
-                response = await first_action(request=request, config=config)
-
-    elif request.action == "selection_main_topic":
-        response = await selection_main_topic(request=request, config=config)
-
-    elif request.action == "selection_negative_topic":
-        response = await selection_negative_topic(request=request, config=config)
-
-    elif request.action == "edit_document":
-        response = await edit_document(config=config)
-
-    elif request.action == "exception":
-        response = await exception(config=config)
-
+    # 사용자 선택 도구(generate_topics/find_negatives/edit_negatives) 가 sub_graph 안에서 활용하는
+    # html_list (문서 트리 구조). delta_document 가 있으면 그걸 변환, 없으면 json_document, 둘 다 없으면 빈 리스트.
+    if request.delta_document:
+        html_list = _delta_to_sentence_tree(request.delta_document)
+    elif request.json_document:
+        html_list = request.json_document
     else:
-        raise ActionError()
+        html_list = []
+
+    initial_state = {
+        "query": request.query or "",
+        "document": document_text,
+        "html_list": html_list,
+        "messages": [HumanMessage(content=request.query or "")],
+        "action": request.action,
+        "response_type": "",
+        "final_response": None,
+        "selected_topic_id": getattr(request, "selected_topic_id", "") or "",
+        "selected_negative_id": getattr(request, "selected_negative_id", "") or "",
+        "style_profile": getattr(request, "style_profile", None) or "",
+        "ban_word_list": getattr(request, "ban_word_list", None) or [],
+        "ban_context": getattr(request, "ban_context", None),
+        "team_rule": getattr(request, "team_rule", None) or {},
+        "dispatcher_iterations": 0,
+        # 챗봇 입력창에 첨부한 참고 문서 텍스트 (이미 backend 가 추출 완료)
+        "input_docs": getattr(request, "input_docs", None) or "",
+        "input_docs_check": bool(getattr(request, "input_docs", None)),
+    }
+    final_state = await langgraph_app.ainvoke(initial_state, config=config)
 
     track_workflow_node(f"action_{request.action}", time.time() - _start)
 
-    # response에서 response_type과 message 추출
-    response_type = response.get("response_type", "")
-    message = response.get("message")
-    response_data = response.get("data", response)
-    title = response.get("ai_generated_title")
+    if isinstance(final_state, dict):
+        response_type = final_state.get("response_type", "")
+        state_data = final_state
+    else:
+        response_type = getattr(final_state, "response_type", "")
+        state_data = final_state.dict() if hasattr(final_state, "dict") else final_state
+
     return LLMResponse(
-        status = response.get("status", "success"),
-        response_type = response_type,
-        data = response_data,
-        message = message,
-        title = title
+        status="success",
+        response_type=response_type,
+        data=state_data,
+        message=None,
+        title=state_data.get("ai_generated_title") if isinstance(state_data, dict) else None,
     )

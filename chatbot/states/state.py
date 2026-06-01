@@ -17,7 +17,7 @@ class LangGraphState(BaseModel):
     approve_user : str | None = None # 현재는 사용 x
     redis_original_key : str | None = None
     redis_tagged_key : str | None = None # 보류 -> 하위에 final_response가 저 기능을 대신하는 느낌
-    iteration_count : int = 0 # 지금 당장은 사용할 이유가 없음, 어떠한 이유에서 반복 검색 혹은 무한 루프 빠질 수 있는 구조가 있다면 거기서 사용해야함
+    iteration_count : int = 0 # 지금 당장은 사용할 이유가 없음, 어떠한 이유에서 반복 검색 혹은 무한 루프 빠질 수 있는 구조가 있다면 거기서 사용해야함 (메인 그래프 일반 루프용. dispatcher_iterations 와는 별도)
     extract_topic : str | Any | None = None # extract_topic을 일부 상태에서 final_response로 대체하는 느낌이 있어서 보류
     classification : str | None = "first" # dispatcher 에서 필요
     selection_bool : bool = False
@@ -63,6 +63,12 @@ class LangGraphState(BaseModel):
     final_edit_response : Any = Field(default=None)  # 편집 서브그래프 결과 유지용 (스키마에 없으면 LangGraph 병합 시 무시됨)
     removed_sentences : list[str] = Field(default_factory=list)  # 편집 시 삭제된 문장 목록 (백엔드에서 Delta 서지컬 삭제용)
     reference_sources : list[dict] = Field(default_factory=list)  # 검색 엔진 결과 (참고자료 탭용)
+
+    # 🆕 통합 LangGraph 추가 필드
+    domain_in_scope: bool = False        # domain_guard 판정 결과
+    dispatcher_iterations: int = 0       # dispatcher_agent ⇌ tool_node 루프 안전 카운터 (max=5). iteration_count 와는 별도
+    revised_document: str = ""           # apply_last_suggestion_tool 결과. frontend Quill 에 통째 적용
+    previous_document: str = ""          # apply 직전의 본문 백업 (diff_summary_tool 용)
 
     class Config:
         arbitrary_types_allowed = True

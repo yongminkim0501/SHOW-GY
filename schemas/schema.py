@@ -75,6 +75,9 @@ class ChatRequest(BaseModel):
     ban_context: Optional[Any] = None  # 팀장 지정 금칙 문맥
     team_rule: Optional[Dict[str, Any]] = None  # 팀장 명시 규칙 (paragraph_structure/response_format/formality_level/sentence_length)
 
+    # 챗봇 입력창에 첨부한 참고 문서 텍스트 (backend 가 이미 PDF/text 추출 완료)
+    input_docs: Optional[str] = None
+
     # editor-delta flow (schema v1.0/v1.1)
     schema_version: Optional[Literal["1.0", "1.1"]] = None
     intent: Optional[str] = None
