@@ -1,21 +1,86 @@
-import os
 import uuid
 from pathlib import Path
-from sqlalchemy import select, delete, and_, update, desc, cast, func
-from sqlalchemy.types import Integer
+from sqlalchemy import select, delete, and_, or_, update, desc, func, text
 from sqlalchemy.orm import aliased
 from bs4 import BeautifulSoup
 
-from models import Document, DocumentRelation, RecentDocument, AllTrashDocument, UserTeam, ApproverPreference, DocumentProfile, PDFDocumentMetaData
+from core.logger import logger
+from models import Document, DocumentRelation, RecentDocument, AllTrashDocument, UserTeam, ApproverPreference, DocumentProfile, PDFDocumentMetaData, Team, User
 from schemas import DocumentDataSchema
 
 class DocumentRepository:
     def __init__(self, db):
         self.db = db
 
+    # ─── Schema migration ─────────────────────────────────────────
+    async def _ensure_is_archived_column(self):
+        """기존 환경에서 document.is_archived 컬럼이 없으면 ALTER로 추가.
+        sqlite/mariadb 호환 — IF NOT EXISTS는 sqlite에서 지원, mariadb는 정보 스키마로 체크 필요.
+        간단히: ALTER 시도 후 OperationalError swallow."""
+        try:
+            await self.db.execute(text("ALTER TABLE document ADD COLUMN is_archived BOOLEAN NOT NULL DEFAULT 0"))
+            await self.db.commit()
+        except Exception:
+            # 이미 컬럼이 있는 정상 케이스
+            await self.db.rollback()
+
+    # ─── Source family / 작업본 재사용 (모델 B) ────────────────────
+    async def get_source_root_id(self, document_id: int) -> int:
+        """문서가 작업본이면 source_document_id를, 원본이면 자기 id를 반환.
+        체인을 한 단계만 따라간다 — source 자체에 source가 있는 경우는 없다고 가정 (start-editing 정책)."""
+        stmt = select(Document.source_document_id).where(Document.id == document_id)
+        result = await self.db.execute(stmt)
+        src = result.scalars().first()
+        return int(src) if src else int(document_id)
+
+    async def get_family_doc_ids(self, root_id: int) -> list[int]:
+        """원본 + 모든 자식 작업본 doc_id 리스트."""
+        stmt = select(Document.id).where(
+            or_(Document.id == root_id, Document.source_document_id == root_id)
+        )
+        result = await self.db.execute(stmt)
+        return [int(r) for r in result.scalars().all()]
+
+    async def find_active_draft(self, source_id: int, user_id: str) -> Document | None:
+        """(source, user) 의 살아있는 작업본 — pending/editing/rejected 중 가장 최근 1개.
+        approved 는 작업본 아님 (확정본), submitted 는 검토 대기 중이라 재편집 막을 수도 있는데
+        여기선 사용자가 다시 편집할 수 있게 포함."""
+        stmt = (
+            select(Document)
+            .join(DocumentRelation, DocumentRelation.document_id == Document.id)
+            .where(
+                Document.source_document_id == source_id,
+                DocumentRelation.creator_id == user_id,
+                Document.is_delete == False,
+                Document.is_archived == False,
+                Document.status.in_(["pending", "editing", "rejected"]),
+            )
+            .order_by(desc(Document.register_date))
+            .limit(1)
+        )
+        result = await self.db.execute(stmt)
+        return result.scalars().first()
+
+    async def archive_other_approved(self, source_id: int, keep_doc_id: int) -> int:
+        """같은 source의 기존 활성 승인본을 archived 처리. keep_doc_id는 새로 승인된 활성본."""
+        stmt = (
+            update(Document)
+            .where(
+                Document.source_document_id == source_id,
+                Document.status == "approved",
+                Document.id != keep_doc_id,
+                Document.is_archived == False,
+            )
+            .values(is_archived=True)
+        )
+        result = await self.db.execute(stmt)
+        return int(result.rowcount or 0)
+
+    # ─── List queries (라이브러리 / 휴지통 / 최근) ──────────────────
     async def get_all_document_list(self, user_id: str):
         try:
             LeaderUser = aliased(UserTeam)
+            LeaderProfile = aliased(User)
             stmt = (
                 select(
                     Document.id,
@@ -23,7 +88,9 @@ class DocumentRepository:
                     Document.file_path,
                     func.coalesce(RecentDocument.accessed_at, Document.register_date).label("access_at"),
                     DocumentRelation.team_id,
-                    LeaderUser.user_id.label("leader_name")
+                    # 팀명/팀장은 raw 컬럼 값 그대로 — Team.team_name, User.nickname
+                    Team.team_name.label("team_name"),
+                    LeaderProfile.nickname.label("leader_name"),
                 )
                 .join(DocumentRelation, DocumentRelation.document_id == Document.id)
                 .outerjoin(
@@ -31,6 +98,8 @@ class DocumentRepository:
                     (RecentDocument.document_id == Document.id) & (RecentDocument.user_id == user_id),
                 )
                 .join(LeaderUser, (LeaderUser.team_id == DocumentRelation.team_id) & (LeaderUser.leader == True))
+                .outerjoin(LeaderProfile, LeaderProfile.user_id == LeaderUser.user_id)
+                .outerjoin(Team, Team.team_id == DocumentRelation.team_id)
                 .where(
                     and_(
                         DocumentRelation.creator_id == user_id,
@@ -49,6 +118,7 @@ class DocumentRepository:
                     title=row["title"],
                     file_path=row["file_path"],
                     team_id=row["team_id"],
+                    team_name=row.get("team_name"),
                     team_leader=row["leader_name"],
                     access_at=row["access_at"]
                 )
@@ -194,6 +264,7 @@ class DocumentRepository:
                     Document.title,
                     Document.file_path,
                     DocumentRelation.team_id,
+                    Team.team_name.label("team_name"),
                     LeaderUser.user_id.label("team_leader"),
                     func.coalesce(RecentDocument.accessed_at, Document.register_date).label("access_at")
                 )
@@ -213,6 +284,7 @@ class DocumentRepository:
                     LeaderUser,
                     (LeaderUser.team_id == DocumentRelation.team_id) & (LeaderUser.leader == True)
                 )
+                .outerjoin(Team, Team.team_id == DocumentRelation.team_id)
                 .where(
                     and_(
                         AllTrashDocument.user_id == user_id,
@@ -230,6 +302,7 @@ class DocumentRepository:
                     title=row["title"],
                     file_path=row["file_path"],
                     team_id=row["team_id"],
+                    team_name=row.get("team_name"),
                     team_leader=row["team_leader"],
                     access_at=row["access_at"]
                 )
@@ -237,17 +310,17 @@ class DocumentRepository:
             ]
 
         except Exception as e:
-            print(f"Error fetching trash list: {e}")
+            logger.exception("trash list 조회 실패")
             raise
 
     async def get_recent_list_by_user_id(self, user_id: str) -> list[DocumentDataSchema]:
         """
         최신 문서함 목록 조회 (팀 정보 및 리더 정보 포함).
-        RecentDocument의 document_id(VARCHAR)를 Document.id(Integer)와 cast 조인합니다.
+        team_name(팀 표시명)과 리더의 nickname을 함께 반환한다 — get_all_document_list와 동일한 표시 정책.
         """
         try:
-            # 리더 정보를 조회하기 위한 별칭 설정
             LeaderUser = aliased(UserTeam)
+            LeaderProfile = aliased(User)
 
             stmt = (
                 select(
@@ -255,7 +328,8 @@ class DocumentRepository:
                     Document.title,
                     Document.file_path,
                     DocumentRelation.team_id,
-                    LeaderUser.user_id.label("team_leader"),
+                    Team.team_name.label("team_name"),
+                    LeaderProfile.nickname.label("team_leader"),
                     func.coalesce(RecentDocument.accessed_at, Document.register_date).label("access_at")
                 )
                 .join(
@@ -270,6 +344,8 @@ class DocumentRepository:
                     LeaderUser,
                     (LeaderUser.team_id == DocumentRelation.team_id) & (LeaderUser.leader == True)
                 )
+                .outerjoin(LeaderProfile, LeaderProfile.user_id == LeaderUser.user_id)
+                .outerjoin(Team, Team.team_id == DocumentRelation.team_id)
                 .where(
                     and_(
                         RecentDocument.user_id == user_id,
@@ -283,13 +359,13 @@ class DocumentRepository:
             result = await self.db.execute(stmt)
             rows = result.mappings().all()
 
-            # DocumentDataSchema 양식에 맞춰 리스트 반환
             return [
                 DocumentDataSchema(
                     id=row["id"],
                     title=row["title"],
                     file_path=row["file_path"],
                     team_id=row["team_id"],
+                    team_name=row.get("team_name"),
                     team_leader=row["team_leader"],
                     access_at=row["access_at"]
                 )
@@ -297,10 +373,10 @@ class DocumentRepository:
             ]
 
         except Exception as e:
-            # 에러 로깅 추가 권장
-            print(f"Error in get_recent_list: {e}")
+            logger.exception("get_recent_list 실패")
             raise
 
+    # ─── 단건 조회 / Document CRUD ──────────────────────────────────
     async def get_file_path_and_team_info(self, document_id: int):
         try:
             stmt = (
@@ -323,7 +399,7 @@ class DocumentRepository:
             return row.file_path, row.team_id
 
         except Exception as e:
-            print(f"조회 중 오류 발생: {e}")
+            logger.exception("조회 중 오류 발생")
             raise
 
     get_file_path_and_team_id = get_file_path_and_team_info  # 별칭
@@ -368,6 +444,7 @@ class DocumentRepository:
         await self.db.execute(stmt)
         await self.db.commit()
 
+    # ─── Access 권한 체크 ──────────────────────────────────────────
     async def check_document_writer(self, user_id: str, document_id: int) -> bool:
         try:
             stmt = (
@@ -386,12 +463,24 @@ class DocumentRepository:
 
     async def check_document_access(self, user_id: str, document_id: int) -> bool:
         """문서 접근 권한 검증.
-        - creator 또는 approver 본인
-        - 또는 같은 팀(UserTeam)의 멤버
-        - 휴지통(is_delete=True) 문서는 접근 불가 (휴지통 라우트에서 별도 조회)
+
+        모델 B 권한 정책:
+          - creator(작성자) 본인 → 모든 자기 문서 접근
+          - approver(팀장) 본인 → 자기가 승인 권한 가진 모든 문서 접근 (작업본 검토 포함)
+          - 같은 팀의 다른 멤버 → 다음 문서만 접근:
+              · 원본 (source_document_id IS NULL)
+              · 승인본 (status='approved', is_archived 여부 무관 — 이력 포함)
+            → pending / editing / submitted / rejected 작업본은 다른 팀원에게 비공개
+          - 휴지통(is_delete=True) 문서는 접근 불가
         """
         stmt = (
-            select(DocumentRelation.creator_id, DocumentRelation.approver_id, DocumentRelation.team_id)
+            select(
+                DocumentRelation.creator_id,
+                DocumentRelation.approver_id,
+                DocumentRelation.team_id,
+                Document.status,
+                Document.source_document_id,
+            )
             .join(Document, Document.id == DocumentRelation.document_id)
             .where(
                 and_(
@@ -404,7 +493,7 @@ class DocumentRepository:
         row = result.first()
         if not row:
             return False
-        creator_id, approver_id, team_id = row
+        creator_id, approver_id, team_id, doc_status, source_id = row
 
         if user_id == creator_id or user_id == approver_id:
             return True
@@ -413,7 +502,15 @@ class DocumentRepository:
             and_(UserTeam.team_id == team_id, UserTeam.user_id == user_id)
         )
         team_result = await self.db.execute(team_stmt)
-        return team_result.scalars().first() is not None
+        if team_result.scalars().first() is None:
+            return False
+
+        # 같은 팀이라도 작업본은 비공개 — 원본/승인본만 허용
+        if source_id is None:
+            return True
+        if doc_status == "approved":
+            return True
+        return False
 
     async def check_team_membership(self, user_id: str, team_id: str) -> bool:
         """사용자가 해당 팀의 멤버인지 확인."""
@@ -437,6 +534,7 @@ class DocumentRepository:
             await self.db.rollback()
             raise
 
+    # ─── Approver / Preference 조회 ────────────────────────────────
     async def get_approver_id_by_document(self, document_id: int) -> str | None:
         """document_id로 DocumentRelation.approver_id 조회."""
         stmt = select(DocumentRelation.approver_id).where(
@@ -472,6 +570,7 @@ class DocumentRepository:
             await self.db.rollback()
             raise
 
+    # ─── HTML 파서 헬퍼 (BeautifulSoup) ────────────────────────────
     async def get_soup_object(self, html_input):
         soup = BeautifulSoup(html_input, "html.parser")
         element = soup.find('div', class_="ql-editor") or soup.body or soup
@@ -522,6 +621,7 @@ class DocumentRepository:
 
     # ── DocumentProfile CRUD ──
 
+    # ─── Document Profile / 승인본 목록 ───────────────────────────
     async def save_document_profile(self, document_id: int, profile_data: dict, version: str = None):
         """문서 프로파일 저장 (upsert)."""
         stmt = select(DocumentProfile).where(DocumentProfile.document_id == document_id)
@@ -565,30 +665,32 @@ class DocumentRepository:
 
     # ── 승인 문서 조회 ──
 
-    async def get_approved_documents_by_team(self, team_id: str):
-        """팀 기준 승인된 문서 목록 (최신순)."""
+    async def get_approved_documents_by_team(self, team_id: str, include_archived: bool = False):
+        """팀 기준 승인된 문서 목록 (최신순). 기본은 활성 승인본만 (모델 B)."""
+        conditions = [
+            DocumentRelation.team_id == team_id,
+            Document.status == "approved",
+            Document.is_delete == False,
+        ]
+        if not include_archived:
+            conditions.append(Document.is_archived == False)
         stmt = (
             select(
                 Document.id,
                 Document.title,
                 Document.register_date,
+                Document.is_archived,
                 DocumentRelation.approver_id,
             )
             .join(DocumentRelation, DocumentRelation.document_id == Document.id)
-            .where(
-                and_(
-                    DocumentRelation.team_id == team_id,
-                    Document.status == "approved",
-                    Document.is_delete == False,
-                )
-            )
+            .where(and_(*conditions))
             .order_by(desc(Document.register_date))
         )
         result = await self.db.execute(stmt)
         return result.mappings().all()
 
     async def get_latest_approved_document(self, team_id: str):
-        """팀에서 가장 최근 승인된 문서 1건."""
+        """팀에서 가장 최근 활성 승인본 1건 (모델 B — archived 제외)."""
         stmt = (
             select(
                 Document.id,
@@ -601,6 +703,7 @@ class DocumentRepository:
                 and_(
                     DocumentRelation.team_id == team_id,
                     Document.status == "approved",
+                    Document.is_archived == False,
                     Document.is_delete == False,
                 )
             )

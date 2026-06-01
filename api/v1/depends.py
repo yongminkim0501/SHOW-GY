@@ -5,9 +5,9 @@ from fastapi import Depends, Cookie, HTTPException, Header
 from models import User
 from service.chatbot.chatbot_db import ChatbotRepository
 from service.chatbot.chatbot_service import ChatBotService
-from service.document.ban_repo import BanRepository
+from service.document.repo.ban_repo import BanRepository
 from service.document.ban_service import BanService
-from service.document.document_repo import DocumentRepository
+from service.document.repo.document_repo import DocumentRepository
 from service.document.document_service import DocumentService
 from service.jwt.token_redis_repository import JwtRepository
 from service.oauth.email_sender_service import MailSender

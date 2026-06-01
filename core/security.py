@@ -3,9 +3,10 @@ import uuid
 import re
 import hashlib
 from datetime import timedelta, datetime
+from fastapi import HTTPException, status
 from passlib.context import CryptContext
 
-from core.exceptions import UserNotFound, UnexpectedReason
+from core.exceptions import UnexpectedReason
 from schemas import TokenPayload
 from core.config import settings
 
@@ -33,14 +34,33 @@ def random_generate_code_user_id():
     return team_code
 
 def verify_access_token(token: str) -> TokenPayload | None:
+    """JWT 검증. 만료/포맷 오류는 401, 그 외 예기치 못한 예외만 500.
+    중요: 만료 시 401 이어야 프론트 interceptor 가 자동 refresh 흐름을 탈 수 있음.
+    이전엔 전부 UnexpectedReason(500)으로 묶여서 refresh 트리거가 안 됐음."""
     try:
-        payload = jwt_decode(token = token)
-        user_id: str = payload.get("sub")
-        if user_id is None:
-            raise UserNotFound()
-        return TokenPayload(**payload)
+        payload = jwt_decode(token=token)
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="토큰이 만료되었습니다.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    except jwt.InvalidTokenError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="유효하지 않은 토큰입니다.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     except Exception as e:
         raise UnexpectedReason(e=str(e))
+
+    user_id: str = payload.get("sub")
+    if user_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="토큰 페이로드가 올바르지 않습니다.",
+        )
+    return TokenPayload(**payload)
 
 def jwt_decode(token:str):
     return jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])

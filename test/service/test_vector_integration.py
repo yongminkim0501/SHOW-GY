@@ -3,9 +3,9 @@ import os
 import numpy as np
 import asyncio
 from unittest.mock import MagicMock, AsyncMock, patch
-from service.document.embedding_service import TextProcessor, EmbeddingProvider
-from service.document.vector_repo import VectorRepository
-from service.document.extraction import run_extraction_pipeline
+from service.document.client.embedding_provider import TextProcessor, EmbeddingProvider
+from service.document.repo.vector_repo import VectorRepository
+from service.document.pipeline.extraction import run_extraction_pipeline
 from models import Document
 
 # 1. DB 세션 모킹 Fixture

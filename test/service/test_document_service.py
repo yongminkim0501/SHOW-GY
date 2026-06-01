@@ -1,6 +1,6 @@
 import pytest
 from unittest.mock import MagicMock, AsyncMock, patch
-from service.document.extraction import run_extraction_pipeline
+from service.document.pipeline.extraction import run_extraction_pipeline
 from models import Document
 from core.exceptions import InternalServerError
 

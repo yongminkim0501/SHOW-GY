@@ -1,7 +1,8 @@
 import logging
 import traceback
+from pathlib import Path
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, UploadFile, File, HTTPException
 from fastapi.responses import JSONResponse
 
 from api.v1.depends import get_chatbot_service, get_current_user, get_document_service, get_ban_repo
@@ -10,7 +11,7 @@ from schemas import ChatbotCallRequest, FollowUpCallRequest
 from schemas.chatbot_schema import ChatbotExceptionData, EditorSelectionRequest
 from service.chatbot.chatbot_service import ChatBotService
 from service.document.document_service import DocumentService
-from service.document.ban_repo import BanRepository
+from service.document.repo.ban_repo import BanRepository
 
 logger = logging.getLogger(__name__)
 
@@ -31,29 +32,15 @@ async def call_chatbot_unified(
     current_user: User = Depends(get_current_user),
     session_id: str | None = Query(None, description="기존 대화 세션 ID (없으면 새로 생성)"),
 ):
-    """프론트 통합 엔드포인트. action에 따라 분기 처리."""
-    # 문서의 승인자 스타일 프로필 + 금칙어/문맥 조회
-    style_profile = request.style_profile
-    ban_word_list = request.ban_word_list
-    ban_context = request.ban_context
-
-    if document_id.isdigit():
-        try:
-            approver_id = await document_service.repo.get_approver_id_by_document(int(document_id))
-            if approver_id:
-                if not style_profile:
-                    style_profile = await document_service.get_style_profile_by_document(int(document_id))
-                if ban_word_list is None:
-                    ban_word_list = await ban_repo.get_ban_word_list(approver_id=approver_id)
-                if ban_context is None:
-                    ban_context = await ban_repo.get_ban_context(approver_id=approver_id)
-        except Exception as e:
-            # 스타일/금칙어 조회 실패는 챗봇 호출 자체를 막지는 않지만 추적은 필요
-            logger.warning(
-                f"[chatbot/call] approver 컨텍스트 조회 실패 doc_id={document_id}: "
-                f"{type(e).__name__}: {e}"
-            )
-
+    """프론트 통합 엔드포인트. action 분기 + 스타일/금칙어 자동 주입은 service 가 담당."""
+    ctx = await chatbot_service.hydrate_request_context(
+        ban_repo=ban_repo,
+        document_id=document_id,
+        style_profile=request.style_profile,
+        ban_word_list=request.ban_word_list,
+        ban_context=request.ban_context,
+        team_rule=request.team_rule,
+    )
     try:
         return await chatbot_service.request_llm(
             action=request.action,
@@ -66,9 +53,8 @@ async def call_chatbot_unified(
             json_document=request.json_document,
             topic_id=request.topic_id,
             negative_id=request.negative_id,
-            style_profile=style_profile,
-            ban_word_list=ban_word_list,
-            ban_context=ban_context,
+            input_docs=request.input_docs,
+            **ctx,  # style_profile / ban_word_list / ban_context / team_rule
         )
     except Exception as e:
         err_msg = str(e).strip() or "요청 처리 중 오류가 발생했습니다."
@@ -165,6 +151,65 @@ async def call_llm_follow_up(
                 "title": "",
             },
         )
+
+
+@router.post("/extract-attachment")
+async def extract_chat_attachment(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+):
+    """챗봇 입력창 첨부 파일 → 텍스트 추출.
+
+    PDF: PyMuPDF, TXT/MD: 직독. 응답: { text, filename, char_count }
+    이 텍스트를 다음 챗봇 메시지의 input_docs 필드로 전송하면 AI 가 참고 문서로 활용.
+    """
+    filename = file.filename or "attachment"
+    ext = Path(filename).suffix.lower()
+    allowed = {".pdf", ".txt", ".md"}
+    if ext not in allowed:
+        raise HTTPException(status_code=400, detail=f"지원되지 않는 파일 형식: {ext}")
+
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(status_code=400, detail="빈 파일입니다.")
+    max_bytes = 20 * 1024 * 1024
+    if len(raw) > max_bytes:
+        raise HTTPException(status_code=400, detail="파일이 너무 큽니다 (20MB 제한).")
+
+    text = ""
+    try:
+        if ext == ".pdf":
+            import fitz  # PyMuPDF
+            import io
+            doc = fitz.open(stream=raw, filetype="pdf")
+            pages: list[str] = []
+            try:
+                for page in doc:
+                    t = (page.get_text("text") or "").strip()
+                    if t:
+                        pages.append(t)
+            finally:
+                doc.close()
+            text = "\n\n".join(pages)
+        else:
+            text = raw.decode("utf-8", errors="ignore")
+    except Exception as e:
+        logger.error(f"[chatbot/extract-attachment] 추출 실패 {filename}: {e}")
+        raise HTTPException(status_code=500, detail=f"텍스트 추출 실패: {e}")
+
+    # 안전망: 너무 긴 텍스트는 잘라서 보냄
+    MAX_CHARS = 30_000
+    if len(text) > MAX_CHARS:
+        text = text[:MAX_CHARS] + "\n\n[... 이하 생략 ...]"
+
+    return {
+        "status": "success",
+        "data": {
+            "filename": filename,
+            "text": text,
+            "char_count": len(text),
+        },
+    }
 
 
 @router.get("/sessions/{document_id}")

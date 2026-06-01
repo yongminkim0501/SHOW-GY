@@ -66,6 +66,8 @@ class DocumentDataSchema(BaseModel):
     title: str
     file_path : str
     team_id : str
+    # team_name: 팀의 표시명(team_name 컬럼). 일부 레거시 쿼리에서 채우지 않을 수 있어 optional.
+    team_name: str | None = None
     team_leader : str
     access_at : datetime
 

@@ -3,6 +3,7 @@ import uuid
 from pathlib import Path
 
 from core.exceptions import DocumentPathError
+from core.logger import logger
 
 import os
 BASE_DIR = Path(os.getenv("DOCUMENT_DIR", "")) if os.getenv("DOCUMENT_DIR") else Path.cwd() / "document"
@@ -206,10 +207,10 @@ def move_document(target_path:str, move_path:str)->bool:
         end_path.parent.mkdir(parents=True,exist_ok=True)
 
         shutil.move(str(start_path), str(end_path))
-        print(f"이동 : {start_path} -> {end_path}")
+        logger.debug("파일 이동: %s -> %s", start_path, end_path)
         return True
     else:
-        print("원본 파일 x")
+        logger.warning("이동 대상 원본 파일 없음: %s", start_path)
         return False
 
 def empty_directory(dir_path: str)->bool:
@@ -245,11 +246,11 @@ def delete_file(file_path:str):
     try:
         if path.is_file():
             path.unlink()
-            print("파일 삭제 완료")
+            logger.debug("파일 삭제 완료: %s", file_path)
             return True
         else:
-            print("파일이 존재하지 않습니다.")
+            logger.debug("삭제 대상 파일 없음: %s", file_path)
             return False
-    except Exception:
-        print("오류가 발생하였습니다.")
+    except Exception as e:
+        logger.warning("파일 삭제 실패 %s: %s", file_path, e)
         return False

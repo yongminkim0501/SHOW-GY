@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from main import app
 from api.v1.depends import get_db, get_current_user
 from models import User
-from service.document.document_repo import DocumentRepository
+from service.document.repo.document_repo import DocumentRepository
 
 client = TestClient(app)
 

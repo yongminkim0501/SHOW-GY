@@ -33,8 +33,9 @@ showgy.db
 # 로그 파일
 log/
 *.log
-document/
-images/
+# 사용자 업로드 저장소(루트 한정) — service/document, test/document 등 소스 코드는 계속 추적
+/document/
+/images/
 # 미디어 파일 (필요시)
 media/
 

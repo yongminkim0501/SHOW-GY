@@ -130,6 +130,77 @@ async def edit_team_member(
         user_id = current_user.user_id
     )
 
+# ── 팀 멤버 / 가입 신청 워크플로우 ──
+
+@router.get("/team/{team_code}/members", status_code=status.HTTP_200_OK)
+async def list_team_members(
+    team_code: str,
+    team_service: TeamService = Depends(get_team_service),
+    current_user: User = Depends(get_current_user),
+):
+    """팀 멤버 목록 — 본인이 속한 팀만 조회 가능."""
+    data = await team_service.list_team_members(
+        team_code=team_code, requester_id=current_user.user_id
+    )
+    return {"status": "success", "data": data}
+
+
+@router.get("/team/{team_code}/join-requests", status_code=status.HTTP_200_OK)
+async def list_join_requests(
+    team_code: str,
+    team_service: TeamService = Depends(get_team_service),
+    current_user: User = Depends(get_current_user),
+):
+    """대기 중인 가입 신청 — 리더만 조회."""
+    data = await team_service.list_pending_requests(
+        team_code=team_code, requester_id=current_user.user_id
+    )
+    return {"status": "success", "data": data}
+
+
+@router.get("/team/join-requests/pending-counts", status_code=status.HTTP_200_OK)
+async def my_pending_request_counts(
+    team_service: TeamService = Depends(get_team_service),
+    current_user: User = Depends(get_current_user),
+):
+    """본인이 리더인 팀들의 대기 요청 수 맵. 프론트 카드 배지용."""
+    counts = await team_service.get_my_leader_pending_counts(requester_id=current_user.user_id)
+    return {"status": "success", "data": counts}
+
+
+@router.patch("/team/{team_code}/join-requests/{user_id}/approve", status_code=status.HTTP_200_OK)
+async def approve_join_request(
+    team_code: str,
+    user_id: str,
+    team_service: TeamService = Depends(get_team_service),
+    current_user: User = Depends(get_current_user),
+):
+    """가입 신청 승인 — 리더만. UserTeam 등록 + 디렉토리 생성."""
+    await team_service.resolve_join_request(
+        team_code=team_code,
+        target_user_id=user_id,
+        requester_id=current_user.user_id,
+        approve=True,
+    )
+    return {"status": "success", "message": "가입을 승인했습니다."}
+
+
+@router.delete("/team/{team_code}/join-requests/{user_id}", status_code=status.HTTP_200_OK)
+async def reject_join_request(
+    team_code: str,
+    user_id: str,
+    team_service: TeamService = Depends(get_team_service),
+    current_user: User = Depends(get_current_user),
+):
+    """가입 신청 거절 — 리더만. 신청은 'rejected' 상태로 이력 보관."""
+    await team_service.resolve_join_request(
+        team_code=team_code,
+        target_user_id=user_id,
+        requester_id=current_user.user_id,
+        approve=False,
+    )
+    return {"status": "success", "message": "가입 신청을 거절했습니다."}
+
 @router.post("/first_email", response_model=OnlyEmailMatchResponse, status_code=status.HTTP_200_OK)
 async def verify_first_email(
     email_data: FirstVerificationEmailRequest,

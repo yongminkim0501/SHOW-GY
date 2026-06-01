@@ -55,6 +55,22 @@ class TeamAlreadyHasLeader(BaseCustomException):
     def __init__(self):
         super().__init__(status_code=409, message="이미 팀장이 존재합니다.")
 
+class AlreadyTeamMember(BaseCustomException):
+    def __init__(self):
+        super().__init__(status_code=409, message="이미 해당 팀의 멤버입니다.")
+
+class AlreadyPendingJoinRequest(BaseCustomException):
+    def __init__(self):
+        super().__init__(status_code=409, message="이미 가입 신청이 대기중입니다.")
+
+class JoinRequestNotFound(BaseCustomException):
+    def __init__(self):
+        super().__init__(status_code=404, message="처리할 가입 신청을 찾을 수 없습니다.")
+
+class NotTeamLeader(BaseCustomException):
+    def __init__(self):
+        super().__init__(status_code=403, message="팀장만 수행할 수 있는 작업입니다.")
+
 class InvalidPassword(BaseCustomException):
     def __init__(self):
         super().__init__(status_code=401, message="비밀번호가 일치하지 않습니다.")

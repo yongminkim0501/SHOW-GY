@@ -1,5 +1,5 @@
 import pytest
-from service.document.document_converter import markdown_to_html, html_to_delta
+from service.document.converter.document_converter import markdown_to_html, html_to_delta
 
 def test_math_and_table_integration():
     # 표 내부에 수식이 들어간 형태

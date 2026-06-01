@@ -76,6 +76,9 @@ class Settings(BaseSettings):
     # LlamaParse (PDF 추출, 선택 사항)
     LLAMA_CLOUD_API_KEY: str = ""
 
+    # Anthropic Claude API (요약 서비스에서 직접 호출)
+    ANTHROPIC_API_KEY: str = ""
+
     # /metrics 접근 허용 IP (콤마 구분). 기본은 localhost만.
     METRICS_ALLOWED_IPS: str = "127.0.0.1,::1"
 
