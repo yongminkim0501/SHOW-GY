@@ -98,6 +98,10 @@ async def call_chatbot_stream(
     )
 
     async def event_generator():
+        # Cloudflare proxy 가 SSE 응답을 buffering 하는 문제 우회 — 시작 시점에
+        # 2KB padding 한 번 + 매 yield 사이에 keepalive 코멘트를 끼워 flush 강제.
+        # SSE 스펙상 ":" 로 시작하는 라인은 클라이언트가 무시하는 코멘트 라인.
+        yield ":" + (" " * 2048) + "\n\n"
         try:
             async for chunk in chatbot_service.process_chatbot_call_stream(
                 action=request.action,
