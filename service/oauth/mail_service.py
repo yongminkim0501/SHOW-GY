@@ -43,9 +43,11 @@ class MailService:
         )
 
     async def type_email(self, type: bool, email: str, user_id: str = ""):
+        # type=True  : 비밀번호 찾기 → user_id + email 매칭 검증 필수
+        # type=False : 그 외 (회원가입 등) → 가입 안 된 이메일은 통과
         if type:
-            return await self.__request_email(email=email)
-        return await self.__request_email_with_id(email=email, user_id=user_id)
+            return await self.__request_email_with_id(email=email, user_id=user_id)
+        return await self.__request_email(email=email)
 
     async def __request_email(self, email: str):
         # 회원가입 단계: 유저가 없어도 True 반환
@@ -53,12 +55,17 @@ class MailService:
         return True
 
     async def __request_email_with_id(self, email: str, user_id: str):
+        # 비밀번호 찾기 전용 — type_email(type=True) 흐름에서만 호출됨.
+        # 회원가입은 __request_email 분기로 가니 여기서 가입 안 된 이메일은 명시적 에러로.
+        from fastapi import HTTPException
         user_by_email = await self.user_crud.get_by_email(email)
-        if user_by_email:
-            if user_by_email.user_id != user_id:
-                raise NotMatchUserIdAndEmail()
-            return True
-        # 회원가입 단계(DB에 없음)도 True 반환
+        if not user_by_email:
+            raise HTTPException(
+                status_code=404,
+                detail="가입되지 않은 이메일입니다.",
+            )
+        if user_by_email.user_id != user_id:
+            raise NotMatchUserIdAndEmail()
         return True
 
     async def match_email(self, email: str, code: int):

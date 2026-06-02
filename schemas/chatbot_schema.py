@@ -74,6 +74,9 @@ class ChatbotCallRequest(BaseModel):
 
     # 챗봇 입력창에 첨부한 추가 참고 문서 (이미 backend 가 PDF/text 추출한 결과 텍스트)
     input_docs: Optional[str] = None
+    # 첨부 문서 역할 — 'template'(구조만 차용) | 'content'(본문으로 통째 교체).
+    # frontend 첨부 직후 사용자가 라디오로 선택.
+    input_docs_kind: Optional[str] = None
 
     # 팀장 명시 규칙 (paragraph_structure/formality_level/sentence_length/response_format 등)
     # ApproverPreference.accumulated_data.team_rule 에서 hydrate_request_context 가 자동 주입.

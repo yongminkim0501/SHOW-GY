@@ -60,13 +60,16 @@ class JwtAuthService:
         new_access_token = create_jwt_token(user_id=user.user_id, type="access")
 
         from core.config import settings as _settings
+        _secure = _settings.ENV == "production"
+        _cookie_kwargs = {"domain": ".show-gy.com"} if _secure else {}
         response.set_cookie(
             key="access_token",
             value=new_access_token,
             httponly=True,
-            secure=_settings.ENV == "production",
+            secure=_secure,
             samesite="lax",
             max_age=_settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+            **_cookie_kwargs,
         )
         return RefreshAccessTokenResponse(
             status=ResponseStatus.SUCCESS,
@@ -81,9 +84,13 @@ class JwtAuthService:
 
             await self.jwt_redis.delete_token(token=token)
 
-            # 브라우저 쿠키 삭제 명령
-            response.delete_cookie(key="access_token")
-            response.delete_cookie(key="refresh_token")
+            # 브라우저 쿠키 삭제 — set_cookie 시 박은 domain 과 일치해야 실제 삭제됨.
+            # 운영에서 .show-gy.com 으로 박았으므로 delete 시에도 같은 domain 지정 필요.
+            # 안 그러면 응답 호스트(api.show-gy.com) 쿠키만 시도하고 부모 도메인 쿠키는 살아남아 자동 재로그인.
+            from core.config import settings as _settings
+            _cookie_kwargs = {"domain": ".show-gy.com"} if _settings.ENV == "production" else {}
+            response.delete_cookie(key="access_token", **_cookie_kwargs)
+            response.delete_cookie(key="refresh_token", **_cookie_kwargs)
 
             return UserLogoutResponse(status=ResponseStatus.SUCCESS)
 

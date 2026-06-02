@@ -116,15 +116,17 @@ class ChatBotService:
         try:
             from sqlalchemy import select
             from models import ApproverPreference
-            async with self.document_service.repo.session_maker() as session:
-                stmt = select(ApproverPreference).where(
-                    ApproverPreference.approver_id == approver_id
-                )
-                pref = (await session.execute(stmt)).scalars().first()
-                if not pref or not isinstance(pref.accumulated_data, dict):
-                    return None
-                tr = pref.accumulated_data.get("team_rule")
-                return tr if isinstance(tr, dict) else None
+            # DocumentRepository 는 의존성 주입으로 받은 AsyncSession 을 self.db 로 보관.
+            # 별도 session_maker 가 없으므로 그 세션을 그대로 사용.
+            session = self.document_service.repo.db
+            stmt = select(ApproverPreference).where(
+                ApproverPreference.approver_id == approver_id
+            )
+            pref = (await session.execute(stmt)).scalars().first()
+            if not pref or not isinstance(pref.accumulated_data, dict):
+                return None
+            tr = pref.accumulated_data.get("team_rule")
+            return tr if isinstance(tr, dict) else None
         except Exception as e:
             logger.warning(f"[chatbot/call] team_rule 조회 실패: {type(e).__name__}: {e}")
             return None
@@ -192,7 +194,16 @@ class ChatBotService:
                 edited_sentences=edited,
             ).model_dump()
 
-        return ChatbotExceptionData(final_response=str(fr), exception_final_response=str(fr)).model_dump()
+        # 폴백 (general_chat 포함): final_response 와 함께 feedback_items / reference_sources 도 전달.
+        result = ChatbotExceptionData(final_response=str(fr), exception_final_response=str(fr)).model_dump()
+        if isinstance(data, dict):
+            feedback_items = data.get("feedback_items")
+            if isinstance(feedback_items, list) and feedback_items:
+                result["feedback_items"] = feedback_items
+            refs = data.get("reference_sources")
+            if isinstance(refs, list) and refs:
+                result["reference_sources"] = refs
+        return result
 
     async def request_llm(
             self,
@@ -210,6 +221,7 @@ class ChatBotService:
             ban_word_list: Optional[list] = None,
             ban_context: Optional[Any] = None,
             input_docs: Optional[str] = None,
+            input_docs_kind: Optional[str] = None,
             team_rule: Optional[Dict[str, Any]] = None,
     ) -> ChatbotResponse:
         target_url = f"{settings.SERVER_URL}/api/v1/chatbot/request"
@@ -240,6 +252,7 @@ class ChatBotService:
                 ban_word_list=ban_word_list,
                 ban_context=ban_context,
                 input_docs=input_docs,
+                input_docs_kind=input_docs_kind,
                 team_rule=team_rule,
             )
 
@@ -317,6 +330,125 @@ class ChatBotService:
             return self._build_exception_response("AI 서버 응답 형식 오류", "invalid_response")
         except Exception as e:
             return self._build_exception_response(str(e), "exception")
+
+    # ─────────────────────────────────────────────────────────
+    # 스트림 모드 — AI 의 SSE 응답을 그대로 frontend 로 forward.
+    # 토큰 누적 + final 시점에 Redis 저장 / 세션 생성 / serialize 수행.
+    # ─────────────────────────────────────────────────────────
+    async def process_chatbot_call_stream(
+            self,
+            action: str,
+            user_id: str,
+            document_id: str = "temp_doc",
+            session_id: Optional[str] = None,
+            query: Optional[str] = None,
+            document_html: Optional[str] = None,
+            delta_document: Optional[QuillDelta] = None,
+            json_document: Optional[list] = None,
+            topic_id: Optional[str] = None,
+            negative_id: Optional[str] = None,
+            style_profile: Optional[str] = None,
+            ban_word_list: Optional[list] = None,
+            ban_context: Optional[Any] = None,
+            input_docs: Optional[str] = None,
+            input_docs_kind: Optional[str] = None,
+            team_rule: Optional[Dict[str, Any]] = None,
+    ):
+        target_url = f"{settings.SERVER_URL}/api/v1/chatbot/request/astream"
+
+        document_session_id = session_id or str(uuid.uuid4())
+        session_key = f"{user_id}:{document_id}:{document_session_id}"
+        chatbot_redis_key = f"dialog:{session_key}"
+
+        user_content = delta_document if isinstance(delta_document, dict) else (query or f"Action: {action}")
+        user_message = json.dumps({
+            "role": "user", "content": user_content, "action": action,
+            "timestamp": datetime.datetime.now().isoformat()
+        }, default=str, ensure_ascii=False)
+        await self.redis_client.right_push(key=chatbot_redis_key, data=user_message)
+
+        req = ChatbotCallRequest(
+            action=action, thread_id=session_key, query=query,
+            document=document_html, delta_document=delta_document,
+            json_document=json_document, topic_id=topic_id, negative_id=negative_id,
+            style_profile=style_profile, ban_word_list=ban_word_list, ban_context=ban_context,
+            input_docs=input_docs, input_docs_kind=input_docs_kind, team_rule=team_rule,
+        )
+
+        # 처음에 session_id 알림 — frontend 가 후속 호출에 활용
+        yield f"data: {json.dumps({'type': 'session', 'session_id': document_session_id}, ensure_ascii=False)}\n\n"
+
+        RESPONSE_TYPE_MAP = {
+            "selection_negative_sentence": "negative_selection",
+            "selection_negative_topic": "negative_selection",
+        }
+
+        try:
+            client = _get_http_client()
+            async with client.stream("POST", target_url, json=req.to_payload(), timeout=300) as response:
+                response.raise_for_status()
+                async for line in response.aiter_lines():
+                    if not line or not line.startswith("data: "):
+                        continue
+                    payload = line[6:]
+                    if payload == "[DONE]":
+                        yield "data: [DONE]\n\n"
+                        break
+                    try:
+                        event = json.loads(payload)
+                    except Exception:
+                        continue
+                    t = event.get("type")
+                    if t in ("token", "tool", "step", "error"):
+                        yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+                    elif t == "final":
+                        raw_response_type = event.get("response_type", "general_chat") or "general_chat"
+                        response_type = RESPONSE_TYPE_MAP.get(raw_response_type, raw_response_type)
+                        raw_data = event.get("data") or {}
+                        final_title = event.get("title") or ""
+                        try:
+                            serialized_data = await self.serialize_llm_data(response_type, raw_data)
+                        except Exception as se:
+                            logger.warning(f"[stream] serialize_llm_data 실패: {se}")
+                            serialized_data = raw_data if isinstance(raw_data, dict) else {}
+                        if isinstance(serialized_data, dict):
+                            serialized_data["session_id"] = document_session_id
+
+                        final_event = {
+                            "type": "final",
+                            "response_type": response_type,
+                            "data": serialized_data,
+                            "title": final_title,
+                        }
+                        yield f"data: {json.dumps(final_event, ensure_ascii=False, default=str)}\n\n"
+
+                        # Redis 저장 + 세션 관리
+                        try:
+                            ai_message = json.dumps({
+                                "role": "assistant",
+                                "response_type": response_type,
+                                "content": serialized_data,
+                                "title": final_title,
+                                "timestamp": datetime.datetime.now().isoformat()
+                            }, default=str, ensure_ascii=False)
+                            await self.redis_client.right_push(key=chatbot_redis_key, data=ai_message)
+                            if action == "first" and not await self.repo.check_session_exists(session_key):
+                                await self.repo.generate_chat_session(
+                                    session_id=session_key, user_id=user_id,
+                                    document_id=document_id, title=final_title or "새로운 대화"
+                                )
+                        except Exception as re:
+                            logger.warning(f"[stream] Redis/세션 저장 실패: {re}")
+        except httpx.HTTPStatusError as e:
+            yield f"data: {json.dumps({'type': 'error', 'message': f'AI 서버 오류: {e.response.status_code}'}, ensure_ascii=False)}\n\n"
+            yield "data: [DONE]\n\n"
+        except httpx.TimeoutException:
+            yield f"data: {json.dumps({'type': 'error', 'message': 'AI 서버 응답 타임아웃'}, ensure_ascii=False)}\n\n"
+            yield "data: [DONE]\n\n"
+        except Exception as e:
+            logger.error(f"[stream] backend forward 예외: {e}")
+            yield f"data: {json.dumps({'type': 'error', 'message': str(e)}, ensure_ascii=False)}\n\n"
+            yield "data: [DONE]\n\n"
 
     async def _fetch_leader_style_hints(self, document_id: int) -> Optional[Dict[str, Any]]:
         """문서의 팀장 누적 스타일에서 format_hints / pdf_style_hint 생성.

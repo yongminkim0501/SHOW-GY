@@ -100,6 +100,9 @@ class UserService:
         # secure=False: 개발 환경(HTTP localhost)에서 쿠키 정상 동작 보장
         # 운영(HTTPS) 배포 시 ENV=production 체크 후 secure=True로 전환
         _secure = settings.ENV == "production"
+        # 운영 시 .show-gy.com 으로 도메인 명시 — www / api 서브도메인 간 쿠키 공유
+        # (명시 안 하면 응답 호스트(api.show-gy.com)에만 박혀서 일부 환경에서 새 쿠키 미반영)
+        _cookie_kwargs = {"domain": ".show-gy.com"} if _secure else {}
         response.set_cookie(
             key="access_token",
             value=access_token,
@@ -107,6 +110,7 @@ class UserService:
             secure=_secure,
             samesite="lax",
             max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+            **_cookie_kwargs,
         )
         response.set_cookie(
             key="refresh_token",
@@ -115,6 +119,7 @@ class UserService:
             secure=_secure,
             samesite="lax",
             max_age=settings.REFRESH_TOKEN_EXPIRE_MINUTES * 60,
+            **_cookie_kwargs,
         )
 
         return UserLoginResponse(

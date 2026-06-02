@@ -3,7 +3,7 @@ import traceback
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Query, UploadFile, File, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from api.v1.depends import get_chatbot_service, get_current_user, get_document_service, get_ban_repo
 from models import User
@@ -54,6 +54,7 @@ async def call_chatbot_unified(
             topic_id=request.topic_id,
             negative_id=request.negative_id,
             input_docs=request.input_docs,
+            input_docs_kind=request.input_docs_kind,
             **ctx,  # style_profile / ban_word_list / ban_context / team_rule
         )
     except Exception as e:
@@ -72,6 +73,64 @@ async def call_chatbot_unified(
                 "title": "",
             },
         )
+
+# ---------------------------------------------------------------------------
+# 스트림 엔드포인트 — Server-Sent Events 로 토큰 단위 응답
+# 프론트가 호출하는 경로: POST /api/v1/chatbot/call/chatbot-stream/{document_id}
+# ---------------------------------------------------------------------------
+@router.post("/call/chatbot-stream/{document_id}")
+async def call_chatbot_stream(
+    document_id: str,
+    request: ChatbotCallRequest,
+    chatbot_service: ChatBotService = Depends(get_chatbot_service),
+    ban_repo: BanRepository = Depends(get_ban_repo),
+    current_user: User = Depends(get_current_user),
+    session_id: str | None = Query(None, description="기존 대화 세션 ID (없으면 새로 생성)"),
+):
+    """동일 입력 스키마. AI 의 SSE 토큰 스트림을 그대로 frontend 로 forward."""
+    ctx = await chatbot_service.hydrate_request_context(
+        ban_repo=ban_repo,
+        document_id=document_id,
+        style_profile=request.style_profile,
+        ban_word_list=request.ban_word_list,
+        ban_context=request.ban_context,
+        team_rule=request.team_rule,
+    )
+
+    async def event_generator():
+        try:
+            async for chunk in chatbot_service.process_chatbot_call_stream(
+                action=request.action,
+                user_id=current_user.user_id,
+                document_id=document_id,
+                session_id=session_id,
+                query=request.query or "",
+                document_html=request.document or "",
+                delta_document=request.delta_document,
+                json_document=request.json_document,
+                topic_id=request.topic_id,
+                negative_id=request.negative_id,
+                input_docs=request.input_docs,
+                input_docs_kind=request.input_docs_kind,
+                **ctx,
+            ):
+                yield chunk
+        except Exception as e:
+            import json as _json
+            logger.error(f"[chatbot/call/chatbot-stream] 예외: {type(e).__name__}: {e}\n{traceback.format_exc()}")
+            yield f"data: {_json.dumps({'type': 'error', 'message': str(e)}, ensure_ascii=False)}\n\n"
+            yield "data: [DONE]\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
+    )
+
 
 '''
 # ---------------------------------------------------------------------------
