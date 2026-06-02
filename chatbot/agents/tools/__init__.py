@@ -11,17 +11,23 @@ chat-first 정책: dispatcher LLM 이 자유 발화를 직접 응답하고, 도�
 from chatbot.agents.tools.reject_out_of_scope_tool import reject_out_of_scope_tool
 from chatbot.agents.tools.apply_last_suggestion_tool import apply_last_suggestion_tool
 from chatbot.agents.tools.apply_leader_style_tool import apply_leader_style_tool
+from chatbot.agents.tools.apply_input_docs_tool import apply_input_docs_tool
 from chatbot.agents.tools.diff_summary_tool import diff_summary_tool
 from chatbot.agents.tools.qa_tool import qa_tool
 from chatbot.agents.tools.restore_markdown_format_tool import restore_markdown_format_tool
+from chatbot.agents.tools.external_search_tool import external_search_tool
+from chatbot.agents.tools.undo_apply_tool import undo_apply_tool
 
 
 TOOLS = [
     apply_last_suggestion_tool,
     apply_leader_style_tool,
+    apply_input_docs_tool,
     diff_summary_tool,
     qa_tool,
     restore_markdown_format_tool,
+    external_search_tool,
+    undo_apply_tool,
     reject_out_of_scope_tool,
 ]
 

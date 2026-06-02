@@ -749,6 +749,9 @@ async def chatbot_request(db, redis_client, request: ChatRequest):
         # 챗봇 입력창에 첨부한 참고 문서 텍스트 (이미 backend 가 추출 완료)
         "input_docs": getattr(request, "input_docs", None) or "",
         "input_docs_check": bool(getattr(request, "input_docs", None)),
+        "input_docs_kind": getattr(request, "input_docs_kind", None) or "",
+        # 양식 정보 보존용 — Quill 에디터의 raw HTML (헤딩/리스트 attribute 포함). undo/diff 백업에 사용.
+        "document_raw": getattr(request, "document", None) or "",
     }
     final_state = await langgraph_app.ainvoke(initial_state, config=config)
 
@@ -768,3 +771,175 @@ async def chatbot_request(db, redis_client, request: ChatRequest):
         message=None,
         title=state_data.get("ai_generated_title") if isinstance(state_data, dict) else None,
     )
+
+
+async def chatbot_request_stream(db, redis_client, request: ChatRequest):
+    """SSE 스트림 모드 — dispatcher_agent 노드의 LLM 토큰을 단위로 yield + final state 마지막.
+
+    프론트엔드 UX: "생각 중..." 대신 토큰 단위로 메시지가 채워지는 ChatGPT/Claude 형태.
+
+    yield 형식:
+      {"type": "token", "text": "안"}              ← dispatcher LLM 토큰
+      {"type": "tool",  "name": "apply_last_..."}  ← 도구 호출 시작 (UX 표시용)
+      {"type": "final", "response_type": "...", "data": {...}}  ← 최종 state
+    """
+    import time
+    from chatbot.metrics import track_action, track_workflow_node
+    from chatbot.handlers.simple_handlers import extract_text_from_delta
+
+    config = {
+        "configurable": {
+            "thread_id": request.thread_id or "",
+            "redis_client": redis_client,
+            "db": db,
+        }
+    }
+
+    if not request.action:
+        raise ActionError()
+
+    track_action(request.action)
+    _start = time.time()
+
+    document_text = extract_text_from_delta(request.delta_document) or (request.document or "")
+    if request.delta_document:
+        html_list = _delta_to_sentence_tree(request.delta_document)
+    elif request.json_document:
+        html_list = request.json_document
+    else:
+        html_list = []
+
+    initial_state = {
+        "query": request.query or "",
+        "document": document_text,
+        "html_list": html_list,
+        "messages": [HumanMessage(content=request.query or "")],
+        "action": request.action,
+        "response_type": "",
+        "final_response": None,
+        "selected_topic_id": getattr(request, "selected_topic_id", "") or "",
+        "selected_negative_id": getattr(request, "selected_negative_id", "") or "",
+        "style_profile": getattr(request, "style_profile", None) or "",
+        "ban_word_list": getattr(request, "ban_word_list", None) or [],
+        "ban_context": getattr(request, "ban_context", None),
+        "team_rule": getattr(request, "team_rule", None) or {},
+        "dispatcher_iterations": 0,
+        "input_docs": getattr(request, "input_docs", None) or "",
+        "input_docs_check": bool(getattr(request, "input_docs", None)),
+        "input_docs_kind": getattr(request, "input_docs_kind", None) or "",
+        # 양식 정보 보존용 — Quill 에디터의 raw HTML (헤딩/리스트 attribute 포함). undo/diff 백업에 사용.
+        "document_raw": getattr(request, "document", None) or "",
+    }
+
+    final_state_values = None
+
+    # 사용자에게 노출할 LangGraph 노드 화이트리스트.
+    # astream_events 는 내부 runnable 까지 모두 발화하므로 노드명으로 필터.
+    EXPOSED_NODES = {
+        "filtering",          # 금칙어 입력 필터
+        "domain_guard",       # 도메인/주제 가드
+        "style_intent",       # 팀장 스타일 의도 감지
+        "tool_node",          # 도구 실행 컨테이너 (개별 도구는 on_tool_start 로 별도 노출)
+        "unified_response_node",  # 응답 종합
+        "ban_check",          # 금칙어 후처리
+    }
+    started_steps: dict[str, float] = {}  # key → start_time (elapsed_ms 계산용)
+
+    def _emit_step_done(key: str):
+        """start_time 이 기록된 step 의 elapsed_ms 계산해 done 이벤트 생성."""
+        start_t = started_steps.get(key)
+        if start_t is None:
+            return {"type": "step", "key": key, "state": "done"}
+        elapsed_ms = int((time.time() - start_t) * 1000)
+        return {"type": "step", "key": key, "state": "done", "elapsed_ms": elapsed_ms}
+
+    try:
+        async for event in langgraph_app.astream_events(initial_state, config=config, version="v2"):
+            kind = event.get("event")
+            ev_name = event.get("name", "") or ""
+
+            # dispatcher_agent 노드의 LLM 토큰만 사용자에게 stream
+            if kind == "on_chat_model_stream":
+                node = (event.get("metadata") or {}).get("langgraph_node", "")
+                if node != "dispatcher_agent":
+                    continue
+                chunk = (event.get("data") or {}).get("chunk")
+                content = getattr(chunk, "content", None) if chunk else None
+                # content 는 모델/streaming 모드에 따라 다양한 형태:
+                #  - str (ChatOpenAI, ChatGoogleGenerativeAI 일반)
+                #  - list[dict] (Anthropic bind_tools 시 — [{"type":"text","text":"..."}])
+                #  - list[str] (드물게)
+                text_out = ""
+                if isinstance(content, str):
+                    text_out = content
+                elif isinstance(content, list):
+                    parts = []
+                    for blk in content:
+                        if isinstance(blk, dict):
+                            t = blk.get("type")
+                            if t == "text" and isinstance(blk.get("text"), str):
+                                parts.append(blk["text"])
+                        elif isinstance(blk, str):
+                            parts.append(blk)
+                    text_out = "".join(parts)
+                if text_out:
+                    yield {"type": "token", "text": text_out}
+
+            # LangGraph 노드 진입/종료 → step 카드 (elapsed_ms 포함)
+            elif kind == "on_chain_start" and ev_name in EXPOSED_NODES:
+                if ev_name not in started_steps:
+                    started_steps[ev_name] = time.time()
+                    yield {"type": "step", "key": ev_name, "state": "start"}
+            elif kind == "on_chain_end" and ev_name in EXPOSED_NODES:
+                yield _emit_step_done(ev_name)
+
+            # dispatcher_agent 진입/종료 도 동일 인터페이스로 (LLM 생각 단계 표시용)
+            elif kind == "on_chain_start" and ev_name == "dispatcher_agent":
+                if ev_name not in started_steps:
+                    started_steps[ev_name] = time.time()
+                    yield {"type": "step", "key": "dispatcher_agent", "state": "start"}
+            elif kind == "on_chain_end" and ev_name == "dispatcher_agent":
+                yield _emit_step_done("dispatcher_agent")
+
+            # 도구 호출 시작/종료 — UX 표시용 (도구명을 그대로 key 로)
+            elif kind == "on_tool_start":
+                tool_name = ev_name
+                if tool_name:
+                    started_steps[tool_name] = time.time()
+                    yield {"type": "step", "key": tool_name, "state": "start"}
+                    # 레거시 호환 (frontend 가 type='tool' 도 받음)
+                    yield {"type": "tool", "name": tool_name}
+            elif kind == "on_tool_end":
+                tool_name = ev_name
+                if tool_name:
+                    yield _emit_step_done(tool_name)
+    except Exception as e:
+        logger.error(f"[stream] astream_events 실패: {e}")
+        yield {"type": "error", "message": str(e)}
+
+    # 최종 state 가져오기 (체크포인트에서)
+    try:
+        snap = await langgraph_app.aget_state(config)
+        final_state_values = snap.values if snap else None
+    except Exception as e:
+        logger.warning(f"[stream] aget_state 실패: {e}")
+
+    track_workflow_node(f"action_{request.action}_stream", time.time() - _start)
+
+    if isinstance(final_state_values, dict):
+        response_type = final_state_values.get("response_type", "general_chat") or "general_chat"
+        # LangChain Message 객체(HumanMessage/AIMessage/ToolMessage)는 JSON 직렬화 안 됨 → frontend 가 쓸 일 없는 키 제거
+        state_data = {
+            k: v for k, v in final_state_values.items()
+            if k not in ("messages", "ban_context")  # ban_context 도 pydantic 객체일 수 있음
+        }
+    else:
+        response_type = "general_chat"
+        state_data = {}
+
+    yield {
+        "type": "final",
+        "response_type": response_type,
+        "data": state_data,
+        "title": state_data.get("ai_generated_title") if isinstance(state_data, dict) else None,
+    }

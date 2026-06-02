@@ -34,6 +34,7 @@ async def apply_leader_style_tool(
     """
     query = state.query or ""
     document = state.document or ""
+    backup_for_undo = getattr(state, "document_raw", "") or document
     style_profile = state.style_profile or ""
     style_directive = state.style_directive or ""
     ban_context = state.ban_context
@@ -79,7 +80,7 @@ async def apply_leader_style_tool(
             "final_response": explain,
             "revised_document": revised,
             # diff_summary_tool 이 "방금 뭐 바꿨어?" 응답하려면 적용 *전* 본문이 필요.
-            "previous_document": document,
+            "previous_document": backup_for_undo,
         },
         goto="unified_response_node",
     )

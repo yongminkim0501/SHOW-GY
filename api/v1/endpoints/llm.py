@@ -10,7 +10,7 @@ from fastapi.responses import StreamingResponse
 
 from api.v1.depends import get_db_session, get_redis_client
 
-from chatbot.sevice import chatbot_request, chatbot_editor_request, resolve_request_mode
+from chatbot.sevice import chatbot_request, chatbot_request_stream, chatbot_editor_request, resolve_request_mode
 
 from schemas.schema import LLMResponse, ChatRequest
 
@@ -97,15 +97,24 @@ async def llm_request(
     이 부분 type으로 나눠서 출력 해야함 -> 차라리 직렬화를 시켜서 넘기는 게 나을 수도?
     """
     async def stream_generator():
-        # chatbot_request가 이제는 'async for'가 가능한 AsyncGenerator여야 합니다.
-        async for event in chatbot_request(request=request, redis_client=redis_client, db=db):
-            # event는 {'type': 'token', 'text': '안녕'} 같은 dict 형태라고 가정
-            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
-
-        # 마지막에 스트림 종료를 알리는 신호 (선택 사항)
+        try:
+            async for event in chatbot_request_stream(request=request, redis_client=redis_client, db=db):
+                # default=str — pydantic / LangChain 객체 같이 직렬화 불가한 값은 repr 으로 fallback (final 누락 방지)
+                yield f"data: {json.dumps(event, ensure_ascii=False, default=str)}\n\n"
+        except Exception as e:
+            logger.error(f"[stream] generator 예외: {e}")
+            yield f"data: {json.dumps({'type': 'error', 'message': str(e)}, ensure_ascii=False)}\n\n"
         yield "data: [DONE]\n\n"
 
-    return StreamingResponse(stream_generator(), media_type="text/event-stream")
+    return StreamingResponse(
+        stream_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",  # nginx/proxy 버퍼링 차단
+            "Connection": "keep-alive",
+        },
+    )
 
 
 # ── Evaluator: Document Profile ──

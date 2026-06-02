@@ -32,6 +32,7 @@ async def apply_last_suggestion_tool(
         query: 사용자 후속 요청.
     """
     document = state.document or ""
+    backup_for_undo = getattr(state, "document_raw", "") or document
     history = state.messages or []
     result = await simple_handlers.handle_apply_last_suggestion(query, document, history=history)
     data = (result or {}).get("data") or {}
@@ -57,7 +58,7 @@ async def apply_last_suggestion_tool(
             "final_response": explain,
             "revised_document": revised,
             # diff_summary_tool 이 "방금 뭐 바꿨어?" 응답하려면 적용 *전* 본문이 필요.
-            "previous_document": document,
+            "previous_document": backup_for_undo,
         },
         goto="unified_response_node",
     )

@@ -8,7 +8,7 @@
 import logging
 from typing import Any, Optional
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
-from langchain_core.messages import BaseMessage
+from langchain_core.messages import BaseMessage, HumanMessage, AIMessage, ToolMessage
 from chatbot.config.model_router import get_chat_model
 from chatbot.config.llm import fast_model
 
@@ -83,6 +83,22 @@ _HISTORY_MAX_TURNS = 6
 _HISTORY_MAX_CHARS = 3000
 
 
+def _extract_text(content) -> str:
+    """BaseMessage.content 가 str / list[dict] / list[str] 모두 처리해서 text 만 추출."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for blk in content:
+            if isinstance(blk, dict):
+                if blk.get("type") == "text" and isinstance(blk.get("text"), str):
+                    parts.append(blk["text"])
+            elif isinstance(blk, str):
+                parts.append(blk)
+        return "".join(parts)
+    return ""
+
+
 def slice_recent_messages(
     messages: Optional[list[BaseMessage]],
     max_turns: int = _HISTORY_MAX_TURNS,
@@ -90,7 +106,11 @@ def slice_recent_messages(
 ) -> list[BaseMessage]:
     """최근 N턴 슬라이딩 윈도우 + 문자 수 budget. 오래된 것부터 잘라낸다.
 
-    토큰 단위가 아니라 문자 수로 근사 — 한글 기준 안전 마진. 정확한 토큰 관리는 다음 단계.
+    Anthropic 호환 안전 모드:
+      - ToolMessage(tool_result) 는 제외 — 짝맞춤 위험 원천 차단
+      - AIMessage 의 tool_calls 가 있는 경우도 제외 — 짝맞춤 위험 원천 차단
+      - content 가 list[dict] (Anthropic streaming) 인 경우도 text 만 추출해 유지
+      - HumanMessage 와 텍스트만 가진 AIMessage 만 통과
     """
     if not messages:
         return []
@@ -98,13 +118,25 @@ def slice_recent_messages(
     total = 0
     out: list[BaseMessage] = []
     for m in reversed(sliced):
-        content = getattr(m, "content", "")
-        if not isinstance(content, str):
+        # tool 관련 메시지는 통째로 스킵 (Anthropic messages.X tool_use/tool_result 짝맞춤 오류 방지)
+        if isinstance(m, ToolMessage):
             continue
-        if total + len(content) > max_chars:
+        if isinstance(m, AIMessage) and (getattr(m, "tool_calls", None) or []):
+            continue
+        text = _extract_text(getattr(m, "content", ""))
+        if not text:
+            continue
+        if total + len(text) > max_chars:
             break
-        out.append(m)
-        total += len(content)
+        # text 만 가진 새 메시지로 정규화 (list-content 도 str 로 통일)
+        if isinstance(m, HumanMessage):
+            out.append(HumanMessage(content=text))
+        elif isinstance(m, AIMessage):
+            out.append(AIMessage(content=text))
+        else:
+            # SystemMessage 등은 그대로
+            out.append(m)
+        total += len(text)
     return list(reversed(out))
 
 
@@ -392,6 +424,64 @@ apply_last_explain_prompt = ChatPromptTemplate.from_messages([
 ])
 
 
+apply_failure_guidance_prompt = ChatPromptTemplate.from_messages([
+    ("system", """너는 문서 편집을 도와주는 어시스턴트야. 방금 사용자가 직전 제안을 문서에 적용해 달라고 했는데 시스템 문제로 실패했어.
+사용자에게 한국어로 친근하게 가이드해.
+
+[출력 형식 — 엄격히 준수]
+1) 첫 줄: 실패 사실을 짧게 인정 (1문장, '죄송합니다' 같은 사과 톤).
+2) 빈 줄.
+3) "좀 더 구체적으로 알려주시면 다시 시도해 볼게요:" 또는 비슷한 안내.
+4) 불릿 3개 — 사용자의 원래 요청과 문서 내용에 *맞춤형* 으로, 더 구체적이거나 다른 각도로 다시 요청할 수 있는 *예시 문장* 형태. 각 불릿은 '- "..." ' 식의 직접 인용 형태로.
+
+[예시 — 사용자가 "문서 전체를 개조식으로 바꿔줘" 요청 후 실패한 경우]
+이 부분을 적용하는 데 문제가 있었어요.
+
+좀 더 구체적으로 알려주시면 다시 시도해 볼게요:
+- "1단계 부분만 개조식으로 바꿔줘"
+- "기대 효과 부분만 항목별로 정리해줘"
+- "현재 서술형 단락을 짧은 항목 3개로 나눠줘"
+
+[규칙]
+- 불릿 예시는 반드시 사용자의 query 와 문서 맥락을 반영. 일반론 금지.
+- 마크다운 헤더(#), 별표 강조 금지. 평문 + 불릿만.
+- 4문장 이내, 짧고 명확하게.
+"""),
+    ("human", "[현재 문서 일부]\n{document}\n\n[사용자 원래 요청]\n{query}\n\n[실패 사유]\n{reason}\n\n위 컨텍스트에 맞춰 가이드 메시지를 작성해."),
+])
+
+
+async def _make_apply_failure_guidance(
+    reason: str,
+    query: str,
+    document: str,
+    history: Optional[list[BaseMessage]],
+) -> str:
+    """apply_last 실패 시 사용자에게 줄 맞춤 가이드를 LLM 으로 생성.
+    실패해도 안전한 fallback 문구 반환 — 절대 raise 하지 않음."""
+    try:
+        # 가벼운 모델로 (가이드는 짧고 빠르면 됨)
+        chain = apply_failure_guidance_prompt | get_chat_model("default_fast", temperature=0.4)
+        resp = await chain.ainvoke({
+            "query": (query or "")[:300],
+            "document": (document or "")[:1500],
+            "reason": reason,
+        })
+        text = _llm_text(resp)
+        if text:
+            return text
+    except Exception as e:
+        logger.warning(f"apply 실패 가이드 생성 실패: {e}")
+    # 정적 fallback (LLM 까지 실패한 최후의 케이스)
+    return (
+        f"{reason}.\n\n"
+        "좀 더 구체적으로 알려주시면 다시 시도해 볼게요:\n"
+        "- 어떤 부분(섹션/단락) 만 바꿀지 짚어 주세요\n"
+        "- 어떤 톤/형식으로 바꿀지 알려주세요 (예: '서술형으로', '개조식으로')\n"
+        "- 적용 전에 제가 먼저 제안 드릴까요?"
+    )
+
+
 async def handle_apply_last_suggestion(
     query: str,
     document_text: str,
@@ -420,7 +510,7 @@ async def handle_apply_last_suggestion(
     if not document_text or len(document_text.strip()) < _MIN_DOC_FOR_QA:
         return _success("exception", "적용을 위해서는 문서 내용이 필요합니다.")
     if not history:
-        # 직전 제안이 없는 상태에서 '적용해줘' 들어오면 사용자에게 안내.
+        # 직전 제안이 없는 상태에서 '적용해줘' 들어오면 사용자에게 안내 (정적 — history 없어 LLM 가이드 못 만듦).
         return _success(
             "exception",
             "이전 대화에서 적용할 제안을 찾지 못했습니다. 먼저 보완할 부분을 요청해 주세요.",
@@ -439,14 +529,23 @@ async def handle_apply_last_suggestion(
         revised_text = _llm_text(resp)
     except Exception as e:
         logger.error(f"apply_last revised 생성 실패: {e}")
-        return _success("exception", "문서 적용 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.")
+        guidance = await _make_apply_failure_guidance(
+            reason="문서 적용 중 시스템 오류가 발생했습니다",
+            query=query,
+            document=truncated_doc,
+            history=history_slice,
+        )
+        return _success("exception", guidance)
 
     # 안전 가드: LLM 이 거부하거나 빈 응답을 줄 경우 원문 유지 + 안내.
     if not revised_text or revised_text.strip() == truncated_doc.strip():
-        return _success(
-            "exception",
-            "직전 제안을 문서에 반영할 명확한 위치를 찾지 못했습니다. 더 구체적으로 알려 주세요.",
+        guidance = await _make_apply_failure_guidance(
+            reason="직전 제안을 문서에 반영할 명확한 위치를 찾지 못했습니다",
+            query=query,
+            document=truncated_doc,
+            history=history_slice,
         )
+        return _success("exception", guidance)
 
     explain_text = ""
     try:

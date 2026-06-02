@@ -36,6 +36,38 @@ def _current_turn_messages(messages: list) -> list:
     return list(messages[last_human_idx:])
 
 
+import json
+import re
+
+# dispatcher 가 평가/약점 응답 시 추가하는 마커 — frontend 에 노출 전 추출 + 제거.
+_FEEDBACK_MARKER_RE = re.compile(r"⟦FEEDBACK⟧\s*(\[.*?\])\s*⟦/FEEDBACK⟧", re.DOTALL)
+
+
+def _extract_feedback_items(text: str) -> tuple[str, list[dict]]:
+    """응답 텍스트에서 ⟦FEEDBACK⟧ ... ⟦/FEEDBACK⟧ 마커를 찾아 JSON 파싱 후 제거.
+    반환: (마커 제거된 텍스트, feedback_items 리스트). 마커 없거나 파싱 실패하면 ([], 원문 텍스트)."""
+    if not text:
+        return text, []
+    m = _FEEDBACK_MARKER_RE.search(text)
+    if not m:
+        return text, []
+    json_str = m.group(1)
+    try:
+        items = json.loads(json_str)
+        if not isinstance(items, list):
+            return text, []
+        # 안전 가드: 각 항목이 dict 이고 sentence/reason 필드가 있는지 확인
+        items = [
+            {"sentence": str(it.get("sentence", "")), "reason": str(it.get("reason", ""))}
+            for it in items if isinstance(it, dict)
+        ]
+        items = [it for it in items if it["sentence"]]
+    except Exception:
+        return text, []
+    cleaned = (text[: m.start()] + text[m.end():]).rstrip()
+    return cleaned, items
+
+
 async def unified_response_node(state: LangGraphState) -> dict:
     # 1) 도구가 Command 로 이미 세팅한 경우 그대로 사용
     if state.response_type:
@@ -51,13 +83,30 @@ async def unified_response_node(state: LangGraphState) -> dict:
     for m in reversed(current_turn):
         if isinstance(m, AIMessage):
             content = m.content
-            text = content.strip() if isinstance(content, str) else ""
+            # Anthropic streaming 시 content 가 list[dict] 형태일 수 있어 text 만 추출
+            if isinstance(content, str):
+                text = content.strip()
+            elif isinstance(content, list):
+                parts = []
+                for blk in content:
+                    if isinstance(blk, dict) and blk.get("type") == "text" and isinstance(blk.get("text"), str):
+                        parts.append(blk["text"])
+                    elif isinstance(blk, str):
+                        parts.append(blk)
+                text = "".join(parts).strip()
+            else:
+                text = ""
             tool_calls = getattr(m, "tool_calls", None) or []
             if text and not tool_calls:
-                return {
+                # 평가/약점 응답 시 dispatcher 가 ⟦FEEDBACK⟧ 마커를 추가했을 수 있음 — 추출 + 제거.
+                cleaned_text, feedback_items = _extract_feedback_items(text)
+                update = {
                     "response_type": "general_chat",
-                    "final_response": text,
+                    "final_response": cleaned_text,
                 }
+                if feedback_items:
+                    update["feedback_items"] = feedback_items
+                return update
             break
 
     # 3) 현재 턴 안 ToolMessage (즉시응답형 도구 결과) — dispatcher 가 후속 응답을

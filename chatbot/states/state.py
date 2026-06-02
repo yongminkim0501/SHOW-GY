@@ -37,6 +37,7 @@ class LangGraphState(BaseModel):
 
     input_docs_check : bool = Field(default=False)
     input_docs : str = Field(default="")
+    input_docs_kind : str = Field(default="")  # 'template' | 'content' | '' — frontend 첨부 시 사용자가 선택
     document : str = Field(default="")  # 원본 HTML (sevice.py:initial_state가 채움. state_exchange_node가 fallback으로 사용)
 
     input_check : bool = Field(default=False)
@@ -63,12 +64,14 @@ class LangGraphState(BaseModel):
     final_edit_response : Any = Field(default=None)  # 편집 서브그래프 결과 유지용 (스키마에 없으면 LangGraph 병합 시 무시됨)
     removed_sentences : list[str] = Field(default_factory=list)  # 편집 시 삭제된 문장 목록 (백엔드에서 Delta 서지컬 삭제용)
     reference_sources : list[dict] = Field(default_factory=list)  # 검색 엔진 결과 (참고자료 탭용)
+    feedback_items : list[dict] = Field(default_factory=list)  # dispatcher 평가/약점 응답에서 추출한 항목 (피드백 탭용)
 
     # 🆕 통합 LangGraph 추가 필드
     domain_in_scope: bool = False        # domain_guard 판정 결과
     dispatcher_iterations: int = 0       # dispatcher_agent ⇌ tool_node 루프 안전 카운터 (max=5). iteration_count 와는 별도
     revised_document: str = ""           # apply_last_suggestion_tool 결과. frontend Quill 에 통째 적용
     previous_document: str = ""          # apply 직전의 본문 백업 (diff_summary_tool 용)
+    document_raw: str = ""               # apply 백업/undo 용 — frontend 가 보낸 원본 HTML (양식 정보 포함). state.document 는 plaintext 라 양식 손실됨
 
     class Config:
         arbitrary_types_allowed = True

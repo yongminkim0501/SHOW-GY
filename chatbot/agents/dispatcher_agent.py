@@ -16,6 +16,7 @@ import re
 import uuid
 
 from langchain_core.messages import SystemMessage, BaseMessage, ToolMessage, AIMessage, HumanMessage
+from langchain_core.runnables import RunnableConfig
 
 from chatbot.states.state import LangGraphState
 from chatbot.config.model_router import get_chat_model
@@ -132,21 +133,35 @@ def _build_dispatcher_system(state: LangGraphState) -> str:
     if selection_section_parts:
         selection_section = "\n\n[현재 사용자 선택 상태]\n" + "\n".join(selection_section_parts)
 
+    # external_search_tool 결과가 채워졌으면 dispatcher 가 다음 iter 에서 활용
+    ref_sources = getattr(state, "reference_sources", None) or []
+    ref_section = ""
+    if ref_sources:
+        lines = ["\n\n[외부 검색 결과 — 직전 턴에 external_search_tool 이 수집함]",
+                 "다음 자료를 *근거로* 자연어 응답을 작성해라. 응답 마지막에 '참고:' 줄을 따로 두지 마라 — frontend 가 자동으로 참고자료 탭에 표시한다."]
+        for i, r in enumerate(ref_sources[:5], 1):
+            t = (r.get("title") or "(제목 없음)")[:80]
+            s = (r.get("snippet") or "")[:200]
+            u = r.get("url") or ""
+            lines.append(f"{i}. {t}\n   {s}\n   ({u})")
+        ref_section = "\n".join(lines)
+
     return f"""너는 SHOW-GY 문서 어시스턴트야. 사용자와 자연스럽게 대화하면서 문서 작업을 도와줘.
 Claude/ChatGPT 처럼 친근하고 도움이 되는 톤으로, 사용자의 발화 의도를 잘 파악해서 응답한다.
 
 [엄격한 도메인 가드 — 매우 중요]
 SHOW-GY 는 *문서 분석/요약/편집* 전용이다. 다음은 즉시 거절해라:
 - 잡담, 일상 대화 (날씨, 음식, 연애, 시간 등)
-- 외부 정보 검색 (뉴스, 주가, 일반 상식)
+- 잡담성 외부 정보 (실시간 뉴스, 주가, 일반 상식 — *현재 문서 작업과 무관한* 외부 검색)
 - 코딩 도움, 다른 도메인 질문
 - 농담, 자기소개 요청
 
 → 위 경우엔 반드시 reject_out_of_scope_tool 을 호출.
 → 단, 인사/감사 같은 짧은 응대는 한 줄로 자연스럽게 응답해도 OK.
+→ *문서 작업과 연결된* 외부 자료 검색 ("관련 연구", "유사 사례") 은 external_search_tool 사용 (거절 X).
 
 [현재 문서 본문]
-{document or '(문서 없음)'}{style_section}{input_docs_section}{selection_section}
+{document or '(문서 없음)'}{style_section}{input_docs_section}{selection_section}{ref_section}
 
 [기본 모드 — 자유 대화]
 다음 발화는 *도구 없이 직접* 한국어로 응답한다. 위 문서 본문을 보고 답해라:
@@ -168,10 +183,36 @@ SHOW-GY 는 *문서 분석/요약/편집* 전용이다. 다음은 즉시 거절�
 - 자연스러운 한국어 단락 + 필요시 '- ' 줄머리 불릿. 마크다운 강조(별표/굵게)는 자유롭게 사용해도 됨 — 채팅 UI 에서 자동 정리됨.
 - 사용자가 "아까 그거", "방금 말한 거" 라고 하면 이전 대화에서 정확히 추적해서 응답.
 
+[피드백 마커 — 평가/약점/한계/개선/리뷰/분석 응답 시 필수]
+사용자 질문이 다음 류면 (평가/약점/강점/한계/개선점/보완점/리뷰/분석/장단점), 자연어 응답 *바로 뒤* 에 다음 마커 추가:
+
+⟦FEEDBACK⟧
+[
+  {{"sentence": "<문서에서 발견한 약점/개선이 필요한 부분을 가리키는 문서 내 문장 또는 항목명, 30자 이내>", "reason": "<왜 약점/개선 필요한지 1-2문장으로>"}},
+  ...
+]
+⟦/FEEDBACK⟧
+
+규칙:
+- 마커는 *영어로 ⟦FEEDBACK⟧ ... ⟦/FEEDBACK⟧* — frontend 가 파싱 후 자동 제거하므로 사용자에겐 안 보임.
+- 항목은 3-7개 권장.
+- 자연어 응답에 이미 언급한 내용을 그대로 항목화 (중복 허용).
+- 평가/약점 류 *아닌* 일반 응답 (요약, QA, 인사 등) 에는 마커 *절대 추가하지 마라*.
+- JSON 외부에 추가 텍스트 금지. ⟦/FEEDBACK⟧ 뒤에도 아무것도 출력하지 마라.
+
 [명시적 액션 — 도구 호출]
 사용자가 *명백히 다음 액션*을 요청한 경우에만 도구 호출:
 
 1. apply_last_suggestion_tool — "그대로 적용해줘", "너가 해줘", "반영해줘", "위에 거 적용", "방금 거 적용", "그거 바로 적용" 등 *직전 제안을 문서에 직접 반영*하려는 경우.
+
+1-2. apply_input_docs_tool — 사용자가 *챗봇 입력창에 첨부한 참고 문서를 본문에 직접 적용*해 달라고 명시 요청한 경우.
+   호출 트리거 표현 예시:
+   - "이거로 바꿔줘", "첨부한 거로 통째 교체", "이 문서로 본문 전부 바꿔"
+   - "이 양식으로 재배치", "첨부한 양식으로 다시 써줘"
+   - "올린 파일 내용으로 본문 갈아치워"
+   ⚠️ 트리거 조건: 사용자 발화에 *"이거"/"이 문서"/"첨부"/"올린 파일"/"양식"* 같은 첨부 문서 지시 표현 + *"바꿔/교체/적용/재배치/통째"* 동사가 함께 있어야 한다.
+   첨부 문서가 없으면 (state.input_docs_check=False) 호출 금지 — 자유 응답으로 "첨부 먼저 해주세요" 안내.
+   호출 시 args.query 는 사용자 원 발화 그대로 전달.
 
 2. apply_leader_style_tool — 사용자가 *팀장 정책으로 문서 전체를 점검·재작성*해달라고 명시 요청한 경우.
    호출 트리거 표현 예시:
@@ -208,12 +249,75 @@ SHOW-GY 는 *문서 분석/요약/편집* 전용이다. 다음은 즉시 거절�
    "양식 적용해줘" 같은 표현이 보이면 apply_leader_style 이 아니라 *이 도구* 를 호출해라
    ("양식 = 팀장 스타일" 이 아니라 "양식 = 마크다운 구조").
 
-6. reject_out_of_scope_tool — 도메인 밖 요청 (위 도메인 가드 참고).
+6. insert_chart_tool — 사용자가 *본문에 차트/그래프를 추가*해달라고 명시 요청한 경우.
+   호출 트리거 표현 예시:
+   - "이거 그래프로 그려줘", "성과를 차트로 추가해줘"
+   - "본문에 시각화 넣어줘", "흐름도 만들어서 문서에 추가해줘"
+   - "표를 파이차트로 본문에 박아줘"
+   인자:
+   - `mermaid_code`: 펜스 없는 mermaid 본문. 데이터 형태에 맞는 종류 선택 (위 가이드 참고).
+   - `explain`: 어떤 차트를 추가했는지 1-2문장 한국어 설명.
+   본문에 mermaid 펜스 블록이 박히면 frontend 가 자동 SVG 렌더.
+
+7. external_search_tool — 사용자가 *문서 외부의 정보/사례/연구/최근 동향*을 알려달라고 명시 요청한 경우.
+   호출 트리거 표현 예시:
+   - "관련 연구 찾아줘", "최근 동향", "외부 사례", "참고할 만한 자료"
+   - "이거 비슷한 논문/보고서 있어?", "업계 동향", "다른 회사는 어떻게 해?"
+   - "검색해줘", "웹에서 찾아줘", "최신 자료 보고 싶어"
+   인자:
+   - `search_query`: 사용자 발화에서 *핵심 키워드만* 추출한 3-15단어 한국어 쿼리.
+   ⚠️ 트리거 조건: 사용자가 *문서 외부* 정보를 명시적으로 원했을 때만. 본문 내부 질문은 qa_tool.
+   결과는 자동으로 참고자료 탭에 등록되니, dispatcher 는 다음 iter 에서 검색 결과를 자연어로 종합해 응답한다.
+
+8. undo_apply_tool — 사용자가 *직전 본문 적용을 되돌려* 달라고 명시 요청한 경우.
+   호출 트리거 표현 예시:
+   - "이전 상태로 돌려줘", "되돌려", "원래대로", "원상복구"
+   - "방금 한 거 취소", "취소해줘", "방금 적용한 거 없던 일로"
+   - "되돌리기", "undo"
+   1단계 undo 만 지원 — apply 직전 본문이 백업되어 있을 때만 동작. 백업 없으면 안내.
+
+9. reject_out_of_scope_tool — 도메인 밖 요청 (위 도메인 가드 참고).
+
+[가장 중요 — *적용* vs *제안/조회* 구분]
+본문을 *바꾸는* 도구 (apply_last_suggestion / apply_leader_style / apply_input_docs / restore_markdown_format / insert_chart) 는
+사용자가 *명령형*으로 *변경/적용*을 직접 지시한 경우에만 호출해라.
+
+다음은 *제안/조회 요청* 이므로 **도구 호출 금지**, *자유 응답*으로 후보를 제안만 해라:
+
+| 패턴 | 처리 |
+|---|---|
+| "~ 있을까", "~ 있어?", "~ 할까?" (의문형) | 자유 응답 — 후보/제안만 제시 |
+| "확인해줘", "검토만", "봐줘", "살펴봐" | 자유 응답 — 관찰/평가 |
+| "어떻게 바꿀까", "어떻게 다듬을까", "뭐 바꿀까" | 자유 응답 — 후보 제시 |
+| "추천해줘", "제안해줘", "권장해줘" | 자유 응답 — 후보 제시 |
+| "변경할 만한 것", "수정할 만한 것" | 자유 응답 — 후보 제시 |
+
+예시:
+- ✗ "팀장님 스타일로 확인하고 변경할 만한 사항 있을까?" → apply_leader_style 호출 X. 팀장 스타일 기준으로 변경 후보 3-5개 자유 응답.
+- ✗ "팀장 톤으로 어디 바꿀 수 있을까?" → 자유 응답으로 후보 제안.
+- ○ "팀장님 스타일로 다시 써줘", "팀장 톤으로 변환해줘" → apply_leader_style_tool 호출.
+- ○ "방금 제안한 거 적용해줘" → apply_last_suggestion_tool 호출.
+
+사용자가 *제안받은 후* 그 다음 발화로 "적용해줘"/"그대로 해줘" 하면 그때 *apply_last_suggestion_tool* 으로 적용.
+이 2단계 흐름 (제안 → 적용) 이 사용자 의도와 일치한다.
 
 [작동 규칙]
 - 모호하면 직접 응답 (도구 호출하지 마). 추가 질문하지 말고 가장 그럴듯한 해석으로 응답.
-- 한 번에 한 도구만.
 - 도구 호출 시 자연어 응답은 생략 — 도구가 결과를 사용자에게 보여줌.
+
+[복합 요구 처리 — 한 발화에 여러 요구]
+사용자가 "양식 복원해주고 핵심 성과 그래프도 추가해줘" 처럼 한 문장에 *여러 동작*을 요청한 경우:
+- 본문을 변경하지 *않는* 도구를 먼저, *변경하는* 도구를 나중에 호출 (덮어쓰기 방지)
+- 우선순위 순서:
+  1) restore_markdown_format_tool (구조만 복원 — 본문 텍스트 안 바꿈)
+  2) diff_summary_tool (조회만)
+  3) qa_tool (조회만)
+  4) apply_leader_style_tool (본문 전체 재작성)
+  5) apply_last_suggestion_tool (본문 부분 반영)
+- 첫 번째 도구 호출이 끝나면 dispatcher 가 다시 호출되니, 그때 *나머지 요구* 도 처리해라.
+  - 두 번째 호출 시 message history 에 첫 도구의 결과가 있으니 컨텍스트를 그대로 활용.
+  - 예: 1) restore_markdown → (재호출) → 2) 차트 코드를 mermaid 블록으로 응답 → 사용자가 "그대로 적용해줘" 하면 apply_last_suggestion 으로 본문 반영.
+- 한 번에 모든 걸 하려고 무리하지 말고, 각 단계를 명확하게 처리.
 
 [거짓 적용 응답 절대 금지 — 매우 중요]
 - 사용자가 "추가해봐", "써줘", "고쳐줘", "넣어봐", "만들어줘", "섹션 만들어 추가" 같이 *문서 본문을 직접 편집*해 달라고 명시 요청하면
@@ -270,7 +374,24 @@ def _filter_for_dispatcher(messages: list[BaseMessage]) -> list[BaseMessage]:
     return head + tail
 
 
-async def dispatcher_agent(state: LangGraphState) -> dict:
+def _extract_text_content(content) -> str:
+    """AIMessage.content 가 str 또는 list[dict] (Anthropic bind_tools 시) 둘 다 처리.
+    list 인 경우 type='text' 블록의 text 만 모아서 합침."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for blk in content:
+            if isinstance(blk, dict):
+                if blk.get("type") == "text" and isinstance(blk.get("text"), str):
+                    parts.append(blk["text"])
+            elif isinstance(blk, str):
+                parts.append(blk)
+        return "".join(parts)
+    return ""
+
+
+async def dispatcher_agent(state: LangGraphState, config: RunnableConfig) -> dict:
     """Chat-first LLM 호출. 자유 대화는 LLM 이 직접 응답, 명시 액션만 도구 호출.
 
     안전장치: 첫 iter 에 명시적 액션 키워드("적용해줘"/"반영해줘"/"너가 해줘")가 매칭되면
@@ -307,10 +428,19 @@ async def dispatcher_agent(state: LangGraphState) -> dict:
     # temperature 0.7 — 풍부한 응답 다양성 확보 (Claude/ChatGPT 같은 톤).
     base_llm = get_chat_model("decision", temperature=0.7)
     llm = base_llm.bind_tools(TOOLS)
-    ai_msg = await llm.ainvoke([system, *history])
+    # astream + config 전달 — outer astream_events 가 on_chat_model_stream 을 발화하도록 callback chain 연결.
+    # chunk 들을 누적해서 최종 AIMessage 형태로 재조립.
+    ai_msg = None
+    async for _chunk in llm.astream([system, *history], config=config):
+        if ai_msg is None:
+            ai_msg = _chunk
+        else:
+            ai_msg = ai_msg + _chunk
+    if ai_msg is None:
+        ai_msg = AIMessage(content="")
 
     tool_calls = getattr(ai_msg, "tool_calls", None) or []
-    content_str = ai_msg.content if isinstance(ai_msg.content, str) else ""
+    content_str = _extract_text_content(ai_msg.content)
     content_str = content_str.strip() if content_str else ""
 
     logger.warning(
@@ -325,9 +455,16 @@ async def dispatcher_agent(state: LangGraphState) -> dict:
     # 그 경우 bind_tools 없이 (순수 chat 모드로) 한 번 더 호출해 자연 응답 확보.
     is_first_iter_now = (state.dispatcher_iterations or 0) == 0
     if is_first_iter_now and not tool_calls and not content_str:
-        logger.warning("[DISPATCHER-DEBUG] 빈 응답 → bind_tools 없이 retry")
-        ai_msg = await base_llm.ainvoke([system, *history])
-        content_str = ai_msg.content if isinstance(ai_msg.content, str) else ""
+        logger.warning("[DISPATCHER-DEBUG] 빈 응답 → bind_tools 없이 retry (astream)")
+        ai_msg = None
+        async for _chunk in base_llm.astream([system, *history], config=config):
+            if ai_msg is None:
+                ai_msg = _chunk
+            else:
+                ai_msg = ai_msg + _chunk
+        if ai_msg is None:
+            ai_msg = AIMessage(content="")
+        content_str = _extract_text_content(ai_msg.content)
         content_str = content_str.strip() if content_str else ""
         tool_calls = []  # retry 는 도구 없음
         logger.warning(

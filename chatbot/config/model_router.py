@@ -110,10 +110,13 @@ def get_chat_model(task: str, temperature: float = 0.0):
     backend = get_task_backend(task)
     model_name = get_task_model_name(task, backend=backend)
 
+    # streaming=True — astream_events 가 on_chat_model_stream 토큰을 잡아 frontend SSE 로 흘려보냄.
+    # ainvoke() 도 내부적으로 streaming 사용하므로 호출부 변경 불필요.
     if backend == "groq":
         return ChatGroq(
             model=model_name,
             temperature=temperature,
+            streaming=True,
         )
 
     if backend == "gemini":
@@ -126,6 +129,7 @@ def get_chat_model(task: str, temperature: float = 0.0):
             model=model_name,
             temperature=temperature,
             google_api_key=api_key,
+            streaming=True,
         )
 
     if backend == "openai":
@@ -133,6 +137,7 @@ def get_chat_model(task: str, temperature: float = 0.0):
             model_name=model_name,
             temperature=temperature,
             api_key=settings.OPEN_AI_API_KEY,
+            streaming=True,
         )
 
     if backend == "anthropic":
@@ -148,6 +153,7 @@ def get_chat_model(task: str, temperature: float = 0.0):
             model=model_name,
             temperature=temperature,
             anthropic_api_key=settings.ANTHROPIC_API_KEY,
+            streaming=True,
         )
 
     if not settings.INTERNAL_MODEL_BASE_URL:
@@ -160,6 +166,7 @@ def get_chat_model(task: str, temperature: float = 0.0):
         temperature=temperature,
         api_key=settings.INTERNAL_MODEL_API_KEY or "test",
         base_url=settings.INTERNAL_MODEL_BASE_URL,
+        streaming=True,
     )
 
 

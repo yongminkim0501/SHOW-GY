@@ -77,6 +77,9 @@ class ChatRequest(BaseModel):
 
     # 챗봇 입력창에 첨부한 참고 문서 텍스트 (backend 가 이미 PDF/text 추출 완료)
     input_docs: Optional[str] = None
+    # 첨부 문서의 역할 — 'template' (구조/양식만 차용) 또는 'content' (본문으로 통째 교체).
+    # frontend 가 첨부 직후 사용자에게 라디오로 선택받음.
+    input_docs_kind: Optional[Literal["template", "content"]] = None
 
     # editor-delta flow (schema v1.0/v1.1)
     schema_version: Optional[Literal["1.0", "1.1"]] = None
