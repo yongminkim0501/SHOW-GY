@@ -40,32 +40,41 @@ import json
 import re
 
 # dispatcher 가 평가/약점 응답 시 추가하는 마커 — frontend 에 노출 전 추출 + 제거.
-_FEEDBACK_MARKER_RE = re.compile(r"⟦FEEDBACK⟧\s*(\[.*?\])\s*⟦/FEEDBACK⟧", re.DOTALL)
+# greedy 매칭 (.*) — 내부 JSON 의 ] 가 sentence/reason 안에 있어도 가장 바깥 닫는 ⟦/FEEDBACK⟧ 까지 잡음.
+_FEEDBACK_MARKER_RE = re.compile(r"⟦FEEDBACK⟧\s*(.*?)\s*⟦/FEEDBACK⟧", re.DOTALL)
 
 
 def _extract_feedback_items(text: str) -> tuple[str, list[dict]]:
     """응답 텍스트에서 ⟦FEEDBACK⟧ ... ⟦/FEEDBACK⟧ 마커를 찾아 JSON 파싱 후 제거.
-    반환: (마커 제거된 텍스트, feedback_items 리스트). 마커 없거나 파싱 실패하면 ([], 원문 텍스트)."""
+    핵심 원칙: 마커가 보이면 *무조건* 텍스트에서 제거. JSON 파싱 성공/실패는 별개 — 파싱 실패해도 마커는 빠짐.
+    """
     if not text:
         return text, []
     m = _FEEDBACK_MARKER_RE.search(text)
     if not m:
+        # 닫는 마커 없이 시작 마커만 있는 경우 (LLM 출력 truncated) — 시작 마커 이후 다 자름
+        start_idx = text.find("⟦FEEDBACK⟧")
+        if start_idx != -1:
+            return text[:start_idx].rstrip(), []
         return text, []
-    json_str = m.group(1)
+
+    # 1) 텍스트에서 마커 영역 무조건 제거
+    cleaned = (text[: m.start()] + text[m.end():]).rstrip()
+
+    # 2) 그 안 내용을 JSON 으로 파싱 시도 — 성공하면 feedback_items 반환, 실패하면 빈 리스트
+    inner = (m.group(1) or "").strip()
     try:
-        items = json.loads(json_str)
+        items = json.loads(inner)
         if not isinstance(items, list):
-            return text, []
-        # 안전 가드: 각 항목이 dict 이고 sentence/reason 필드가 있는지 확인
+            return cleaned, []
         items = [
             {"sentence": str(it.get("sentence", "")), "reason": str(it.get("reason", ""))}
             for it in items if isinstance(it, dict)
         ]
         items = [it for it in items if it["sentence"]]
+        return cleaned, items
     except Exception:
-        return text, []
-    cleaned = (text[: m.start()] + text[m.end():]).rstrip()
-    return cleaned, items
+        return cleaned, []
 
 
 async def unified_response_node(state: LangGraphState) -> dict:
