@@ -20,6 +20,7 @@ from chatbot.nodes.rule_node import (
 )
 from chatbot.nodes.domain_guard_node import domain_guard_node
 from chatbot.nodes.unified_response_node import unified_response_node
+from chatbot.nodes.plan_node import plan_node
 
 # Agent + 도구
 from chatbot.agents.dispatcher_agent import dispatcher_agent, MAX_DISPATCHER_ITER
@@ -60,6 +61,7 @@ graph = StateGraph(LangGraphState)
 graph.add_node("filtering", f_word_filter_node)
 graph.add_node("domain_guard", domain_guard_node)
 graph.add_node("style_intent", style_intent_node)
+graph.add_node("plan", plan_node)
 graph.add_node("dispatcher_agent", dispatcher_agent)
 graph.add_node("tool_node", ToolNode(TOOLS))
 graph.add_node("unified_response_node", unified_response_node)
@@ -76,7 +78,8 @@ graph.add_conditional_edges(
         "unified_response_node_reject": "unified_response_node_reject",
     },
 )
-graph.add_edge("style_intent", "dispatcher_agent")
+graph.add_edge("style_intent", "plan")
+graph.add_edge("plan", "dispatcher_agent")
 graph.add_conditional_edges(
     "dispatcher_agent",
     _after_dispatcher,

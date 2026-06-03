@@ -133,6 +133,16 @@ def _build_dispatcher_system(state: LangGraphState) -> str:
     if selection_section_parts:
         selection_section = "\n\n[현재 사용자 선택 상태]\n" + "\n".join(selection_section_parts)
 
+    # plan_node 가 생성한 의도/계획 — 즉흥 응답 방지용 컨텍스트
+    plan_text = (getattr(state, "plan", "") or "").strip()
+    plan_section = ""
+    if plan_text:
+        plan_section = (
+            "\n\n[처리 계획 — plan_node 가 사전 분석]\n"
+            "다음 계획에 *반드시 따라* 응답해. 계획에 도구 호출 명시가 있으면 호출, 자유 응답이 명시되어 있으면 도구 호출 금지.\n"
+            f"{plan_text}"
+        )
+
     # external_search_tool 결과가 채워졌으면 dispatcher 가 다음 iter 에서 활용
     ref_sources = getattr(state, "reference_sources", None) or []
     ref_section = ""
@@ -161,7 +171,7 @@ SHOW-GY 는 *문서 분석/요약/편집* 전용이다. 다음은 즉시 거절�
 → *문서 작업과 연결된* 외부 자료 검색 ("관련 연구", "유사 사례") 은 external_search_tool 사용 (거절 X).
 
 [현재 문서 본문]
-{document or '(문서 없음)'}{style_section}{input_docs_section}{selection_section}{ref_section}
+{document or '(문서 없음)'}{style_section}{input_docs_section}{selection_section}{plan_section}{ref_section}
 
 [기본 모드 — 자유 대화]
 다음 발화는 *도구 없이 직접* 한국어로 응답한다. 위 문서 본문을 보고 답해라:

@@ -839,6 +839,7 @@ async def chatbot_request_stream(db, redis_client, request: ChatRequest):
         "filtering",          # 금칙어 입력 필터
         "domain_guard",       # 도메인/주제 가드
         "style_intent",       # 팀장 스타일 의도 감지
+        "plan",               # 사용자 의도 분석 + 처리 계획
         "tool_node",          # 도구 실행 컨테이너 (개별 도구는 on_tool_start 로 별도 노출)
         "unified_response_node",  # 응답 종합
         "ban_check",          # 금칙어 후처리

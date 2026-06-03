@@ -72,6 +72,7 @@ class LangGraphState(BaseModel):
     revised_document: str = ""           # apply_last_suggestion_tool 결과. frontend Quill 에 통째 적용
     previous_document: str = ""          # apply 직전의 본문 백업 (diff_summary_tool 용)
     document_raw: str = ""               # apply 백업/undo 용 — frontend 가 보낸 원본 HTML (양식 정보 포함). state.document 는 plaintext 라 양식 손실됨
+    plan: str = ""                       # plan_node 가 생성한 사용자 의도 + 처리 계획 (dispatcher system prompt 컨텍스트)
 
     class Config:
         arbitrary_types_allowed = True
