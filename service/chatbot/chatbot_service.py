@@ -232,11 +232,16 @@ class ChatBotService:
         chatbot_redis_key = f"dialog:{session_key}"
 
         # 2. [Redis 저장] 유저 질문/액션 기록
-        user_content = delta_document if isinstance(delta_document, dict) else (query or f"Action: {action}")
+        # Redis 에 저장하는 user content 는 *사용자가 입력한 query* 만 — delta_document/본문 JSON 은
+        # 동일 턴에 별도로 전달되는 컨텍스트일 뿐, 사용자 메시지 풍선의 본문이 아니다.
+        # query 가 비면 action 라벨로 폴백.
+        query_text = (query or "").strip()
+        user_content = query_text if query_text else f"Action: {action}"
         user_message = json.dumps({
             "role": "user",
             "content": user_content,
             "action": action,
+            "has_attached_document": isinstance(delta_document, dict),
             "timestamp": datetime.datetime.now().isoformat()
         }, default=str, ensure_ascii=False)
         await self.redis_client.right_push(key=chatbot_redis_key, data=user_message)
@@ -360,9 +365,12 @@ class ChatBotService:
         session_key = f"{user_id}:{document_id}:{document_session_id}"
         chatbot_redis_key = f"dialog:{session_key}"
 
-        user_content = delta_document if isinstance(delta_document, dict) else (query or f"Action: {action}")
+        # stream 경로 — query string 만 저장 (delta_document 본문 JSON 은 user content 가 아니다)
+        query_text = (query or "").strip()
+        user_content = query_text if query_text else f"Action: {action}"
         user_message = json.dumps({
             "role": "user", "content": user_content, "action": action,
+            "has_attached_document": isinstance(delta_document, dict),
             "timestamp": datetime.datetime.now().isoformat()
         }, default=str, ensure_ascii=False)
         await self.redis_client.right_push(key=chatbot_redis_key, data=user_message)
