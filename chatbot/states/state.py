@@ -46,6 +46,7 @@ class LangGraphState(BaseModel):
     ban_word_list : List[str] = Field(default_factory=list)  # 백엔드로부터 전달받은 금칙어
     ban_context : Any = Field(default=None)  # 백엔드로부터 전달받은 금칙 문맥
     team_rule : Dict[str, Any] = Field(default_factory=dict)  # 팀장 명시 규칙 (paragraph/response/formality/sentence)
+    approver_id : str = Field(default="")  # 승인자(팀장) user_id — 평가 도구가 기준 프로필 DB 조회에 사용
     apply_team_style : bool = Field(default=False)  # style_intent_node가 "팀장 스타일 적용" 의도 감지하면 True
     style_directive : str = Field(default="")  # 시스템 프롬프트에 박을 자연어 가이드 (style_intent_node가 생성)
     ban_violation : Dict[str, Any] = Field(default_factory=dict)  # ban_check_node 결과 (matched_words / matched_contexts / masked_response)

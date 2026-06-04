@@ -7,7 +7,7 @@ import logging
 from typing import Annotated
 
 from langchain_core.tools import tool, InjectedToolCallId
-from langchain_core.messages import ToolMessage
+from langchain_core.messages import ToolMessage, HumanMessage, AIMessage
 from langgraph.prebuilt import InjectedState
 from langgraph.types import Command
 
@@ -15,6 +15,41 @@ from chatbot.states.state import LangGraphState
 from chatbot.handlers import simple_handlers
 
 logger = logging.getLogger(__name__)
+
+
+def _recent_conversation_text(messages, max_msgs: int = 8, each_cap: int = 600, total_cap: int = 2000) -> str:
+    """직전 대화(평가 피드백/이전 제안/사용자 발화)를 자연어 텍스트로 정리.
+
+    재작성 핸들러가 사용자 의도와 평가 피드백을 참조하도록 넘긴다.
+    빈 tool-call AIMessage 와 SystemMessage 는 제외. ToolMessage(평가 점수 등)는 포함.
+    """
+    if not messages:
+        return ""
+
+    collected: list[str] = []
+    for m in messages:
+        if isinstance(m, HumanMessage):
+            role = "사용자"
+        elif isinstance(m, AIMessage):
+            role = "어시스턴트"
+        elif isinstance(m, ToolMessage):
+            role = "도구결과"
+        else:
+            continue
+        content = m.content if isinstance(m.content, str) else ""
+        text = content.strip()
+        if not text:
+            continue
+        if len(text) > each_cap:
+            text = text[:each_cap] + " …"
+        collected.append(f"{role}: {text}")
+
+    if not collected:
+        return ""
+    joined = "\n".join(collected[-max_msgs:])
+    if len(joined) > total_cap:
+        joined = joined[-total_cap:]
+    return joined
 
 
 @tool
@@ -40,6 +75,7 @@ async def apply_leader_style_tool(
     ban_context = state.ban_context
     ban_word_list = state.ban_word_list or []
     team_rule = getattr(state, "team_rule", None) or {}
+    conversation_context = _recent_conversation_text(getattr(state, "messages", None))
 
     result = await simple_handlers.handle_apply_leader_style_revise(
         query=query,
@@ -49,6 +85,7 @@ async def apply_leader_style_tool(
         ban_context=ban_context,
         ban_word_list=ban_word_list,
         team_rule=team_rule,
+        conversation_context=conversation_context,
     )
     data = (result or {}).get("data") or {}
     response_type = (result or {}).get("response_type") or "apply_document"

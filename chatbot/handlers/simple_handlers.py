@@ -881,6 +881,16 @@ apply_leader_style_revise_prompt = ChatPromptTemplate.from_messages([
 5. 금지 단어 (절대 사용 금지):
 {ban_word_list_text}
 
+[사용자의 구체적 요청 + 직전 대화 맥락 — 팀장 정책과 함께 반영]
+- 아래 직전 대화에 *문서 평가 결과/피드백*이나 *이전 제안*이 있으면, 그 내용을 이번 재작성에 반영해라.
+  · 특히 평가에서 점수가 낮다고 지적된 영역(예: 어조/구조)을 팀장 기준에 맞춰 *우선* 개선한다.
+  · 사용자가 콕 집어 요청한 부분([사용자 요청])이 있으면 그것을 최우선으로 반영한다.
+- 단, 의미·사실·숫자·고유명사 보존과 금칙어/금칙문맥 규칙은 절대 위반하지 마라.
+  사용자 요청이 이 규칙들과 충돌하면 팀장 정책(보존·금칙)을 우선한다.
+
+[직전 대화 맥락]
+{conversation_context}
+
 [마크다운 형식 규칙]
 - 출력은 마크다운 본문만이다 (frontend 가 Quill 에디터로 변환).
 - 원본 문서의 구조를 정확히 유지:
@@ -963,8 +973,11 @@ async def handle_apply_leader_style_revise(
     ban_context: Any = None,
     ban_word_list: Optional[list[str]] = None,
     team_rule: Any = None,
+    conversation_context: str = "",
 ) -> dict:
     """팀장 정책 4개를 통합 적용해 문서 전체를 마크다운으로 재작성.
+
+    conversation_context: 직전 대화(평가 피드백/이전 제안/사용자 요청)를 자연어로 정리한 텍스트.
 
     반환 응답 형식:
         {
@@ -1014,6 +1027,7 @@ async def handle_apply_leader_style_revise(
             "ban_context_text": ban_context_text,
             "ban_word_list_text": ban_word_list_text,
             "team_rule_text": team_rule_text,
+            "conversation_context": (conversation_context or "(직전 대화 없음)").strip() or "(직전 대화 없음)",
         })
         revised = _llm_text(resp)
     except Exception as e:

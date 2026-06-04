@@ -74,6 +74,7 @@ class ChatRequest(BaseModel):
     ban_word_list: Optional[List[str]] = None  # 팀장 등록 금칙어
     ban_context: Optional[Any] = None  # 팀장 지정 금칙 문맥
     team_rule: Optional[Dict[str, Any]] = None  # 팀장 명시 규칙 (paragraph_structure/response_format/formality_level/sentence_length)
+    approver_id: Optional[str] = None  # 승인자(팀장) user_id — 평가 도구의 기준 프로필 조회용 (백엔드 passthrough)
 
     # 챗봇 입력창에 첨부한 참고 문서 텍스트 (backend 가 이미 PDF/text 추출 완료)
     input_docs: Optional[str] = None

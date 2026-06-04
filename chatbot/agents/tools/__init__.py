@@ -17,6 +17,7 @@ from chatbot.agents.tools.qa_tool import qa_tool
 from chatbot.agents.tools.restore_markdown_format_tool import restore_markdown_format_tool
 from chatbot.agents.tools.external_search_tool import external_search_tool
 from chatbot.agents.tools.undo_apply_tool import undo_apply_tool
+from chatbot.agents.tools.evaluate_document_tool import evaluate_document_tool
 
 
 TOOLS = [
@@ -28,6 +29,7 @@ TOOLS = [
     restore_markdown_format_tool,
     external_search_tool,
     undo_apply_tool,
+    evaluate_document_tool,
     reject_out_of_scope_tool,
 ]
 
