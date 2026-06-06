@@ -286,6 +286,33 @@ class DocumentService:
         except Exception:
             await db.rollback()
 
+    async def get_document_file(self, user_id: str, document_id: int) -> tuple[str, str, str]:
+        """문서 원본 파일의 디스크 경로 반환 (권한 검증 + path traversal 차단).
+
+        팀장(approver) 검토 시 원본 PDF 미리보기에 사용. 반환: (절대경로, 파일명, 확장자).
+        """
+        from pathlib import Path
+        from core.document_path import BASE_DIR
+
+        await self.require_access(user_id, document_id)
+        doc = await self.repo.get_document_by_id(document_id)
+        if not doc or not doc.file_path:
+            raise HTTPException(status_code=404, detail="문서 파일을 찾을 수 없습니다.")
+
+        p = Path(doc.file_path)
+        if not p.is_absolute():
+            p = Path.cwd() / p
+        try:
+            p.resolve().relative_to(BASE_DIR.resolve())
+        except ValueError:
+            raise HTTPException(status_code=404, detail="문서를 찾을 수 없습니다.")
+        if not p.exists():
+            raise HTTPException(status_code=404, detail="문서 파일이 존재하지 않습니다.")
+
+        ext = (doc.extension or p.suffix.lstrip(".") or "pdf").lower()
+        filename = f"{doc.title or 'document'}.{ext}"
+        return str(p), filename, ext
+
     # ─── Read APIs (단건/스타일/승인본/평가 준비) ─────────────────
     async def get_document_detail(self, db, user_id: str, document_id: int) -> dict:
         """단건 문서 조회 + RecentDocument 트래킹. 권한 검증 포함."""

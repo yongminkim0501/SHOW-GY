@@ -17,6 +17,7 @@ import os
 from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.v1.depends import get_current_user, get_db, get_document_service, get_team_service, get_chatbot_service
@@ -92,6 +93,18 @@ async def get_document_detail(
     """Library 에서 문서 클릭 시 사용 — 접근 권한 검증 + RecentDocument 트래킹."""
     data = await service.get_document_detail(db=db, user_id=user.user_id, document_id=document_id)
     return {"status": "success", "data": data}
+
+
+@router.get("/{document_id}/file")
+async def get_document_file(
+    document_id: int,
+    user: User = Depends(get_current_user),
+    service: DocumentService = Depends(get_document_service),
+):
+    """문서 원본 파일(PDF 등)을 인라인으로 서빙 — 팀장 검토 시 PDF 미리보기용. 권한 검증 포함."""
+    path, filename, ext = await service.get_document_file(user_id=user.user_id, document_id=document_id)
+    media = "application/pdf" if ext == "pdf" else None
+    return FileResponse(path, media_type=media, headers={"Content-Disposition": "inline"})
 
 
 @router.get("/{document_id}/leader-style")

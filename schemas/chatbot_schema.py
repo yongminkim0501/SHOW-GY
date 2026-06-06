@@ -82,6 +82,9 @@ class ChatbotCallRequest(BaseModel):
     # ApproverPreference.accumulated_data.team_rule 에서 hydrate_request_context 가 자동 주입.
     team_rule: Optional[Dict[str, Any]] = None
 
+    # 승인자(팀장) user_id — AI 평가 도구가 기준 프로필 조회에 사용 (hydrate_request_context 가 주입).
+    approver_id: Optional[str] = None
+
     def to_payload(self) -> Dict[str, Any]:
         """내부 Request 모델 → AI 서버가 기대하는 flat body."""
         d = self.model_dump(exclude_none=True)

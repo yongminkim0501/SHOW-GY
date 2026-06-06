@@ -85,7 +85,9 @@ class ChatBotService:
                 "ban_word_list": ban_word_list,
                 "ban_context": ban_context,
                 "team_rule": team_rule,
+                "approver_id": None,
             }
+        approver_id = None
         try:
             approver_id = await self.document_service.repo.get_approver_id_by_document(int(document_id))
             if approver_id:
@@ -107,6 +109,7 @@ class ChatBotService:
             "ban_word_list": ban_word_list,
             "ban_context": ban_context,
             "team_rule": team_rule,
+            "approver_id": approver_id,
         }
 
     async def _fetch_team_rule(self, approver_id: str) -> Optional[Dict[str, Any]]:
@@ -223,6 +226,7 @@ class ChatBotService:
             input_docs: Optional[str] = None,
             input_docs_kind: Optional[str] = None,
             team_rule: Optional[Dict[str, Any]] = None,
+            approver_id: Optional[str] = None,
     ) -> ChatbotResponse:
         target_url = f"{settings.SERVER_URL}/api/v1/chatbot/request"
 
@@ -259,6 +263,7 @@ class ChatBotService:
                 input_docs=input_docs,
                 input_docs_kind=input_docs_kind,
                 team_rule=team_rule,
+                approver_id=approver_id,
             )
 
             client = _get_http_client()
@@ -358,6 +363,7 @@ class ChatBotService:
             input_docs: Optional[str] = None,
             input_docs_kind: Optional[str] = None,
             team_rule: Optional[Dict[str, Any]] = None,
+            approver_id: Optional[str] = None,
     ):
         target_url = f"{settings.SERVER_URL}/api/v1/chatbot/request/astream"
 
@@ -381,6 +387,7 @@ class ChatBotService:
             json_document=json_document, topic_id=topic_id, negative_id=negative_id,
             style_profile=style_profile, ban_word_list=ban_word_list, ban_context=ban_context,
             input_docs=input_docs, input_docs_kind=input_docs_kind, team_rule=team_rule,
+            approver_id=approver_id,
         )
 
         # 처음에 session_id 알림 — frontend 가 후속 호출에 활용
