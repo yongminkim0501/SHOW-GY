@@ -113,7 +113,53 @@ def _format_report(report: dict, profile_count: int) -> str:
         weakest = min(scored, key=scored.get)
         lines.append(f"가장 낮은 영역: {_CATEGORY_LABELS[weakest]} ({_fmt(scored[weakest])})")
 
+    hints = _direction_hints(report)
+    if hints:
+        lines.append("")
+        lines.append("[팀장 기준 대비 — 개선 방향]")
+        lines.append("⚠️ 채점은 '많을수록 좋음'이 아니라 *팀장 기준값과의 거리*다. 아래 방향대로만 조언하라. "
+                     "무작정 '추가/더 넣어라'라고 하지 말 것 (줄여야 점수가 오르는 경우가 있다).")
+        lines.extend(hints)
+
     return "\n".join(lines)
+
+
+def _direction_hints(report: dict) -> list:
+    """약점 영역(<90점)에 대해 현재값 vs 팀장 기준값 + 방향(늘려라/줄여라)을 산출."""
+    from evaluator.config.defaults import DEFAULT_CONFIG
+
+    inp = report.get("input_profile") or {}
+    ref = report.get("reference_profile") or {}
+    cats = report.get("category_scores") or {}
+    ftypes = DEFAULT_CONFIG.get("feature_types", {})
+
+    out = []
+    for area, label in _CATEGORY_LABELS.items():
+        sc = cats.get(area)
+        if not isinstance(sc, (int, float)) or sc >= 90:
+            continue
+        ai = inp.get(area) or {}
+        ar = ref.get(area) or {}
+        parts = []
+        for feat, ftype in ftypes.get(area, {}).items():
+            iv, rv = ai.get(feat), ar.get(feat)
+            if ftype == "numeric" and isinstance(iv, (int, float)) and isinstance(rv, (int, float)):
+                gap = abs(iv - rv)
+                if gap > max(0.02, 0.15 * abs(rv)) or (rv == 0 and iv > 0.001):
+                    direction = "줄이세요" if iv > rv else "늘리세요"
+                    parts.append(f"{feat} 현재 {round(iv, 3)} / 팀장 {round(rv, 3)} → {direction}")
+            elif ftype == "categorical" and rv and iv != rv:
+                parts.append(f"{feat} 현재 '{iv}' / 팀장 '{rv}' → 팀장값으로")
+            elif ftype == "set":
+                add = sorted(set(rv or []) - set(iv or []))
+                rem = sorted(set(iv or []) - set(rv or []))
+                if add:
+                    parts.append(f"{feat}: 팀장이 쓰는 {add[:3]} 추가")
+                if rem:
+                    parts.append(f"{feat}: 팀장이 안 쓰는 {rem[:3]} 제거")
+        if parts:
+            out.append(f"- {label}: " + " / ".join(parts[:2]))
+    return out
 
 
 def _fmt(value) -> str:

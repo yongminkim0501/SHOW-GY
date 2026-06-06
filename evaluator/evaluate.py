@@ -46,4 +46,7 @@ def evaluate_against_reference(
         "penalties": raw.get("penalties", []),
         "input_profile_version": input_profile.get("version"),
         "reference_profile_version": dict(reference_profile).get("version"),
+        # 방향성 피드백용 — LLM 이 "늘려라/줄여라"를 정확히 판단하도록 현재값/기준값을 함께 전달
+        "input_profile": input_profile,
+        "reference_profile": dict(reference_profile),
     }

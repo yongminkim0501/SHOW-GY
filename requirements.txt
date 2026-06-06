@@ -52,3 +52,4 @@ passlib[bcrypt]
 # Utils
 python-multipart
 jinja2
+beautifulsoup4  # evaluate_document_tool 의 html_to_text (HTML→텍스트 변환)
