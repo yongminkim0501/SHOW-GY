@@ -283,8 +283,9 @@ class ChatBotService:
             # 4-A. "팀장 스타일 적용" 트리거 후처리
             #   - 편집(final_edit/edit_document) 응답이고 query에 트리거가 있으면
             #     팀장 누적 스타일을 끌어와서 format_hints + pdf_style_hint 주입
-            #   - 프론트는 format_hints를 quill.formatText로 즉시 적용,
-            #     pdf_style_hint는 안내 메시지로만 사용
+            #   - 프론트는 format_hints(폰트)를 quill.formatText로 즉시 적용,
+            #     pdf_style_hint(여백)는 에디터 여백에 실제 적용 → PDF 내보내기에 반영
+            #     (단, 사용자가 여백을 직접 조정한 경우엔 덮어쓰지 않음)
             if (
                 response_type in ("final_edit", "edit_document")
                 and _is_leader_style_request(query)
@@ -468,8 +469,10 @@ class ChatBotService:
     async def _fetch_leader_style_hints(self, document_id: int) -> Optional[Dict[str, Any]]:
         """문서의 팀장 누적 스타일에서 format_hints / pdf_style_hint 생성.
 
-        - format_hints: 에디터에 즉시 적용 (quill.formatText)
-        - pdf_style_hint: 안내 메시지에만 사용 (마진/페이지 — PDF 내보내기 시 적용)
+        - format_hints(폰트): 에디터에 즉시 적용 (quill.formatText)
+        - pdf_style_hint(여백): 에디터 여백에 실제 적용 → PDF 내보내기에 반영
+          (프론트가 setMargins; 사용자가 여백을 직접 조정한 경우엔 미적용)
+          ※ 페이지 크기는 화면 에디터(고정 A4폭)를 그대로 렌더하는 구조라 적용 불가 → 생성하지 않음.
         """
         repo = self.document_service.repo
 
@@ -508,13 +511,9 @@ class ChatBotService:
                 "left": round(float(margins.get("left", 0))),
                 "right": round(float(margins.get("right", 0))),
             }
-        page_sizes = accumulated.get("common_page_sizes") or []
-        if page_sizes:
-            first = page_sizes[0]
-            pdf_style_hint["pageSize"] = {
-                "width": round(float(first.get("width", 0)), 1),
-                "height": round(float(first.get("height", 0)), 1),
-            }
+        # 페이지 크기(pageSize)는 의도적으로 생성하지 않는다 — PDF 내보내기가 화면
+        # 에디터(고정 A4 794px 폭)를 그대로 캡처하는 구조라 다른 페이지 크기를 적용할
+        # 수단이 없고, 적용을 흉내내면 정중앙 정렬이 깨진다. (avg_margins 여백만 적용)
 
         if not format_hints and not pdf_style_hint:
             return None
