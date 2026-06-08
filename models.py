@@ -53,6 +53,8 @@ class Document(Base):
     extension = Column(VARCHAR(10), nullable=False)
     # status: pending | editing | completed | submitted | approved | rejected | failed | ocr_process | vector_failed | profile_failed
     status = Column(VARCHAR(20), default="pending")
+    # 팀장이 반려(reject)할 때 입력한 사유 — 작성자(팀원)가 보관함에서 확인. 재제출/승인 시 None 으로 초기화.
+    reject_reason = Column(VARCHAR(500), nullable=True)
     extracted_data = Column(JSON, nullable=True)
     is_delete = Column(BOOLEAN, nullable=False, default=False)
     # 승인 누적 모델 B: 같은 source의 활성 승인본은 1개. 새 승인 발생 시 이전 활성본은 is_archived=True 로 숨김.

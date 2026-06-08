@@ -65,6 +65,10 @@ class DocumentDataSchema(BaseModel):
     id: int
     title: str
     file_path : str
+    # status: 작성자(팀원)가 보관함에서 대기중/완료/반려 등을 확인하는 데 사용.
+    status: str | None = None
+    # reject_reason: 반려된 경우 팀장이 입력한 사유 (그 외엔 None).
+    reject_reason: str | None = None
     team_id : str
     # team_name: 팀의 표시명(team_name 컬럼). 일부 레거시 쿼리에서 채우지 않을 수 있어 optional.
     team_name: str | None = None

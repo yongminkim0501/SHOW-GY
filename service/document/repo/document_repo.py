@@ -86,6 +86,8 @@ class DocumentRepository:
                     Document.id,
                     Document.title,
                     Document.file_path,
+                    Document.status,
+                    Document.reject_reason,
                     func.coalesce(RecentDocument.accessed_at, Document.register_date).label("access_at"),
                     DocumentRelation.team_id,
                     # 팀명/팀장은 raw 컬럼 값 그대로 — Team.team_name, User.nickname
@@ -106,6 +108,8 @@ class DocumentRepository:
                         Document.is_delete == False,
                     )
                 )
+                # 최신 문서가 위로 — 최근 접근(없으면 등록일) 기준 내림차순
+                .order_by(func.coalesce(RecentDocument.accessed_at, Document.register_date).desc())
             )
 
             result = await self.db.execute(stmt)
@@ -117,6 +121,8 @@ class DocumentRepository:
                     id=row["id"],
                     title=row["title"],
                     file_path=row["file_path"],
+                    status=row.get("status"),
+                    reject_reason=row.get("reject_reason"),
                     team_id=row["team_id"],
                     team_name=row.get("team_name"),
                     team_leader=row["leader_name"],

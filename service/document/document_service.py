@@ -472,6 +472,7 @@ class DocumentService:
                 pref.last_updated = datetime.utcnow()
 
             doc.status = "approved"
+            doc.reject_reason = None  # 승인되면 이전 반려 사유 제거
             doc.is_archived = False
 
             archived_count = 0
@@ -515,6 +516,7 @@ class DocumentService:
         if not rel.approver_id:
             raise HTTPException(status_code=400, detail="해당 팀의 팀장이 지정되지 않아 제출할 수 없습니다.")
         doc.status = "submitted"
+        doc.reject_reason = None  # 재제출 시 이전 반려 사유 초기화 (묵은 사유가 남지 않도록)
         await db.commit()
         return {"approver_id": rel.approver_id}
 
@@ -533,6 +535,7 @@ class DocumentService:
         if doc.status != "submitted":
             raise HTTPException(status_code=400, detail=f"검토 대기 상태(submitted)가 아닙니다. 현재: {doc.status}")
         doc.status = "rejected"
+        doc.reject_reason = (reason or "").strip() or None  # 작성자가 보관함에서 사유 확인
         await db.commit()
         return {"reason": reason}
 
