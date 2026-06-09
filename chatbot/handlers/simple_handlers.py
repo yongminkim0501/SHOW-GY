@@ -884,6 +884,13 @@ apply_leader_style_revise_prompt = ChatPromptTemplate.from_messages([
 5. 금지 단어 (절대 사용 금지):
 {ban_word_list_text}
 
+[정책 우선순위 — 충돌 시 반드시 적용]
+- 팀장 *명시 규칙*(2·3번)이 *누적 스타일*(1번)과 충돌하면 **명시 규칙을 따른다.**
+  명시 규칙은 팀장이 의도적으로 지정한 값이고, 누적 스타일은 과거 문서에서 자동 추출된 통계라 명시 규칙이 우선이다.
+- 특히 *formality_level(격식/구어)* 과 종결어미는 명시 규칙이 누적 톤을 **덮어쓴다.**
+  예: 누적 스타일이 '격식체'여도 명시 규칙 formality_level 이 'casual(구어체)'이면 → **반드시 구어체로 작성**한다.
+- 단 금칙어·금칙문맥(4·5번)과 의미·사실·숫자·고유명사 보존은 어떤 경우에도 위반 금지.
+
 [사용자의 구체적 요청 + 직전 대화 맥락 — 팀장 정책과 함께 반영]
 - 아래 직전 대화에 *문서 평가 결과/피드백*이나 *이전 제안*이 있으면, 그 내용을 이번 재작성에 반영해라.
   · 특히 평가에서 점수가 낮다고 지적된 영역(예: 어조/구조)을 팀장 기준에 맞춰 *우선* 개선한다.
@@ -953,6 +960,20 @@ _TEAM_RULE_KEY_LABELS = {
 }
 
 
+# team_rule 값(코드) → 한글 설명. LLM 이 'casual' 같은 영문 코드를 모호하게 해석하지 않도록.
+_TEAM_RULE_VALUE_LABELS = {
+    # paragraph_structure
+    "front_loaded": "두괄식", "back_loaded": "미괄식", "wrapped": "양괄식", "mixed": "혼합",
+    # response_format
+    "narrative": "서술형", "bullet": "불릿", "numbered": "번호 매김",
+    # formality_level
+    "formal": "격식체('합니다/됩니다')", "semi_formal": "반격식체('해요/드려요')",
+    "casual": "구어체(친근하고 가벼운 톤)",
+    # sentence_length
+    "short": "단문", "medium": "중문", "long": "장문",
+}
+
+
 def _format_team_rule(team_rule: Any) -> str:
     """team_rule dict 를 prompt 에 박을 자연어 텍스트로."""
     if not team_rule:
@@ -965,7 +986,8 @@ def _format_team_rule(team_rule: Any) -> str:
             if v is None or str(v).strip() == "":
                 continue
             label = _TEAM_RULE_KEY_LABELS.get(k, k)
-            parts.append(f"- {label}: {v}")
+            value = _TEAM_RULE_VALUE_LABELS.get(str(v), str(v))
+            parts.append(f"- {label}: {value}")
         return "\n".join(parts) if parts else "(없음)"
     return str(team_rule)
 
