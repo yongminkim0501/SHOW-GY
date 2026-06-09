@@ -11,14 +11,18 @@ from typing import Optional, List
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
+from sqlalchemy import select
+
 from api.v1.depends import (
     get_current_user,
     get_team_service,
     get_redis_client,
+    get_ban_repo,
 )
-from models import User
+from models import User, ApproverPreference
 from service.team.team_service import TeamService
 from service.redis.redis_service import RedisClient
+from service.document.repo.ban_repo import BanRepository
 
 logger = logging.getLogger(__name__)
 
@@ -121,8 +125,16 @@ async def update_team_rule(
     current_user: User = Depends(get_current_user),
     team_service: TeamService = Depends(get_team_service),
     redis: RedisClient = Depends(get_redis_client),
+    ban_repo: BanRepository = Depends(get_ban_repo),
 ):
-    """팀 규칙 수정 — 팀장만 가능."""
+    """팀 규칙 수정 — 팀장만 가능.
+
+    저장처:
+    - Redis `team_rule:{team_id}` — 팀 규칙 UI(GET /rule) 가 읽는 빠른 캐시.
+    - DB (정본) — 챗봇 hydrate 가 approver_id(=팀장) 기준으로 읽는 곳:
+      ApproverPreference.accumulated_data.team_rule / BanWord / BanContext.
+      (규칙은 영속 데이터라 DB 동기화. 안 하면 팀장이 설정해도 챗봇이 못 읽어 적용 안 됨.)
+    """
     try:
         is_leader = await team_service.crud.check_is_leader(
             team_code=payload.team_id, user_id=current_user.user_id
@@ -137,10 +149,14 @@ async def update_team_rule(
             detail="팀장만 팀 규칙을 수정할 수 있습니다.",
         )
 
+    rule_dict = payload.rule.model_dump()
+    ban_words = list(payload.ban_words)
+    ban_contexts = list(payload.ban_contexts)
+
     data = {
-        "rule": payload.rule.model_dump(),
-        "ban_words": list(payload.ban_words),
-        "ban_contexts": list(payload.ban_contexts),
+        "rule": rule_dict,
+        "ban_words": ban_words,
+        "ban_contexts": ban_contexts,
     }
     try:
         await redis.redis_client.set(
@@ -150,5 +166,29 @@ async def update_team_rule(
     except Exception as e:
         logger.error(f"[team_rule] redis set 실패: {e}")
         raise HTTPException(status_code=500, detail="규칙 저장 실패")
+
+    # DB 동기화(정본) — 챗봇이 읽는 approver_id(=팀장) 기준 테이블에 기록.
+    try:
+        approver_id = current_user.user_id  # 팀장 = 승인자
+        await ban_repo.update_ban_word(approver_id=approver_id, ban_word=ban_words)
+        # ban_context 는 AI 가 list 로 기대(rule_node) — JSON 컬럼에 리스트로 저장.
+        await ban_repo.update_ban_context(approver_id=approver_id, ban_context=ban_contexts)
+        db = ban_repo.db
+        pref = (await db.execute(
+            select(ApproverPreference).where(ApproverPreference.approver_id == approver_id)
+        )).scalars().first()
+        if pref:
+            acc = dict(pref.accumulated_data or {})
+            acc["team_rule"] = rule_dict
+            pref.accumulated_data = acc  # 재할당으로 JSON 변경 감지
+        else:
+            db.add(ApproverPreference(
+                approver_id=approver_id,
+                accumulated_data={"team_rule": rule_dict},
+                total_approved_count=0,
+            ))
+        await db.commit()
+    except Exception as e:
+        logger.error(f"[team_rule] DB 동기화 실패(team={payload.team_id}): {type(e).__name__}: {e}")
 
     return {"status": "success", "team_id": payload.team_id}
