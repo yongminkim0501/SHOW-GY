@@ -38,11 +38,30 @@
 - 팀장이 지정할 수 있는 Ban_Word, Ban_Context 등을 통한 문서 피드백 서비스
 
 ## 🏗 아키텍처 및 프레임워크 정리
-- <**Backend**> : FastAPI
-- <**Infra**> : Redis, MariaDB, AWS (EC2, SES), Docker
-- <**CI/CD**> : Jenkins
-- <**AI(ChatBot)**> : LangGraph / LangChain, Claude SDK, JinaAI, Google Search Engine
-- <**Frontend**> : React, Quill Editor
+
+- <**Backend**> : 
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)
+
+- <**Infra**> : 
+![Redis](https://img.shields.io/badge/Redis-FF4438?style=for-the-badge&logo=redis&logoColor=white)
+![MariaDB](https://img.shields.io/badge/MariaDB-003545?style=for-the-badge&logo=mariadb&logoColor=white)
+![AWS EC2](https://img.shields.io/badge/EC2-FF9900?style=for-the-badge&logo=amazonec2&logoColor=white)
+![AWS SES](https://img.shields.io/badge/SES-DD344C?style=for-the-badge&logo=amazonwebservices&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
+
+- <**CI/CD**> : 
+![Jenkins](https://img.shields.io/badge/Jenkins-D24939?style=for-the-badge&logo=jenkins&logoColor=white)
+
+- <**AI(ChatBot)**> : 
+![LangGraph](https://img.shields.io/badge/LangGraph-1C3C3C?style=for-the-badge&logo=langgraph&logoColor=white)
+![LangChain](https://img.shields.io/badge/LangChain-1C3C3C?style=for-the-badge&logo=langchain&logoColor=white)
+![Claude](https://img.shields.io/badge/Claude_SDK-D97757?style=for-the-badge&logo=claude&logoColor=white)
+![Jina AI](https://img.shields.io/badge/Jina_AI-009191?style=for-the-badge&logo=jinja&logoColor=white)
+![Google Search](https://img.shields.io/badge/Google_Search-4285F4?style=for-the-badge&logo=google&logoColor=white)
+
+- <**Frontend**> : 
+![React](https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
+![Quill](https://img.shields.io/badge/Quill_Editor-1B1B1B?style=for-the-badge&logo=quill&logoColor=white)
 
 ## **기술적 도전과 해결**
 - 자유 발화와 룰베이스 챗봇
