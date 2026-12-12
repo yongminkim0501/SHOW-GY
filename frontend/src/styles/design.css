@@ -1,0 +1,388 @@
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;900&family=Rajdhani:wght@500&family=Space+Grotesk:wght@400&display=swap');
+@import './animations.css';
+
+/* ------ Reset ------ */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100%;
+  background: radial-gradient(ellipse 113.14% 113.14% at 20.00% 80.00%, rgba(120, 119, 198, 0.30) 0%, rgba(120, 119, 198, 0) 50%), radial-gradient(ellipse 113.14% 113.14% at 80.00% 20.00%, rgba(255, 119, 198, 0.30) 0%, rgba(255, 119, 198, 0) 50%), radial-gradient(ellipse 84.85% 84.85% at 40.00% 40.00%, rgba(255, 206, 84, 0.20) 0%, rgba(255, 206, 84, 0) 50%), radial-gradient(ellipse 127.28% 98.99% at 90.00% 70.00%, rgba(139, 92, 246, 0.30) 0%, rgba(139, 92, 246, 0) 40%), linear-gradient(180deg, #0A0E27 0%, #1A1A2E 20%, #16213E 50%, #0F0F23 100%);
+  background-attachment: fixed;
+  overflow-x: hidden;
+  -ms-overflow-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(139, 92, 246, 0.55) rgba(15, 15, 35, 0.0);
+  scrollbar-gutter: stable;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+  width: 10px;
+  height: 0;
+}
+
+/* ------ Layout ------ */
+.layout {
+  width : 100%;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+main {
+  flex: 1;
+}
+
+/* ------ Header ------ */
+.header {
+  width: 100%;
+  height: 56px;
+  top: 0;
+  left: 0;
+  position: sticky;
+  background: rgba(15, 15, 35, 0.85);
+  border-bottom: 1px rgba(139, 92, 246, 0.30) solid;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 450px;
+  z-index: 100;
+}
+
+.header-inner {
+  width: min(1200px, 100%);
+  margin: 0 auto;
+  padding: 0 16px;
+
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.brand {
+  width: auto;
+  height: 30px;
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  background: linear-gradient(90deg, #F59E0B 0%, #8B5CF6 50%, #EC4899 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  font-size: 17px;
+  font-family: 'MoveSans', system-ui, sans-serif;
+  font-weight: 600;
+  text-transform: uppercase;
+  line-height: 35.84px;
+  cursor: pointer;
+  transition: transform 0.2s ease;
+  transform-origin: center;
+}
+
+.brand:hover {
+  transform: scale(1.05);
+}
+
+.brand:active {
+  transform: scale(1.08); 
+}
+
+.brand-logo {
+  height: 24px;
+  width: auto;
+  flex-shrink: 0;
+}
+
+.brand-text {
+  background: linear-gradient(90deg, #F59E0B 0%, #8B5CF6 50%, #EC4899 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  letter-spacing: 2px;
+}
+
+.menu {
+  width: auto;
+  height: 27px;
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 28px;
+  flex-wrap: nowrap;
+}
+
+.menu-home {
+  color: #F8FAFC;
+  font-size: clamp(12px, 1.2vw, 14px);
+  font-family: 'Nanum Gothic', system-ui, sans-serif;
+  text-shadow: 0px 0px 10px rgba(139, 92, 246, 1.00);
+  cursor: pointer;
+  transition: transform 0.2s;
+}
+
+.menu-home:hover {
+  transform: scale(1.1);
+}
+
+.menu-underline {
+  width: 70%;
+  height: 3px;
+  left: 15%;
+  top: 25px;
+  position: absolute;
+  background: linear-gradient(90deg, #F59E0B 0%, #EC4899 100%);
+  box-shadow: 0px 0px 8px #8B5CF6;
+  border-radius: 2px;
+}
+
+.menu-summary {
+  color: #F8FAFC;
+  font-size: clamp(12px, 1.2vw, 14px);
+  font-family: 'Nanum Gothic', system-ui, sans-serif;
+  text-shadow: 0px 0px 10px rgba(139, 92, 246, 1.00);
+  cursor: pointer;
+  transition: transform 0.2s;
+}
+
+.menu-summary:hover {
+  transform: scale(1.1);
+}
+
+.menu-library {
+  color: #F8FAFC;
+  font-size: clamp(12px, 1.2vw, 14px);
+  font-family: 'Nanum Gothic', system-ui, sans-serif;
+  text-shadow: 0px 0px 10px rgba(139, 92, 246, 1.00);
+  cursor: pointer;
+  transition: transform 0.2s;
+}
+
+.menu-library:hover {
+  transform: scale(1.1);
+}
+
+.menu-login {
+  color: #F8FAFC;
+  font-family: 'Nanum Gothic', system-ui, sans-serif;
+  font-size: clamp(12px, 1.2vw, 14px);
+  text-shadow: 0px 0px 10px rgba(139, 92, 246, 1.00);
+  cursor: pointer;
+  transition: transform 0.2s;
+  position: static;
+}
+
+.menu-login:hover {
+  transform: scale(1.1);
+}
+
+@media (max-width: 768px) {
+  .header-inner {
+    padding: 0 12px;
+  }
+
+  .menu {
+    gap: 14px;
+  }
+
+  .brand-text {
+    letter-spacing: 1px;
+  }
+}
+
+@media (max-width: 480px) {
+  .brand-text {
+    display: none; /* ✅ 초소형에서는 로고만 */
+  }
+
+  .menu {
+    gap: 10px;
+  }
+}
+
+.menu-toggle {
+  display: none;
+  border: 1px solid rgba(139, 92, 246, 0.30);
+  background: rgba(139, 92, 246, 0.08);
+  color: #F8FAFC;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+@media (max-width: 480px) {
+  .menu { display: none; }
+  .menu-toggle { display: inline-flex; align-items:center; justify-content:center; }
+}
+
+/* 드롭다운 */
+.mobile-menu {
+  position: absolute;
+  top: 56px;
+  right: 12px;
+  width: 180px;
+
+  background: rgba(15, 15, 35, 0.92);
+  border: 1px solid rgba(139, 92, 246, 0.30);
+  border-radius: 14px;
+  backdrop-filter: blur(10px);
+  overflow: hidden;
+  z-index: 200;
+}
+
+.mobile-menu > div {
+  padding: 12px 14px;
+  color: #F8FAFC;
+  cursor: pointer;
+}
+
+.mobile-menu > div:hover {
+  background: rgba(139, 92, 246, 0.12);
+}
+
+.mobile-menu .library-submenu-item {
+  padding-left: 26px;
+  font-size: 13px;
+  color: #E2E8F0;
+}
+
+.mobile-menu .library-submenu-item.active {
+  background: rgba(139, 92, 246, 0.18);
+  color: #F8FAFC;
+}
+
+
+  /* ------ Tail ------ */
+/* ------ Tail (Footer) ------ */
+.tail {
+  width: 100%;
+  background: rgba(15, 15, 35, 0.95);
+  border-top: 1px rgba(139, 92, 246, 0.30) solid;
+
+  display: flex;
+  justify-content: center;
+  align-items: center;
+
+  padding: 14px 0;
+}
+
+/* 가운데 정렬 + 최대폭 컨테이너 */
+.tail-content {
+  width: min(1200px, 100%);
+  padding: 0 16px;
+
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+/* 로고 영역 */
+.tail-logo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  white-space: nowrap;
+}
+
+.tail-logo-icon {
+  height: 24px;
+  width: 32px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+}
+
+.tail-logo-icon img {
+  height: 100%;
+  width: 100%;
+  display: block;
+  object-fit: contain;
+}
+
+.tail-logo-text {
+  background: linear-gradient(90deg, #F59E0B 0%, #8B5CF6 50%, #EC4899 100%);
+  font-size: 15px;
+  font-family: 'MoveSans', system-ui, sans-serif;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* 정보 영역 */
+.tail-info {
+  color: #E2E8F0;
+  font-size: 11px;
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: 0.6px;
+
+  text-align: right;
+}
+
+/* 모바일: 세로로 쌓고 가운데 정렬 */
+@media (max-width: 600px) {
+  .tail-content {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .tail-info {
+    text-align: center;
+    font-size: 10px;
+    line-height: 1.5;
+  }
+}
+
+/* ===== Global Scrollbar Custom ===== */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(139,92,246,0.5) transparent;
+}
+
+body::-webkit-scrollbar {
+  width: 8px;
+  display: none;
+}
+
+html::-webkit-scrollbar-track,
+body::-webkit-scrollbar-track {
+  background: rgba(15, 15, 35, 0.0);
+}
+
+html::-webkit-scrollbar-thumb,
+body::-webkit-scrollbar-thumb {
+  background: rgba(139, 92, 246, 0.45);
+  border-radius: 999px;
+  border: 2px solid rgba(15, 15, 35, 0.85);
+}
+
+html::-webkit-scrollbar-thumb:hover,
+body::-webkit-scrollbar-thumb:hover {
+  background: rgba(236, 72, 153, 0.55);
+}
+
+html::-webkit-scrollbar-corner,
+body::-webkit-scrollbar-corner {
+  background: transparent;
+}
