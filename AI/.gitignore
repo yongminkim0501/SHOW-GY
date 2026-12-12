@@ -1,0 +1,25 @@
+# Virtual Environments
+capstone/
+capstone-env/
+venv/
+venv311/
+.venv/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyc
+*.so
+.Python
+.pytest_cache/
+
+# PyCharm
+.idea/
+
+# macOS
+.DS_Store
+
+# 환경변수
+.env

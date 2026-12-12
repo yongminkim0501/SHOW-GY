@@ -1,0 +1,55 @@
+# Core
+fastapi
+uvicorn[standard]
+pydantic
+pydantic-settings
+python-dotenv
+
+# DB
+sqlalchemy[asyncio]
+aiomysql
+pymysql
+aiosqlite
+
+# Redis
+redis[hiredis]
+
+# LangChain + LLM
+langchain>=1.0
+langchain-core>=1.0
+langchain-community>=0.4
+langchain-groq>=1.0
+langchain-openai>=1.0
+langchain-google-genai>=4.0
+langchain-anthropic>=1.0
+langchain-text-splitters>=1.0
+langgraph>=0.4
+langgraph-checkpoint-redis
+
+# Embeddings + Vector
+sentence-transformers
+faiss-cpu
+numpy
+
+# NLP
+kiwipiepy
+
+# Search
+httpx
+aiohttp
+
+# PDF
+PyMuPDF
+
+# Monitoring
+prometheus-client
+psutil
+
+# Auth
+PyJWT
+passlib[bcrypt]
+
+# Utils
+python-multipart
+jinja2
+beautifulsoup4  # evaluate_document_tool 의 html_to_text (HTML→텍스트 변환)
