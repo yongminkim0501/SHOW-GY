@@ -1,0 +1,61 @@
+# 환경 변수 및 설정 파일
+.env
+.env.local
+.env.*.local
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# 가상환경
+venv/
+env/
+ENV/
+.venv
+
+# PyCharm
+.idea/
+*.iml
+*.iws
+
+# VS Code
+.vscode/
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+showgy.db
+
+# 로그 파일
+log/
+*.log
+# 사용자 업로드 저장소(루트 한정) — service/document, test/document 등 소스 코드는 계속 추적
+/document/
+/images/
+# 미디어 파일 (필요시)
+media/
+
+# 테스트 커버리지
+.coverage
+htmlcov/
+.pytest_cache/
+
+# 배포 관련
+*.egg-info/
+dist/
+build/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# mypy
+.mypy_cache/
+.dmypy.json
