@@ -1,0 +1,82 @@
+services:
+  mariadb:
+    image: mariadb:10.11
+    restart: unless-stopped
+    env_file: deploy/.env.docker
+    volumes:
+      - mariadb_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis/redis-stack-server:7.2.0-v11
+    restart: unless-stopped
+    command: >
+      redis-stack-server
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+      --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file: deploy/.env.docker
+    ports:
+      - "127.0.0.1:7001:8000"
+    volumes:
+      - document_data:/app/document
+      - vector_data:/app/storage/vectors
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/docs')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  ai:
+    build: ./AI
+    restart: unless-stopped
+    env_file: deploy/.env.docker
+    volumes:
+      - hf_cache:/root/.cache/huggingface
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+
+  admin:
+    profiles: [admin]
+    build:
+      context: ./admin
+      args:
+        NEXT_PUBLIC_BACKEND_URL: ${ADMIN_BACKEND_URL:-http://localhost:7001}
+        NEXT_PUBLIC_BACKEND_METRICS_URL: ${ADMIN_METRICS_URL:-http://localhost:7001/metrics}
+        NEXT_PUBLIC_GRAFANA_URL: ${ADMIN_GRAFANA_URL:-}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - backend
+
+volumes:
+  mariadb_data:
+  redis_data:
+  document_data:
+  vector_data:
+  hf_cache:

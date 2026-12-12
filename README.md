@@ -1,5 +1,7 @@
 # **SHOW-GY**
-🔗[Backend](https://github.com/SHOW-GY/show-gy-backend), [ChatBot](https://github.com/SHOW-GY/show-gy-AI), [Admin](https://github.com/SHOW-GY/show-gy-admin), [Frontend](https://github.com/SHOW-GY/show-gy-frontend)
+[Frontend](./frontend) · [Backend](./backend) · [AI / ChatBot](./AI) · [Admin](./admin) · [로컬 실행 안내](./deploy/README.md)
+
+이 저장소는 [SHOW-GY](https://github.com/SHOW-GY) 팀 프로젝트의 공개 저장소 4개를 통합한 개인 개발용 모노레포입니다. 각 프로젝트의 `main` 이력을 가져왔으며 백엔드의 벡터 인덱스와 메타데이터는 이력에서 제외했습니다.
 
 ## <**롯데 이노베이트 - 기업 연계**> 
 - 팀장 1명(본인), 팀원 5명, 멘토님 1명
