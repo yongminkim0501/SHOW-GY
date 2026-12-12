@@ -1,12 +1,5 @@
-:root {
-  --sg-surface: #171a31;
-  --sg-line: #474769;
-  --sg-text: #f6f5ff;
-  --sg-muted: #c1c5df;
-  --sg-accent: #7346d5;
-}
 :where(button, input, select, textarea, a, [tabindex]):focus-visible {
-  outline: 3px solid #ac91ff !important;
+  outline: 3px solid var(--sg-accent) !important;
   outline-offset: 3px;
 }
 .sg-action {
@@ -16,25 +9,15 @@
   min-height: 46px;
   border: 0;
   border-radius: 12px;
-  background: var(--sg-accent);
+  background: #395bdb;
   color: white;
   padding: 10px 20px;
-  font: 600 15px system-ui, sans-serif;
+  font: 600 15px var(--sg-font);
   cursor: pointer;
 }
-.sg-action:hover { background: #6034bf; }
+.sg-action:hover { background: #2d4fc9; }
 .sg-action:disabled { opacity: .65; cursor: wait; }
-.sg-error { color: #ffb4bb; overflow-wrap: anywhere; margin-block: 10px; }
-.hero .hero-title { margin-top: clamp(36px, 13vh, 150px); }
-.hero .hero-title-sub {
-  white-space: normal;
-  word-break: keep-all;
-  font-size: clamp(16px, 3vw, 24px);
-  line-height: 1.6;
-  letter-spacing: 0;
-}
-.hero-start { z-index: 5; margin-top: 14px; padding: 16px 28px; }
-.hero .university-info { margin-top: 16px; }
+.sg-error { color: var(--sg-danger); overflow-wrap: anywhere; margin-block: 10px; }
 .library-state {
   text-align: center;
   padding: 12vh 16px;
@@ -62,7 +45,7 @@
     min-height: 44px;
     cursor: pointer;
   }
-  .library-mobile button[aria-pressed=true] { background: #443873; color: white; }
+  .library-mobile button[aria-pressed=true] { background: #395bdb; color: white; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::after, *::before {
@@ -75,28 +58,28 @@
 }
 
 .center-split-root {
-  height: calc(100dvh - 56px);
-  background: #111427;
+  height: calc(100dvh - var(--sg-header));
+  background: var(--sg-surface);
 }
 .center-split-root .panel-tabs { padding: 14px 8px; gap: 6px; }
 .panel-tabs .panel-tab, .editor-mobile button, .retry-save {
   background: transparent;
   color: var(--sg-muted);
-  font: 600 14px system-ui, sans-serif;
+  font: 600 14px var(--sg-font);
   padding: 10px 4px;
   border: 0;
   min-height: 44px;
   cursor: pointer;
 }
 .panel-tabs .panel-tab[aria-pressed=true], .editor-mobile button[aria-pressed=true] {
-  box-shadow: inset 0 -3px #b59aff;
-  color: white;
+  box-shadow: inset 0 -3px var(--sg-accent);
+  color: var(--sg-accent);
 }
 .editor-mobile { display: none; }
 .left-pane .left-pane-btn, .doc-toolbar { color: var(--sg-text); }
 .doc-pane .doc-toolbar { position: sticky; top: 0; z-index: 8; background: var(--sg-surface); }
-.save-status { color: var(--sg-muted); font: 13px system-ui, sans-serif; }
-.retry-save { color: #ffbdc7; }
+.save-status { color: var(--sg-muted); font: 13px var(--sg-font); }
+.retry-save { color: var(--sg-danger); }
 .doc-pane .center-document { top: 0; margin-top: 16px; min-width: 0; }
 .doc-pane .doc-pane-inner { padding-inline: 12px; }
 @media (max-width: 1024px) {
@@ -134,9 +117,29 @@
 }
 
 .brand, .sg-action { text-decoration: none; }
-.left-pane .left-pane-btn { font: 600 12px system-ui, sans-serif; min-height: 40px; }
+.left-pane .left-pane-btn { font: 600 12px var(--sg-font); min-height: 40px; }
 @media (max-width: 1024px) {
   .center-split-group > :has(> .pane-right) { grid-row: 1 / -1; }
   [data-document=true] .center-split-group > :has(> .pane-right),
   [data-document=false] .center-split-group > :has(> .pane-left, > .pane-center) { display: none !important; }
+}
+
+.center-split-root .right-pane, .center-split-root .left-pane { background: var(--sg-bg); }
+.center-split-root .left-pane-btn { background: var(--sg-surface); border: 1px solid var(--sg-line); }
+.center-split-root .resize-handle::before { background: var(--sg-line); }
+.center-split-root .doc-toolbar { border-color: var(--sg-line); }
+.center-split-root .center-document { box-shadow: 0 2px 16px #10163709; }
+.library-container, .mypage-container { font-family: var(--sg-font); }
+.library-sidebar .nav-item.active, .mypage-team-btn.join:hover { color: var(--sg-accent); background: var(--sg-soft); }
+.library-container .search-input { color: var(--sg-text); }
+.mypage-container .mypage-team-card-simple { background: var(--sg-bg); }
+
+.summary-text-input::placeholder, .panel-input-field::placeholder { color: var(--sg-muted); }
+@media (max-width: 480px) {
+  .summary-container { padding-block: 28px; }
+  .summary-work { gap: 12px; }
+  .summary-drop { padding-block: 24px; }
+}
+@media (max-width: 360px) {
+  .home-heading { align-items: flex-start; flex-direction: column; }
 }

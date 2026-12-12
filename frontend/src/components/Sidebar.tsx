@@ -23,7 +23,7 @@ export default function Sidebar({
         aria-label="Toggle sidebar"
         onClick={() => setOpen(!open)}
       >
-        <Hamburger toggled={open} toggle={setOpen} size={22} color="#BE7C85" rounded />
+        <Hamburger toggled={open} toggle={setOpen} size={22} color="var(--sg-muted)" rounded />
       </button>
 
       <aside className={`library-sidebar ${open ? "open" : "closed"}`}>

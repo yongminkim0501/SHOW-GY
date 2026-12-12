@@ -1,7 +1,7 @@
 /* Mypage layout */
 .mypage-container{
   width: 100%;
-  min-height: calc(100vh - 56px);
+  min-height: calc(100dvh - var(--sg-header));
   padding: 28px 0 40px;
   display: flex;
   justify-content: center;
@@ -16,10 +16,10 @@
 /* Left panel */
 .mypage-left-panel {
   width: 100%;
-  min-height: 735px;
-  background: rgba(139, 92, 246, 0.05);
+  min-width: 0;
+  background: var(--sg-surface);
   border-radius: 12px;
-  border: 2px solid rgba(139, 92, 246, 0.30);
+  border: 2px solid var(--sg-line);
   padding: 24px;
   display: flex;
   position: relative;
@@ -29,131 +29,45 @@
 
 .mypage-avatar {
   position: relative;
-  width: 350px;
-  height: 350px;
-  background: #D9D9D9;
+  margin: 0 0 16px;
+  width: 104px;
+  height: 104px;
   border-radius: 50%;
-  margin-top: 24px;
-  margin-bottom: 24px;
-  aspect-ratio: 1 / 1;
-  flex-shrink: 0;
   overflow: hidden;
   cursor: pointer;
+  display: grid;
+  place-items: center;
+  color: var(--sg-accent);
+  background: var(--sg-soft);
 }
 
-.mypage-avatar-img{
+.mypage-avatar-img { width: 100%; height: 100%; object-fit: cover; }
+.mypage-nickname { font-size: 24px; font-weight: 700; margin-bottom: 12px; }
+.mypage-label { color: var(--sg-muted); font-size: 13px; margin-top: 12px; }
+.mypage-subtext { font-size: 16px; margin: 5px 0 8px; }
+.mypage-nickname, .mypage-subtext { max-width: 100%; overflow-wrap: anywhere; }
+.mypage-action-btn, .mypage-withdraw {
   width: 100%;
-  height: 100%;
-  object-fit: cover; /* 원형에 꽉 채우기 */
-  display: block;
-}
-
-@media (min-width: 769px){
-  .mypage-avatar{
-    width: 180px;
-    height: 180px;
-    margin-top: 16px;
-    margin-bottom: 16px;
-  }
-
-  .mypage-avatar-camera{
-    width: 40px;
-    height: 40px;
-  }
-
-  .mypage-avatar-camera img{
-    width: 70px;
-    height: 70px;
-  }
-
-  .mypage-label{ font-size: 22px; }
-  .mypage-nickname{ font-size: 34px; }
-
-  .mypage-shell{
-    display: grid;
-    grid-template-columns: 420px 1fr;
-    gap: 22px;
-    align-items: start;
-  }
-}
-
-.mypage-avatar-camera {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 50px;
-  height: 50px;
-  background: #D9D9D9;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  min-height: 44px;
+  margin-top: 10px;
+  background: var(--sg-bg);
+  border-radius: 10px;
+  border: 1px solid var(--sg-line);
+  color: var(--sg-text);
+  font-size: 15px;
+  font-weight: 550;
   cursor: pointer;
 }
-
-.mypage-avatar-camera img {
-  width: 100px;
-  height: 100px;
-}
-
-.mypage-nickname {
-  color: #E2E8F0;
-  font-size: 36px;
-  font-family: Rajdhani, sans-serif;
-  font-weight: 500;
-  text-transform: uppercase;
-  margin-bottom: 16px;
-}
-
-.mypage-label {
-  color: rgba(226, 232, 240, 0.70);
-  font-size: 24px;
-  font-family: Rajdhani, sans-serif;
-  font-weight: 500;
-  text-transform: uppercase;
-  margin-top: 8px;
-}
-
-.mypage-subtext {
-  color: rgba(226, 232, 240, 0.70);
-  font-size: 18px;
-  font-family: Inter, sans-serif;
-  margin-bottom: 8px;
-}
-
-.mypage-action-btn {
-  width: 220px;
-  margin-top: 16px;
-  background: rgba(190, 124, 133, 0.20);
-  border-radius: 20px;
-  border: 1px solid #BE7C85;
-  color: #BE7C85;
-  font-size: 16px;
-  font-weight: 700;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-
-.mypage-withdraw {
-  margin-top: 24px;
-  color: #E2E8F0;
-  font-size: 18px;
-  font-family: Space Grotesk, sans-serif;
-  font-weight: 500;
-  text-transform: uppercase;
-  background: transparent;
-  border: none;
-  cursor: pointer;
-}
+.mypage-withdraw { color: var(--sg-muted); background: none; border: none; font-size: 14px; }
+.mypage-withdraw:hover { color: var(--sg-danger); }
 
 /* Right panel */
 .mypage-right-panel {
   width : 100%;
   flex: 1;
-  background: rgba(139, 92, 246, 0.05);
+  background: var(--sg-surface);
   border-radius: 12px;
-  outline: 2px solid rgba(139, 92, 246, 0.30);
+  outline: 1px solid var(--sg-line);
   outline-offset: -2px;
   position: relative;
   padding: 32px;
@@ -166,11 +80,11 @@
 }
 
 .mypage-team-title {
-  color: #E2E8F0;
+  color: var(--sg-text);
   font-size: 26px;
-  font-family: Rajdhani, sans-serif;
+  font-family: var(--sg-font);
   font-weight: 600;
-  letter-spacing: 1px;
+  letter-spacing: -.035em;
 }
 
 .mypage-team-buttons {
@@ -192,13 +106,13 @@
 }
 
 .mypage-team-btn {
-  min-width: 180px;
+  min-width: 0;
   height: 52px;
   padding: 0 24px;
-  border-radius: 18px;
-  border: 2px solid rgba(139, 92, 246, 0.45);
-  background: rgba(139, 92, 246, 0.12);
-  color: #E2E8F0;
+  border-radius: 12px;
+  border: 2px solid var(--sg-line);
+  background: var(--sg-surface);
+  color: var(--sg-text);
   font-size: 16px;
   font-weight: 700;
   text-transform: uppercase;
@@ -207,19 +121,20 @@
 }
 
 .mypage-team-btn:hover {
-  background: rgba(139, 92, 246, 0.2);
-  box-shadow: 0 8px 20px rgba(139, 92, 246, 0.25);
+  background: var(--sg-surface);
+
   transform: translateY(-2px);
 }
 
 .mypage-team-btn.create {
-  border-color: rgba(245, 158, 11, 0.6);
-  background: rgba(245, 158, 11, 0.12);
+  border-color: transparent;
+  background: #395bdb;
+  color: white;
 }
 
 .mypage-team-btn.join {
-  border-color: rgba(236, 72, 153, 0.6);
-  background: rgba(236, 72, 153, 0.12);
+  border-color: var(--sg-line);
+  background: var(--sg-surface);
 }
 
 .folder-grid {
@@ -230,9 +145,9 @@
 
 .folder-card {
   height: 100px;
-  background: rgba(139, 92, 246, 0.05);
+  background: var(--sg-surface);
   border-radius: 20px;
-  outline: 2px solid rgba(139, 92, 246, 0.30);
+  outline: 1px solid var(--sg-line);
   outline-offset: -2px;
   position: relative;
   display: flex;
@@ -249,9 +164,9 @@
 }
 
 .folder-title {
-  color: #ffffff;
+  color: var(--sg-text);
   font-size: 28px;
-  font-family: Inter, sans-serif;
+  font-family: var(--sg-font);
   font-weight: 400;
 }
 
@@ -272,11 +187,9 @@
   height : auto;
   min-height: 540px;
   position : relative;
-  background: rgba(139, 92, 246, 0.06);
-  border: 2px solid rgba(139, 92, 246, 0.25);
-  box-shadow:
-    0 12px 40px rgba(0,0,0,0.35),
-    0 0 0 1px rgba(255,255,255,0.04) inset;
+  background: var(--sg-surface);
+  border: 2px solid var(--sg-line);
+
 }
 
 .mypage-team-list-header{
@@ -289,26 +202,26 @@
 .mypage-team-list-title{
   font-size: 16px;
   font-weight: 800;
-  color: rgba(255,255,255,0.92);
+  color: var(--sg-text);
 }
 
 .mypage-team-list-sub{
   font-size: 12px;
-  color: rgba(255,255,255,0.55);
+  color: var(--sg-text);
 }
 
 .mypage-team-empty{
   padding: 14px;
   border-radius: 14px;
-  background: rgba(15, 15, 35, 0.35);
-  border: 1px solid rgba(139, 92, 246, 0.18);
-  color: rgba(255,255,255,0.65);
+  background: var(--sg-surface);
+  border: 1px solid var(--sg-line);
+  color: var(--sg-text);
   font-size: 12px;
 }
 
 .mypage-team-grid{
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: 12px;
 }
 
@@ -316,9 +229,9 @@
   padding: 14px;
   border-radius: 14px;
 
-  background: rgba(15, 15, 35, 0.40);
-  border: 1px solid rgba(139, 92, 246, 0.18);
-  box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+  background: var(--sg-surface);
+  border: 1px solid var(--sg-line);
+
 }
 
 .mypage-team-stack{
@@ -334,16 +247,16 @@
 .mypage-team-rule-btn{
   padding: 6px 14px;
   border-radius: 10px;
-  border: 1px solid rgba(139, 92, 246, 0.55);
-  background: rgba(139, 92, 246, 0.18);
-  color: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--sg-line);
+  background: var(--sg-surface);
+  color: var(--sg-text);
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
 }
 
 .mypage-team-rule-btn:hover{
-  background: rgba(139, 92, 246, 0.30);
+  background: var(--sg-surface);
 }
 
 .mypage-team-row{
@@ -352,7 +265,7 @@
   align-items: center;
   gap: 10px;
   padding: 8px 0;
-  border-bottom: 1px solid rgba(255,255,255,0.06);
+  border-bottom: 1px solid var(--sg-line);
 }
 
 .mypage-team-row:last-child{
@@ -361,13 +274,13 @@
 
 .mypage-team-label{
   font-size: 12px;
-  color: rgba(255,255,255,0.55);
+  color: var(--sg-text);
   font-weight: 700;
 }
 
 .mypage-team-value{
   font-size: 12px;
-  color: rgba(255,255,255,0.88);
+  color: var(--sg-text);
   font-weight: 800;
   text-align: right;
   overflow: hidden;
@@ -377,11 +290,11 @@
 }
 
 .mypage-team-value.code{
-  letter-spacing: 1px;
+  letter-spacing: -.035em;
   padding: 4px 10px;
   border-radius: 999px;
-  border: 1px solid rgba(245, 158, 11, 0.35);
-  background: rgba(245, 158, 11, 0.10);
+  border: 1px solid var(--sg-line);
+  background: var(--sg-surface);
 }
 
 .mypage-pagination {
@@ -392,16 +305,16 @@
   margin-top: 14px;
   list-style: none;
   padding: 0;
-  color: #E2E8F0;
+  color: var(--sg-text);
 }
 
 .mypage-page,
 .mypage-prev,
 .mypage-next {
   border-radius: 12px;
-  border: 1px solid rgba(139, 92, 246, 0.35);
-  background: rgba(139, 92, 246, 0.10);
-  box-shadow: 0 8px 20px rgba(139, 92, 246, 0.18);
+  border: 1px solid var(--sg-line);
+  background: var(--sg-surface);
+
   transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
 }
 
@@ -414,7 +327,7 @@
   min-width: 34px;
   height: 34px;
   padding: 0 10px;
-  color: #E2E8F0;
+  color: var(--sg-text);
   font-size: 13px;
   font-weight: 700;
   text-decoration: none;
@@ -423,16 +336,16 @@
 .mypage-page:hover,
 .mypage-prev:hover,
 .mypage-next:hover {
-  background: rgba(236, 72, 153, 0.15);
-  border-color: rgba(236, 72, 153, 0.45);
-  box-shadow: 0 10px 26px rgba(236, 72, 153, 0.22);
+  background: var(--sg-surface);
+  border-color: var(--sg-line);
+
   transform: translateY(-1px);
 }
 
 .mypage-pagination .active {
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.35), rgba(236, 72, 153, 0.35));
-  border-color: rgba(245, 158, 11, 0.6);
-  box-shadow: 0 12px 30px rgba(245, 158, 11, 0.25);
+  background: var(--sg-surface);
+  border-color: var(--sg-line);
+
 }
 
 .mypage-pagination .disabled {
@@ -448,7 +361,7 @@
   box-sizing: border-box;
 
   display: grid;
-  grid-template-columns: 420px 1fr; /* ✅ 데스크탑: 프로필 | 내용 */
+  grid-template-columns: minmax(260px, 30%) minmax(0, 1fr); /* ✅ 데스크탑: 프로필 | 내용 */
   gap: 22px;
   align-items: start;
 }
@@ -520,8 +433,8 @@
     width: 44px;
     height: 44px;
     border-radius: 12px;
-    border: 1px solid rgba(139, 92, 246, 0.30);
-    background: rgba(139, 92, 246, 0.08);
+    border: 1px solid var(--sg-line);
+    background: var(--sg-surface);
     cursor: pointer;
 
     display: inline-flex;
@@ -545,7 +458,7 @@
   }
 
   .mypage-shell{
-    padding: 0 0px;
+    padding: 0 var(--sg-gutter);
   }
 
   .mypage-right-panel{

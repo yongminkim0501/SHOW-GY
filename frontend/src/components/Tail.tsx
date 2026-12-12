@@ -1,22 +1,13 @@
-import logo from '../assets/image/logo.png';
-import '../styles/design.css';
-import '../styles/home.css';
+import { Link } from 'react-router-dom';
+import { FiArrowUpRight } from 'react-icons/fi';
 
-const Tail = () => {
+export default function Tail() {
   return (
-    <div className="tail">
+    <footer className="tail">
       <div className="tail-content">
-        <div className="tail-logo">
-          <div className="tail-logo-icon"><img src={logo} alt="Logo" /></div>
-          <span className="tail-logo-text">SHOW-GY</span>
-        </div>
-        <div className="tail-info">
-          (15588) 경기도 안산시 상록구 한양대학로 55<br />
-          © 2026 Document Summary Project. All rights reserved.
-        </div>
+        <span>© 2026 SHOW-GY</span>
+        <Link to="/showgy">프로젝트와 팀 소개 <FiArrowUpRight /></Link>
       </div>
-    </div>
-  )
+    </footer>
+  );
 }
-
-export default Tail;

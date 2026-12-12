@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import cameraIcon from "../../../assets/icons/camera.png";
+import { FiCamera } from 'react-icons/fi';
 import {
   uploadProfileImage,
   fetchProfileImageBlobUrl,
@@ -92,12 +92,22 @@ export default function ProfilePanel({ userInfo, onLogout, onDeleteUser }: Profi
 
   return (
     <aside className="mypage-left-panel">
-      <div className="mypage-avatar" onClick={onClickAvatar} role="button" tabIndex={0}>
+      <div className="mypage-avatar" onClick={onClickAvatar} role="button" tabIndex={0}
+        aria-label="프로필 사진 변경" onKeyDown={e => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onClickAvatar();
+          }
+        }}>
         {displayedUrl ? (
-          <img className="mypage-avatar-img" src={displayedUrl} alt="profile" />
+          <img className="mypage-avatar-img" src={displayedUrl} alt="프로필 사진"
+            onError={() => {
+              if (localPreviewUrl) setLocalPreviewUrl(null);
+              else setProfileImgUrl(null);
+            }} />
         ) : (
           <div className="mypage-avatar-camera">
-            <img src={cameraIcon} alt="camera" />
+            <FiCamera size={30} />
           </div>
         )}
 

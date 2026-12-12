@@ -1,291 +1,118 @@
-import { useEffect, useRef, useState, useLayoutEffect } from "react";
-import { useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { FiArrowLeft, FiArrowRight, FiArrowUpRight, FiCheck, FiFileText, FiMessageCircle } from 'react-icons/fi';
 import Layout from '../components/Layout';
-import '../styles/design.css';
-import '../styles/animations.css';
 import '../styles/home.css';
-import card1_1 from '../assets/image/card1_1.png';
-import card1_2 from '../assets/image/card1_2.png';
-import card1_3 from '../assets/image/card1_3.png';
-import card1_4 from '../assets/image/card1_4.png';
-import card2 from '../assets/image/card2_team.png';
-import card3 from '../assets/image/card3.png';
-import card4 from '../assets/image/card4.png';
-import erica from '../assets/image/erica.jpg';
-import lotte from '../assets/image/Lotteinovate.jpeg';
+
+const features = [
+  {
+    label: 'AI SUMMARY', title: '긴 문서도', accent: '핵심만 한눈에.',
+    description: '회의록부터 보고서까지, 필요한 부분을 골라 요약하세요.',
+    action: '문서 요약 시작하기', path: '/summary', heading: '원하는 관점으로 요약하기',
+    detail: '파일을 여러 개 올리고 예산, 일정 등 비교할 기준을 지정할 수 있어요.',
+  },
+  {
+    label: 'TEAM RULES', title: '함께 쓴 문서에', accent: '하나의 기준을.',
+    description: '팀의 작성 규칙을 정하고 검토할 내용을 공유하세요.',
+    action: '팀 관리하기', path: '/mypage', heading: '팀의 작성 규칙 맞추기',
+    detail: '팀을 만들고 문서 형식과 표현에 관한 기준을 구성원과 공유하세요.',
+  },
+  {
+    label: 'AI FEEDBACK', title: '다시 읽는 문서에', accent: '새로운 시선을.',
+    description: '보관함에서 문서를 열고 AI에게 수정할 부분을 물어보세요.',
+    action: '문서보관함 열기', path: '/library', heading: '피드백과 함께 다듬기',
+    detail: '편집기에서 챗봇과 대화하고 피드백과 참고자료를 확인하세요.',
+  },
+];
+
+function Example({ index }: { index: number }) {
+  return (
+    <div aria-hidden="true" className={'example-cover example-' + index}>
+      <div className="example-sheet">
+        {index === 0 && <>
+          <strong><FiFileText /> 주간 회의록.pdf</strong>
+          <i /><i /><i />
+          <div className="example-note">✳ &nbsp; 핵심 요약</div>
+        </>}
+        {index === 1 && <>
+          <strong>팀 문서 작성 규칙</strong>
+          {['제목에 회의 날짜 표기', '담당자와 기한 명시', '참고자료 출처 표시'].map(rule =>
+            <span key={rule}><FiCheck />{rule}</span>)}
+        </>}
+        {index === 2 && <>
+          <strong><FiMessageCircle /> AI 피드백</strong>
+          <del>다음 주 중으로 공유합니다.</del>
+          <div className="example-note">금요일까지 공유합니다.</div>
+        </>}
+      </div>
+    </div>
+  );
+}
 
 export default function Home() {
-  const navigate = useNavigate();
   const [index, setIndex] = useState(0);
-  const viewportRef = useRef<HTMLDivElement | null>(null);
-  const trackRef = useRef<HTMLDivElement | null>(null);
-  const total = 4;
-  const [stepPx, setStepPx] = useState(0);
-  const [offsetPx, setOffsetPx] = useState(0);
-  const rafRef = useRef<number | null>(null);
-  const lastRef = useRef<{ step: number; offset: number } | null>(null);
-  const [isMobile, setIsMobile] = useState(false);
-
-  {/* 모바일 여부 체크 */}
-  useEffect(() => {
-    const onResize = () => setIsMobile(window.innerWidth <= 480);
-    onResize();
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
-
-  {/* 홈 캐러셀 좌표 계산 로직 */}
-  useLayoutEffect(() => {
-    const measure = () => {
-      const viewport = viewportRef.current;
-      const track = trackRef.current;
-      if (!viewport || !track) return;
-      const firstCard = track.querySelector<HTMLDivElement>(".service-card-bg");
-      if (!firstCard) return;
-      const cardW = firstCard.offsetWidth;
-      const styles = window.getComputedStyle(track);
-      const gap = parseFloat(styles.gap || "0") || 0;
-      const viewportW = viewport.getBoundingClientRect().width;
-      if (!cardW || !viewportW) return;
-      const step = Math.round((cardW + gap) * 1000) / 1000;
-      const offset = Math.round(((viewportW - cardW) / 2) * 1000) / 1000;
-      const last = lastRef.current;
-      if (last && last.step === step && last.offset === offset) return;
-      lastRef.current = { step, offset };
-      setStepPx(step);
-      setOffsetPx(offset);
-    };
-
-    const onResize = () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-      rafRef.current = requestAnimationFrame(() => {
-        rafRef.current = null;
-        measure();
-      });
-    };
-    measure();
-    window.addEventListener("resize", onResize);
-    return () => {
-      window.removeEventListener("resize", onResize);
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    };
-  }, []);
-
-
-  {/* 홈 캐러셀 이동 및 렌더링 */}
-  useEffect(() => {
-    if (isMobile) return;
-    const track = trackRef.current;
-    if (!track) {
-      return;
-    }
-    if (stepPx === 0) return;
-    const x = -(index * stepPx) + offsetPx;
-    track.style.transform = `translateX(${x}px)`;
-  }, [index, stepPx, offsetPx, isMobile]);
-
-  const prev = () => setIndex((i) => Math.max(0, i - 1));
-  const next = () => setIndex((i) => Math.min(total - 1, i + 1));
-
-  const getPosClass = (i:number) => {
-    let diff = i - index;
-    diff = ((diff % total) + total) % total;
-    if (diff > total / 2) diff -= total;
-
-    if (diff === 0) return 'pos-center';
-    if (diff === -1) return 'pos-left';
-    if (diff === 1) return 'pos-right';
-    if (diff === -2) return 'pos-left2';
-    if (diff === 2) return 'pos-right2';
-    return 'pos-hidden';
-  }
+  const current = features[index];
+  const navigate = useNavigate();
+  const start = (path: string) => {
+    if (localStorage.getItem('user')) navigate(path);
+    else navigate('/login', { state: { from: path } });
+  };
 
   return (
     <Layout activeMenu="home">
-      <div className="home-container">
-        <section className="hero">
-          <div className="hero-title">
-            <p className="hero-title-main animate-slide-up">긴 문서, 한눈에 핵심만</p>
-            <p className="hero-title-sub animate-slide-up delay-200">팀의 작성 기준에 맞춰 요약하고 검토하세요</p>
-          </div>
-
-          <button className="sg-action hero-start" onClick={() => {
-            if (localStorage.getItem('user')) navigate('/summary');
-            else navigate('/login', { state: { from: '/summary' } });
-          }}>문서 요약 시작하기 →</button>
-          <div className="university-info animate-slide-up delay-400">한양대학교 ERICA x 롯데이노베이트</div>
-
-          <div className="scroll-indicator" aria-hidden="true">
-            <span className="scroll-text">Scroll</span>
-            <span className="scroll-arrow" />
-          </div>
-        </section>
-
-        {/* Service Section */}
-        <section className="services">
-          <div className="how-to-use-container">
-            <div className="how-to-use-title">HOW TO USE</div>
-            <div className="how-to-use-underline"></div>
-          </div>
-
-          <div className="service-title animate-slide-up">SHOW-GY에서 제공하는 서비스</div>
-
-          <div className="service-card-container">
-            <div className={`carousel-viewport ${isMobile ? "is-mobile" : ""}`} ref={viewportRef}>
-              <div className={`Home-carousel ${isMobile ? "is-mobile" : ""}`} ref={trackRef}>
-                
-                {/* 1st Card */}
-                <div className={`service-card-bg service-card-upload ${getPosClass(0)}`}>
-                  <div className="card-upload-title">
-                    어떤 문서든,<br/>원하는 방식으로
-                  </div>
-
-                  <div className="card-upload-subtitle">
-                    문서를 업로드하여 요약을 시작합니다.
-                  </div>
-
-                  <div className="card-upload-info-box">
-                    <div className="card-upload-info-text">
-                      ① 문서를 업로드하면 OCR로 문서를 읽습니다. <br/>
-                      ② 수식, 표, 코드, 이미지를 완벽하게 읽습니다.<br/>
-                      ③ 마크다운 언어로 편집이 가능합니다.
-                    </div>
-                  </div>
-
-                  <div className="card-upload-button">
-                    <span className="card-upload-button-text">UPLOAD</span>
-                  </div>
-
-                  <div className="card-upload-image-placeholder-1 card-upload-img-1">
-                    <img src={card1_1} alt="Card 1 Image 1" />
-                  </div>
-                  <div className="card-upload-image-placeholder-2 card-upload-img-2">
-                    <img src={card1_2} alt="Card 1 Image 2" />
-                  </div>
-                  <div className="card-upload-image-placeholder-3 card-upload-img-3">
-                    <img src={card1_3} alt="Card 1 Image 3" />
-                  </div>
-                  <div className="card-upload-image-placeholder-4 card-upload-img-4">
-                    <img src={card1_4} alt="Card 1 Image 4" />
-                  </div>
-                </div>
-
-                {/* 2nd Card */}
-                <div className={`service-card-bg service-card-team ${getPosClass(1)}`}>
-                  <div className="card-team-title">
-                     AI 기반 팀 협업 솔루션
-                  </div>
-                  <div className="card-team-subtitle">
-                    팀 협업이 가능하고 팀원간의 스타일을 AI가 파악합니다.
-                  </div>
-                  <div className="card-team-info-box">
-                    <div className="card-team-info-text">
-                      ① 프로젝트 추가 시 팀 협업이 가능합니다. <br/>
-                      ② 팀원간의 스타일을 AI가 파악합니다.
-                    </div>
-                  </div>
-                  <div className="card-team-image-1"><img src={card2} alt="Card 2 Image 1" />
-                  </div>
-                </div>
-
-                {/* 3rd Card */}
-                <div className={`service-card-bg service-card-chatbot ${getPosClass(2)}`}>
-                  <div className="card-chatbot-title">
-                    챗봇이 피드백부터 요약까지
-                  </div>
-                  <div className="card-chatbot-subtitle">
-                    원하는 스타일로 챗봇 조절이 가능합니다.
-                  </div>
-                  <div className="card-chatbot-info-box">
-                    <div className="card-chatbot-info-text">
-                      ① 챗봇과 대화로 요약에 대한 피드백을 받습니다.
-                      <br />
-                      ② 검색 엔진을 통한 참고자료를 제공합니다.
-                    </div>
-                  </div>
-                  <div className="card-chatbot-image">
-                    <img src={card3} alt="Card 3 Chatbot Illustration" />
-                  </div>
-                </div>
-
-                {/* 4th Card */}
-                <div className={`service-card-bg service-card-tech ${getPosClass(3)}`}>
-                  <div className="card-tech-title">
-                    AI 기술스택과<br />강력한 요약구조
-                  </div>
-                  <div className="card-tech-subtitle">
-                    고도화된 AI 기술스택을 활용합니다.
-                  </div>
-                  <div className="card-tech-info-box">
-                    <div className="card-tech-info-text">
-                      ① 고도화된 AI 기술스택을 활용합니다.
-                      <br/>
-                      ② 랭체인과 랭그래프로 요약 구조를 강화합니다.
-                    </div>
-                  </div>
-                  <div className="card-tech-main-image"><img src={card4} alt="AI Tech Stack" />
-                  </div>
-                </div>
-              </div>
-            </div>  
-          </div>
-        
-          {/* Carousel Controls */}
-          <div className="carousel-controls">
-            <div
-              className={`prev-button ${index === 0 ? "disabled" : ""}`}
-              onClick={prev}
-            >
-              이전
+      <main>
+        <section className="home-intro" aria-label="서비스 소개">
+          <div className="sg-shell intro-content">
+            <div aria-live="polite" aria-atomic="true">
+              <span className="sg-eyebrow"><i />SHOW-GY &nbsp;/&nbsp; {current.label}</span>
+              <h1>{current.title}<br /><span>{current.accent}</span></h1>
+              <p>{current.description}</p>
+              <button className="sg-action hero-start" onClick={() => start(current.path)}>
+                {current.action} <FiArrowRight aria-hidden="true" />
+              </button>
             </div>
-            <div
-              className={`next-button ${index === total - 1 ? "disabled" : ""}`}
-              onClick={next}
-            >
-              다음
+            <div className="intro-controls">
+              <div className="intro-dots">
+                {features.map((feature, i) => (
+                  <button key={feature.label} aria-label={feature.heading} aria-pressed={index === i}
+                    onClick={() => setIndex(i)} />
+                ))}
+              </div>
+              <div className="intro-arrows">
+                <button aria-label="이전 슬라이드" onClick={() => setIndex((index + features.length - 1) % features.length)}><FiArrowLeft /></button>
+                <button aria-label="다음 슬라이드" onClick={() => setIndex((index + 1) % features.length)}><FiArrowRight /></button>
+              </div>
             </div>
           </div>
         </section>
-        
-        {/* About Us */}
-        <section className="about">
-          <div className="about-inner">
-            <div className="about-us">
-              <div className="about-us-title">ABOUT US</div>
-              <div className="about-us-underline"></div>
-            </div>
-
-            <div className="about-grid">
-              {/* ERICA card */}
-              <div className="about-card">
-                <img src={erica} alt="Erica" className="about-card-img" />
-                <div className="about-card-info">
-                  <div className="info-row"><span className="label">School</span><span className="colon">:</span><span className="value">한양대학교 에리카</span></div>
-                  <div className="info-row"><span className="label">Group</span><span className="colon">:</span><span className="value">소프트웨어융합대학</span></div>
-                  <div className="info-row"><span className="label">Address</span><span className="colon">:</span><span className="value">경기도 안산시 상록구 한양대학로 55</span></div>
-                  <div className="info-row"><span className="label">Contact</span><span className="colon">:</span><span className="value">showgy0706@gmail.com</span></div>
-                </div>
-              </div>
-
-              {/* LOTTE card */}
-              <div className="about-card">
-                <img src={lotte} alt="Lotte" className="about-card-img" />
-                <div className="about-card-info">
-                  <div className="info-row"><span className="label">Company</span><span className="colon">:</span><span className="value">롯데이노베이트</span></div>
-                  <div className="info-row"><span className="label">Role</span><span className="colon">:</span><span className="value">산학 연계 협력 기업</span></div>
-                  <div className="info-row"><span className="label">Address</span><span className="colon">:</span><span className="value">서울특별시 금천구 가산디지털2로 179</span></div>
-                </div>
-              </div>
-            </div>
-
-            <button className="more-info-btn" onClick={() => navigate('/showgy')} type="button">
-              <span className="more-info-btn-text">More Information</span>
-            </button>
-
+        <section className="sg-shell home-section">
+          <div className="home-heading">
+            <div><span className="sg-eyebrow">HOW TO USE</span><h2>문서를 다루는 세 가지 방법</h2></div>
+            <button onClick={() => start('/library')}>문서보관함 <FiArrowRight /></button>
+          </div>
+          <div className="feature-grid">
+            {features.map((feature, i) => (
+              <button key={feature.label} className="feature-link" onClick={() => start(feature.path)}>
+                <Example index={i} />
+                <span className="sg-eyebrow">0{i + 1} &nbsp;/&nbsp; {feature.label}</span>
+                <strong>{feature.heading} <FiArrowUpRight /></strong>
+                <p>{feature.detail}</p>
+              </button>
+            ))}
           </div>
         </section>
-
-      </div>
+        <section className="sg-shell home-section partners">
+          <div className="home-heading">
+            <div><span className="sg-eyebrow">ABOUT SHOW-GY</span><h2>함께 만든 사람들</h2></div>
+            <Link to="/showgy">팀 소개 <FiArrowUpRight /></Link>
+          </div>
+          <div className="partner-grid">
+            <div><h3>한양대학교 ERICA</h3><p>소프트웨어융합대학 · 경기도 안산시 상록구 한양대학로 55</p></div>
+            <div><h3>롯데이노베이트</h3><p>산학 연계 협력 기업 · 서울특별시 금천구 가산디지털2로 179</p></div>
+          </div>
+          <a href="mailto:showgy0706@gmail.com">showgy0706@gmail.com</a>
+        </section>
+      </main>
     </Layout>
   );
 }

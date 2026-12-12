@@ -79,22 +79,22 @@
 
 .bot-message {
   align-self: flex-start;
-  background: rgba(139, 92, 246, 0.15);
+  background: var(--sg-surface);
   border: 1px solid rgba(139, 92, 246, 0.30);
 }
 
 .user-message {
   align-self: flex-end;
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.2) 0%, rgba(236, 72, 153, 0.2) 100%);
+  background: var(--sg-soft);
   border: 1px solid rgba(236, 72, 153, 0.30);
 }
 
 .panel-chat-message p,
 .chat-message-text {
   margin: 0;
-  color: white;
+  color: var(--sg-text);
   font-size: 15px;
-  font-family: 'Nanum Gothic', monospace, system-ui, sans-serif;
+  font-family: var(--sg-font);
   font-weight: 400;
   line-height: 22px;
   white-space: pre-wrap;
@@ -202,21 +202,21 @@
   bottom: auto !important;
   width: 100% !important;
   height: 70px !important;
-  background: #FFF7F7 !important;
-  border: 1px solid #0D0101 !important;
-  border-radius: 5px !important;
+  background: var(--sg-surface) !important;
+  border: 1px solid var(--sg-line) !important;
+  border-radius: 14px !important;
   margin-top: auto;
   box-sizing: border-box;
   transition: border-color 0.2s ease;
 }
 
 .panel-input-bar:hover {
-  border: 2px solid #007acc !important;
+  border: 2px solid var(--sg-accent) !important;
 }
 
 .panel-input-bar:focus-within {
-  border: 2px solid #007acc !important;
-  box-shadow: 0 0 0 1px #007acc;
+  border: 2px solid var(--sg-accent) !important;
+  box-shadow: 0 0 0 1px var(--sg-accent);
 }
 
 .panel-input-field {
@@ -230,8 +230,8 @@
   border: none;
   background: transparent;
   font-size: 18px;
-  font-family: 'Anonymous Pro', monospace, system-ui, sans-serif;
-  color: #0D0101;
+  font-family: var(--sg-font);
+  color: var(--sg-text);
   outline: none;
   line-height: 20px;
   resize: none;
@@ -436,7 +436,7 @@
   gap: 6px;
   margin: 0 0 12px 0;
   padding: 10px 14px;
-  background: rgba(0, 0, 0, 0.28);
+  background: #303033;
   border: 1px solid rgba(184, 138, 255, 0.25);
   border-radius: 10px;
   font-size: 13px;

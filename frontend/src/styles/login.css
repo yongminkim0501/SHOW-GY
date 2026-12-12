@@ -1,331 +1,72 @@
-/* ===== 로그인 페이지 ===== */
-/* 로그인 페이지에서만 footer를 바닥으로 밀어내는 래퍼 */
-.login-page {
-  min-height: calc(100vh - 56px - 70px); /* header - footer */
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-}
-
-/* 기존: margin: 120px auto 0;  -> 아래 여백까지 주면 가운데가 더 자연스럽게 잡힘 */
-.login-container {
-  width: min(440px, 90%);
-  color: white;
-  margin: auto;
-  padding: 32px 0; /* 아래도 여백 */
-  position: relative;
-}
-
-.login-header {
-  text-align: center;
-  margin-bottom: 32px;
-}
-
-.login-title {
-  color: #F8FAFC;
-  font-size: 30px;
-  font-family: Orbitron, sans-serif;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 4px;
-}
-
-.login-underline {
-  width: 100px;
-  height: 4px;
-  background: linear-gradient(90deg, #F59E0B 0%, #8B5CF6 50%, #EC4899 100%);
-  border-radius: 2px;
-  margin: 10px auto 0;
-}
-
-.login-form-group {
-  margin-bottom: 20px;
-}
-
-.login-label {
-  color: #F59E0B;
-  font-size: 16px;
-  font-family: 'Open Sans', sans-serif;
-  font-weight: 700;
-  margin-bottom: 10px;
-}
-
-.login-input {
-  width: 100%;
-  height: 56px;
-  background: #FFF7F7;
-  border: 1px solid #000;
-  padding: 0 16px;
-  font-size: 16px;
-  font-family: 'Open Sans', sans-serif;
-  font-weight: 300;
-  color: #0F0F23;
-  box-sizing: border-box;
-  transition: all 0.3s ease;
-}
-
-.login-input::placeholder {
-  color: #918080;
-}
-
-.login-input:focus {
-  outline: none;
-  border-color: #8B5CF6;
-  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.1);
-}
-
-.login-button {
-  width: 100%;
-  height: 62px;
-  margin-top: 20px;
-  margin-bottom: 32px;
-  background: linear-gradient(167deg, #F59E0B 0%, #8B5CF6 100%);
-  box-shadow: 0px 10px 20px rgba(245, 158, 11, 0.3);
-  border: none;
-  border-radius: 15px;
-  color: #0F0F23;
-  font-size: 17.6px;
-  font-family: Rajdhani, sans-serif;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  cursor: pointer;
-  transition: all 0.3s;
-}
-
-.login-button:hover {
-  transform: translateY(-2px);
-  box-shadow: 0px 15px 30px rgba(245, 158, 11, 0.4);
-}
-
-.login-button:active {
-  transform: translateY(0);
-}
-
-.login-footer-links {
-  display: flex;
-  justify-content: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.login-link {
-  color: #FFFFFF;
-  font-size: 16px;
-  font-family: 'Open Sans', sans-serif;
-  font-weight: 300;
-  text-decoration: none;
-  transition: all 0.3s;
-  position: relative;
-}
-
-.login-link:hover {
-  color: #F59E0B;
-}
-
-.login-link::after {
-  content: '';
-  position: absolute;
-  bottom: -2px;
-  left: 0;
-  width: 0;
-  height: 1px;
-  background: #F59E0B;
-  transition: width 0.3s;
-}
-
-.login-link:hover::after {
-  width: 100%;
-}
-
-/* ===== 회원가입 페이지 ===== */
-.signup-container {
-  width: min(100%, 540px);
+.login-page { flex: 1; display: grid; align-items: center; }
+.login-container, .signup-container {
+  width: min(420px, 100% - 2 * var(--sg-gutter));
   margin: 0 auto;
-  padding: 24px 16px 48px;
+  padding: 52px 0 72px;
 }
-
-.signup-header {
-  text-align: center;
+.signup-container { max-width: 480px; }
+.login-header, .signup-header { margin-bottom: 34px; }
+.login-title, .signup-title {
+  font-size: 34px;
+  font-weight: 730;
+  letter-spacing: -.045em;
 }
-
-.signup-title {
-  color: #F8FAFC;
-  font-size: 30px;
-  font-family: Orbitron, sans-serif;
-  font-weight: 700;
-  text-transform: uppercase;
-  line-height: 81.92px;
-  letter-spacing: 4px;
-}
-
-.signup-title-underline {
-  width: 120px;
-  height: 4px;
-  background: linear-gradient(90deg, #F59E0B 0%, #8B5CF6 50%, #EC4899 100%);
-  border-radius: 2px;
-  margin: 15px auto 0;
-}
-
-.signup-form {
-  max-width: 700px;
-  margin: 0 auto;
-}
-
-.form-group {
-  margin-bottom: 20px;
-}
-
-.form-label {
+.login-header::before, .signup-header::before {
   display: block;
-  color: #F59E0B;
+  content: 'SHOW-GY  /  ACCOUNT';
+  font-size: 11px;
+  letter-spacing: .14em;
+  color: var(--sg-accent);
+  font-weight: 650;
+  margin-bottom: 14px;
+}
+.login-form-group, .signup-form .form-group { margin-bottom: 22px; }
+.login-label, .signup-form .form-label {
+  display: block;
+  margin-bottom: 9px;
+  font-weight: 600;
   font-size: 15px;
-  font-family: 'Open Sans', sans-serif;
-  font-weight: 700;
-  line-height: 1.6;
 }
-
-.form-input {
-  width: 100%;
-  height: 56px;
-  background: #FFF7F7;
-  border: 1px solid #000;
-  padding: 0 16px;
-  font-size: 15px;
-  font-family: 'Open Sans', sans-serif;
-  font-weight: 300;
-  color: #0F0F23;
-  box-sizing: border-box;
-  transition: all 0.3s ease;
-}
-
-.form-input::placeholder {
-  color: #918080;
-}
-
-.form-input:focus {
-  outline: none;
-  border-color: #8B5CF6;
-  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.1);
-}
-
-.input-with-button {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.input-with-button .form-input {
-  flex: 1;
-  padding-right: 110px;
-}
-
-.duplicate-check-btn {
-  position: absolute;
-  right: 8px;
-  width: 94px;
-  height: 45px;
-  background: rgba(245, 158, 11, 0.2);
-  border: 1px solid #F59E0B;
-  border-radius: 20px;
-  color: #F59E0B;
-  font-size: 13px;
-  font-family: 'Space Grotesk', sans-serif;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  cursor: pointer;
-  transition: all 0.3s ease;
-}
-
-.duplicate-check-btn:hover {
-  background: rgba(245, 158, 11, 0.3);
-}
-
-.verification-request-btn {
+.login-input, .signup-form .form-input {
   width: 100%;
   height: 50px;
-  margin-top: 10px;
-  background: rgba(139, 92, 246, 0.2);
-  border: 1px solid #8B5CF6;
-  border-radius: 8px;
-  color: #8B5CF6;
-  font-size: 14px;
-  font-family: 'Open Sans', sans-serif;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+  min-width: 0;
+  font-size: 16px;
+  padding: 0 14px;
+  background: var(--sg-surface);
+  border: 1px solid var(--sg-line);
+  color: var(--sg-text);
+  border-radius: 10px;
+}
+.login-input::placeholder, .signup-form .form-input::placeholder { color: var(--sg-muted); font-size: 14px; }
+.login-button, .signup-submit-btn, .duplicate-check-btn, .verification-request-btn {
+  border-radius: 10px;
+  min-height: 48px;
+  padding: 0 14px;
   cursor: pointer;
-  transition: all 0.3s ease;
+  font-size: 15px;
+  font-weight: 600;
+  border: 0;
 }
-
-.verification-request-btn:hover {
-  background: rgba(139, 92, 246, 0.3);
-  transform: translateY(-1px);
+.login-button, .signup-submit-btn {
+  width: 100%;
+  background: #395bdb;
+  color: white;
+  margin-block: 16px 24px;
 }
-
-.name-input-group {
+.duplicate-check-btn, .verification-request-btn { color: var(--sg-accent); background: var(--sg-soft); flex: none; }
+.verification-request-btn { width: 100%; margin-top: 10px; }
+.login-footer-links, .login-visible, .input-with-button, .name-input-group {
   display: flex;
+  gap: 10px;
   align-items: center;
-  gap: 12px;
 }
-
-.name-input-group .name-first {
-  flex: 1;
-}
-
-.name-input-group .name-last {
-  flex: 1;
-}
-
+.login-footer-links { justify-content: center; gap: 18px; flex-wrap: wrap; }
+.login-link, .login-visible { font-size: 14px; color: var(--sg-muted); text-decoration: none; }
+.login-link:hover { color: var(--sg-accent); }
 .email-input-group {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: 6px;
-}
-
-.email-at { color: white; }
-.login-label, .form-label { display: block; margin-bottom: 8px; color: #f2edff; }
-.form-input, .login-input {
-  border-radius: 10px;
-  min-width: 0;
-  font-size: 16px;
-  padding-inline: 12px;
-}
-.login-footer-links a { color: #efeafa; font-size: 14px; }
-.login-visible { display: flex; align-items: center; gap: 8px; font-size: 14px; }
-.signup-container .verification-request-btn { color: #ede5ff; }
-@media (max-width: 480px) {
-  .input-with-button { flex-wrap: wrap; gap: 8px; }
-  .input-with-button .form-input { flex-basis: 100%; padding-right: 12px; }
-  .input-with-button .duplicate-check-btn { position: static; width: 100%; color: white; }
-}
-
-.signup-submit-btn {
-  width: min(271px, 100%);
-  height: 62px;
-  margin: 40px auto 0;
-  display: block;
-  background: linear-gradient(167deg, #F59E0B 0%, #8B5CF6 100%);
-  box-shadow: 0px 10px 20px rgba(245, 158, 11, 0.3);
-  border: none;
-  border-radius: 15px;
-  color: #0F0F23;
-  font-size: 17.6px;
-  font-family: Rajdhani, sans-serif;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  cursor: pointer;
-  transition: all 0.3s ease;
-}
-
-.signup-submit-btn:hover {
-  transform: translateY(-2px);
-  box-shadow: 0px 15px 30px rgba(245, 158, 11, 0.4);
-}
-
-.signup-submit-btn:active {
-  transform: translateY(0);
+  gap: 8px;
 }

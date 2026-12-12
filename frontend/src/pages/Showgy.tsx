@@ -66,9 +66,10 @@ export default function Showgy() {
 
   return (
     <Layout activeMenu="showgy">
-      <div className="information-container">
+      <div className="information-container sg-shell">
         <div className="information-header">
-          <h1 className="information-title">INFORMATION OF SHOW-GY</h1>
+          <span className="sg-eyebrow">TEAM SHOW-GY</span>
+          <h1 className="information-title">함께 만든 사람들</h1>
           <div className="information-underline"></div>
         </div>
 

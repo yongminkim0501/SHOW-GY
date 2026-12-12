@@ -4,7 +4,7 @@ import 'quill/dist/quill.snow.css';
 import '../styles/design.css';
 import '../styles/animations.css';
 import '../styles/summary.css';
-import fileuploadIcon from '../assets/icons/fileupload.png';
+import { FiUploadCloud } from 'react-icons/fi';
 
 import showgy from '../assets/image/showgy.png';
 
@@ -205,6 +205,7 @@ export default function Summary() {
           </div>
         ) : (
           <main className="summary-work">
+            <span className="sg-eyebrow">WORKSPACE</span>
             <div className="summary-head">
               <h1>{userNickname}님의 문서 작업</h1>
               <select className="summary-team-select" value={selectedTeam} onChange={handleTeamChange}
@@ -231,7 +232,7 @@ export default function Summary() {
                   e.preventDefault();
                   if (!busy) appendFiles(Array.from(e.dataTransfer.files));
                 }}>
-                <img src={fileuploadIcon} alt="" width="32" />
+                <FiUploadCloud size={32} color="var(--sg-accent)" aria-hidden="true" />
                 파일을 선택하거나 여기에 놓으세요
                 <small>PDF · DOC · DOCX · TXT · MD</small>
               </button>
