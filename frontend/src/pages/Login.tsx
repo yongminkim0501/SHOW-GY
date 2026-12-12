@@ -1,7 +1,7 @@
 import '../styles/design.css';
 import '../styles/login.css';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { login, getErrorMessage } from '../apis';
 import Layout from '../components/Layout';
 
@@ -10,27 +10,33 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const [error, setError] = useState('');
+  const [visible, setVisible] = useState(false);
 
   {/*로그인 핸들러 */}
   const handleLogin = async () => {
+    if (loading) return;
+    setError('');
     if (!userId || !password) {
-      alert('아이디와 비밀번호를 입력해주세요.');
+      setError('아이디와 비밀번호를 입력해주세요.');
       return;
     }
     setLoading(true);
     try {
-      const response = await login({
+      await login({
         username: userId,
         password: password,
       });
-      alert('로그인 성공!');
-      navigate('/');
+      const from = state?.from;
+      const allowed = typeof from === 'string' && /^\/(library|mypage|summary(\/center(\/\d+)?)?)$/.test(from);
+      navigate(allowed ? from : '/', { replace: true });
     } catch (error: any) {
       
       if (error.response?.status === 404) {
-        alert('로그인에 실패하였습니다');
+        setError('로그인에 실패하였습니다');
       } else {
-        alert(getErrorMessage(error, '로그인에 실패했습니다.'));
+        setError(getErrorMessage(error, '로그인에 실패했습니다.'));
       }
     } finally {
       setLoading(false);
@@ -40,16 +46,16 @@ export default function Login() {
   return (
     <Layout activeMenu="login">
       <div className="login-page">
-        <div className="login-container">
+        <form className="login-container" onSubmit={e => { e.preventDefault(); handleLogin(); }}>
           <div className="login-header">
             <h1 className="login-title">로그인</h1>
             <div className="login-underline"></div>
           </div>
 
         <div className="login-form-group">
-          <label className="login-label">아이디</label>
+          <label htmlFor="login-id" className="login-label">아이디</label>
           <input
-            type="text"
+            id="login-id" autoComplete="username" type="text"
             className="login-input"
             placeholder="아이디 입력(6~20자)"
             value={userId}
@@ -59,35 +65,30 @@ export default function Login() {
         </div>
 
         <div className="login-form-group">
-          <label className="login-label">비밀번호</label>
+          <label htmlFor="login-password" className="login-label">비밀번호</label>
           <input
-            type="password"
+            id="login-password" autoComplete="current-password" type={visible ? "text" : "password"}
             className="login-input"
-            placeholder="비밀번호 입력(문자, 숫자, 특수문자 포함 8~20자)"
+            placeholder="비밀번호 입력"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             maxLength={20}
           />
         </div>
 
-        <button className="login-button" onClick={handleLogin} disabled={loading}>
+        <label className="login-visible">
+          <input type="checkbox" checked={visible} onChange={e => setVisible(e.target.checked)} /> 비밀번호 표시
+        </label>
+        {error && <p role="alert" className="sg-error">{error}</p>}
+        <button className="login-button" type="submit" disabled={loading}>
           {loading ? '로그인 중...' : '로그인'}
         </button>
-
-        <div className="login-footer-links" style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
-          <span className="login-link" onClick={() => navigate('/login/find-id')} style={{ cursor: 'pointer' }}>
-            아이디 찾기
-          </span>
-          <span style={{ opacity: 0.4 }}>|</span>
-          <span className="login-link" onClick={() => navigate('/login/reset-password')} style={{ cursor: 'pointer' }}>
-            비밀번호 재설정
-          </span>
-          <span style={{ opacity: 0.4 }}>|</span>
-          <span className="login-link" onClick={() => navigate('/login/signup')} style={{ cursor: 'pointer' }}>
-            회원가입
-          </span>
+        <div className="login-footer-links">
+          <Link className="login-link" to="/login/find-id">아이디 찾기</Link>
+          <Link className="login-link" to="/login/reset-password">비밀번호 재설정</Link>
+          <Link className="login-link" to="/login/signup">회원가입</Link>
         </div>
-        </div>
+        </form>
       </div>
     </Layout>
   );

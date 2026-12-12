@@ -13,7 +13,11 @@ export default function Trash() {
 	const [trashFiles, setTrashFiles] = useState<TrashFile[]>([]);
 	const [isLoading, setIsLoading] = useState(true);
 
-	const fetchTrash = async () => {
+	const [failed, setFailed] = useState(false);
+  const [restoreError, setRestoreError] = useState('');
+  const fetchTrash = async () => {
+    setFailed(false);
+    setIsLoading(true);
 		try {
 			const res = await getDeletedDocuments();
 			const docs = Array.isArray(res.data) ? res.data : [];
@@ -26,7 +30,7 @@ export default function Trash() {
 				teamLeader: doc.team_leader,
 			})));
 		} catch (e) {
-			console.error('휴지통 조회 실패:', e);
+			setFailed(true);
 		} finally {
 			setIsLoading(false);
 		}
@@ -38,10 +42,11 @@ export default function Trash() {
 
 	const handleRestore = async (fileId: number) => {
 		try {
+			setRestoreError('');
 			await restoreDocument(fileId);
 			setTrashFiles(prev => prev.filter(f => f.id !== fileId));
 		} catch (e) {
-			console.error('복구 실패:', e);
+			setRestoreError('복구하지 못했습니다. 다시 시도해주세요.');
 		}
 	};
 
@@ -66,7 +71,11 @@ export default function Trash() {
 				<h1 className="library-title">휴지통</h1>
 			</div>
 
-			<div className="files-table">
+			{restoreError && <p className="sg-error" role="alert">{restoreError}</p>}
+      {failed ? <div className="library-state" role="alert">
+        휴지통을 불러오지 못했습니다.
+        <button className="sg-action" onClick={fetchTrash}>다시 시도</button>
+      </div> : <div className="files-table">
 				<div className="files-table-header">
 					<div className="files-table-col">프로젝트명</div>
 					<div className="files-table-col">수정 날짜</div>
@@ -114,7 +123,7 @@ export default function Trash() {
 						))
 					)}
 				</div>
-			</div>
+			</div>}
 		</section>
 	);
 }

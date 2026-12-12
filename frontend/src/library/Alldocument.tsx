@@ -29,14 +29,20 @@ export default function Alldocument() {
 	const navigate = useNavigate();
 	const [files, setFiles] = useState<FileItem[]>([]);
 	const [searchQuery, setSearchQuery] = useState('');
+	const [attempt, setAttempt] = useState(0);
+	const [failed, setFailed] = useState(false);
 	const [isLoading, setIsLoading] = useState(true);
 	// 반려 사유 펼친 문서 id (배지 클릭 토글)
 	const [openReasonId, setOpenReasonId] = useState<number | null>(null);
 
 	useEffect(() => {
+		let active = true;
 		const fetchDocuments = async () => {
+			setFailed(false);
+			setIsLoading(true);
 			try {
 				const res = await getDocuments();
+				if (!active) return;
 				const docs = Array.isArray(res.data) ? res.data : [];
 				setFiles(docs.map((doc: any) => ({
 					id: doc.id,
@@ -49,13 +55,14 @@ export default function Alldocument() {
 					rejectReason: doc.reject_reason ?? null,
 				})));
 			} catch (e) {
-				console.error('문서 목록 조회 실패:', e);
+				if (active) setFailed(true);
 			} finally {
-				setIsLoading(false);
+				if (active) setIsLoading(false);
 			}
 		};
 		fetchDocuments();
-	}, []);
+		return () => { active = false; };
+	}, [attempt]);
 
 	const filteredFiles = files.filter(f =>
 		f.name.toLowerCase().includes(searchQuery.toLowerCase())
@@ -79,12 +86,19 @@ export default function Alldocument() {
 		}
 	};
 
-	return (
-		<div className="alldoc">
+  if (failed) return (
+    <div className="library-state" role="alert">
+      문서 목록을 불러오지 못했습니다.
+      <button className="sg-action" onClick={() => setAttempt(n => n + 1)}>다시 시도</button>
+    </div>
+  );
+
+  return (
+    <div className="alldoc">
 			<div className="library-search">
 				<span className="search-icon"><img src={glasses} alt="Glasses Icon" /></span>
 				<input
-					type="text"
+					type="search" aria-label="문서 제목 검색"
 					placeholder="검색어를 입력해주세요"
 					className="search-input"
 					value={searchQuery}
@@ -108,7 +122,7 @@ export default function Alldocument() {
 						</div>
 					) : filteredFiles.length === 0 ? (
 						<div className="files-table-row">
-							<div className="files-table-cell" style={{ textAlign: 'center', gridColumn: '1 / -1' }}>문서가 없습니다.</div>
+							<div className="files-table-cell" style={{ textAlign: 'center', gridColumn: '1 / -1' }}>{searchQuery ? '검색 결과가 없습니다.' : '문서가 없습니다.'}</div>
 						</div>
 					) : (
 						filteredFiles.map((file) => {
@@ -121,7 +135,10 @@ export default function Alldocument() {
 								onClick={() => handleDocumentClick(file.id)}
 								style={{ cursor: 'pointer' }}
 							>
-								<div className="files-table-cell files-table-project">{file.name}</div>
+								<button className="files-table-cell files-table-project" onClick={e => {
+                  e.stopPropagation();
+                  handleDocumentClick(file.id);
+                }}>{file.name}</button>
 								<div className="files-table-cell">
 									<span
 										title={isRejected ? `반려 사유: ${file.rejectReason}` : undefined}

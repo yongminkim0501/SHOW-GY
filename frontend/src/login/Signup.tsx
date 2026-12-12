@@ -162,9 +162,9 @@ export default function Signup() {
 
         <div className="signup-form">
           <div className="form-group">
-            <label className="form-label">아이디</label>
+            <label htmlFor="signup-id" className="form-label">아이디</label>
             <div className="input-with-button">
-              <input
+              <input id="signup-id"
                 type="text"
                 className="form-input"
                 placeholder="아이디 입력(6~20자)"
@@ -181,8 +181,8 @@ export default function Signup() {
           </div>
 
           <div className="form-group">
-            <label className="form-label">비밀번호</label>
-            <input
+            <label htmlFor="signup-pw" className="form-label">비밀번호</label>
+            <input id="signup-pw"
               type="password"
               className="form-input"
               placeholder="비밀번호 입력(문자, 숫자, 특수문자 포함 8~20자)"
@@ -192,8 +192,8 @@ export default function Signup() {
           </div>
 
           <div className="form-group">
-            <label className="form-label">비밀번호 확인</label>
-            <input
+            <label htmlFor="signup-confirm" className="form-label">비밀번호 확인</label>
+            <input id="signup-confirm"
               type="password"
               className="form-input"
               placeholder="비밀번호 재입력"
@@ -203,19 +203,19 @@ export default function Signup() {
           </div>
 
           <div className="form-group">
-            <label className="form-label">이름</label>
+            <label htmlFor="signup-first" className="form-label">이름</label>
             <div className="name-input-group">
-              <input
+              <input id="signup-first"
                 type="text"
                 className="form-input name-first"
-                placeholder="First Name"
+                placeholder="이름"
                 value={firstName}
                 onChange={(e) => setFirstName(e.target.value)}
               />
               <input
                 type="text"
                 className="form-input name-last"
-                placeholder="Last Name"
+                aria-label="성" placeholder="성"
                 value={lastName}
                 onChange={(e) => setLastName(e.target.value)}
               />
@@ -223,8 +223,8 @@ export default function Signup() {
           </div>
 
           <div className="form-group">
-            <label className="form-label">닉네임</label>
-            <input
+            <label htmlFor="signup-nick" className="form-label">닉네임</label>
+            <input id="signup-nick"
               type="text"
               className="form-input"
               placeholder="닉네임을 입력해주세요."
@@ -234,9 +234,9 @@ export default function Signup() {
           </div>
 
           <div className="form-group">
-            <label className="form-label">이메일 주소</label>
+            <label htmlFor="signup-email" className="form-label">이메일 주소</label>
             <div className="email-input-group">
-              <input
+              <input id="signup-email"
                 type="text"
                 className="form-input email-prefix"
                 placeholder="이메일 주소"
@@ -245,7 +245,7 @@ export default function Signup() {
               />
               <span className="email-at">@</span>
               <select
-                className="form-input email-domain"
+                aria-label="이메일 도메인" className="form-input email-domain"
                 value={emailDomain}
                 onChange={(e) => setEmailDomain(e.target.value)}
               >
@@ -281,9 +281,9 @@ export default function Signup() {
 
           {isCodeSent && (
             <div className="form-group">
-              <label className="form-label">인증번호</label>
+              <label htmlFor="signup-code" className="form-label">인증번호</label>
               <div className="input-with-button">
-                <input
+                <input id="signup-code"
                   type="text"
                   className="form-input"
                   placeholder="인증번호 4자리 입력"

@@ -106,9 +106,13 @@ export default function Home() {
         <section className="hero">
           <div className="hero-title">
             <p className="hero-title-main animate-slide-up">긴 문서, 한눈에 핵심만</p>
-            <p className="hero-title-sub animate-slide-up delay-200">AI 기반 스마트 요약 시스템</p>
+            <p className="hero-title-sub animate-slide-up delay-200">팀의 작성 기준에 맞춰 요약하고 검토하세요</p>
           </div>
 
+          <button className="sg-action hero-start" onClick={() => {
+            if (localStorage.getItem('user')) navigate('/summary');
+            else navigate('/login', { state: { from: '/summary' } });
+          }}>문서 요약 시작하기 →</button>
           <div className="university-info animate-slide-up delay-400">한양대학교 ERICA x 롯데이노베이트</div>
 
           <div className="scroll-indicator" aria-hidden="true">

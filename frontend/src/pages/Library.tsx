@@ -26,9 +26,18 @@ export default function Library() {
   }, []);
 
   return (
-    <Layout activeMenu="library" onSelectLibraryMenu={(menu) => setActiveMenu(menu)} activeLibraryMenu={activeMenu}>
+    <Layout activeMenu="library">
       <div className="library-container">
         <div className={`library-layout ${sidebarOpen ? "sidebar-open" : "sidebar-closed"}`}>
+          {isMobile && (
+            <nav className="library-mobile" aria-label="문서보관함">
+              {(['recent', 'my-drive', 'trash'] as const).map((key, i) => (
+                <button key={key} aria-pressed={activeMenu === key} onClick={() => setActiveMenu(key)}>
+                  {['최근 문서함', '전체 문서함', '휴지통'][i]}
+                </button>
+              ))}
+            </nav>
+          )}
           {!isMobile && (
             <Sidebar
               activeMenu={activeMenu}

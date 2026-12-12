@@ -120,6 +120,7 @@ export interface TeamInfoResponse {
 
 {/* 모든 문서를 가져옴 */}
 export interface DocumentListItem {
+  team_name?: string;
   id: number;
   title: string;
   file_path: string;
