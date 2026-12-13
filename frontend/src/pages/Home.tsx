@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FiArrowLeft, FiArrowRight, FiArrowUpRight, FiCheck, FiFileText, FiMessageCircle } from 'react-icons/fi';
 import Layout from '../components/Layout';
+import DocumentPreview from '../components/DocumentPreview';
 import '../styles/home.css';
 
 const features = [
@@ -23,7 +24,7 @@ const features = [
     action: '문서보관함 열기', path: '/library', heading: '피드백과 함께 다듬기',
     detail: '편집기에서 챗봇과 대화하고 피드백과 참고자료를 확인하세요.',
   },
-];
+] as const;
 
 function Example({ index }: { index: number }) {
   return (
@@ -71,6 +72,7 @@ export default function Home() {
                 {current.action} <FiArrowRight aria-hidden="true" />
               </button>
             </div>
+            <DocumentPreview key={current.label} kind={current.label} />
             <div className="intro-controls">
               <div className="intro-dots">
                 {features.map((feature, i) => (
