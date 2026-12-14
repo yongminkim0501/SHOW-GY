@@ -1,6 +1,7 @@
-import Layout from '../components/Layout';
+import { useLayoutEffect } from 'react';
+import { Link } from 'react-router-dom';
+import Header from '../components/Header';
 import '../styles/information.css';
-import '../assets/font/font.css';
 
 import sukjae from '../assets/image/Suckjae.jpeg';
 import yongmin from '../assets/image/Yongmin.jpeg';
@@ -10,89 +11,50 @@ import wonjun from '../assets/image/Wonjun.jpeg';
 import gaeun from '../assets/image/Gaeun.jpeg';
 import hyojin from '../assets/image/Hyojin.jpeg';
 
-{/*SHOW-GY 팀원 소개 페이지 */}
+const members = [
+  { name: '임석재', role: '팀 멘토', field: '롯데이노베이트', image: sukjae },
+  { name: '김용민', role: '팀장 · 백엔드 개발', field: '컴퓨터과학', image: yongmin },
+  { name: '이채우', role: 'AI 모델 학습', field: '컴퓨터과학', image: chaewoo },
+  { name: '박성철', role: '프론트엔드 개발', field: '수리데이터과학', image: sungchul },
+  { name: '황원준', role: '백엔드 개발', field: '수리데이터과학', image: wonjun },
+  { name: '이가은', role: 'AI 모델 학습', field: '인공지능', image: gaeun },
+  { name: '김효진', role: '프론트엔드 개발', field: '수리데이터과학', image: hyojin },
+];
+
 export default function Showgy() {
-  const characters = [
-    {
-      id: 1,
-      name: '임석재',
-      department: 'Company : Lotte Innovate',
-      role: 'Role : Team Mentor',
-      image: sukjae
-    },
-    {
-      id: 2,
-      name: '김용민',
-      department: 'Major : Computer Science',
-      role: 'Role : Leader/Backend Developer',
-      image: yongmin
-    },
-    {
-      id: 3,
-      name: '이채우',
-      department: 'Major : Computer Science',
-      role: 'Role : Model Training Developer',
-      image: chaewoo
-    },
-    {
-      id: 4,
-      name: '박성철',
-      department: 'Major : Mathematical Data Science',
-      role: 'Role : Frontend Developer',
-      image: sungchul
-    },
-    {
-      id: 5,
-      name: '황원준',
-      department: 'Major : Mathematical Data Science',
-      role: 'Role : Backend Developer',
-      image: wonjun
-    },
-    {
-      id: 6,
-      name: '이가은',
-      department: 'Major : Artificial Intelligence',
-      role: 'Role : Model Training Developer',
-      image: gaeun
-    },
-    {
-      id: 7,
-      name: '김효진',
-      department: 'Major : Mathematical Data Science',
-      role: 'Role : Frontend Developer',
-      image: hyojin
-    },
-  ];
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
 
   return (
-    <Layout activeMenu="showgy">
-      <div className="information-container">
-        <div className="information-header">
-          <h1 className="information-title">INFORMATION OF SHOW-GY</h1>
-          <div className="information-underline"></div>
+    <div className="team-page">
+      <Header activeMenu="showgy" />
+      <main>
+        <div className="team-intro">
+          <span>팀 소개</span>
+          <h1>SHOW-GY를 만든 사람들</h1>
+          <p>한양대학교 ERICA 학생 여섯 명과 롯데이노베이트 멘토가 함께 만들었어요.</p>
         </div>
-
-        <div className="characters-grid">
-          {characters.map((character) => (
-            <div key={character.id} className="character-card">
-              <div className="character-image-wrapper">
-                <img src={character.image} alt={character.name} />
+        <ul className="team-members" aria-label="팀 구성원">
+          {members.map(({ name, role, field, image }) => (
+            <li key={name}>
+              <div className="team-portrait">
+                <img src={image} alt="" />
               </div>
-              <div className="character-info">
-                <div className="character-name">{character.name}</div>
-                <div className="character-details">
-                  <div className="detail-row">
-                    <span className="detail-label">{character.department}</span>
-                  </div>
-                  <div className="detail-row">
-                    <span className="detail-label">{character.role}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
+              <h2>{name}</h2>
+              <p>{role}</p>
+              <span>{field}</span>
+            </li>
           ))}
+        </ul>
+      </main>
+      <footer>
+        <div>
+          <strong>© 2026 SHOW-GY</strong>
+          <span>(15588) 경기도 안산시 상록구 한양대학로 55</span>
         </div>
-      </div>
-    </Layout>
+        <Link to="/">메인으로 돌아가기 →</Link>
+      </footer>
+    </div>
   );
 }

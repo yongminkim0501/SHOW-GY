@@ -51,7 +51,7 @@
 #atlas .item:last-child {
   border-bottom: 1px solid #eaeaea;
 }
-#atlas button {
+#atlas button:where(:not(.work-header button)) {
   border: 0;
   background: none;
   color: inherit;
@@ -163,7 +163,7 @@
   transform: translateY(calc(var(--i, 0) * -77px));
   transition: transform 0.58s cubic-bezier(0.23, 0.73, 0.22, 1);
 }
-#atlas header {
+#atlas .story header {
   display: flex;
   justify-content: space-between;
   height: 45px;
@@ -429,7 +429,6 @@
   color: inherit;
   text-decoration: none;
 }
-#atlas #top,
 #atlas .chapter,
 #atlas .partners,
 #atlas .footline {
@@ -439,41 +438,8 @@
   align-items: center;
   justify-content: space-between;
 }
-#atlas #top {
-  height: 76px;
-  font-size: 15px;
-  font-weight: 600;
-}
 #atlas footer a:hover {
   color: #2f2f2f;
-}
-#atlas .intro-brand {
-  display: flex;
-  align-items: center;
-  font: bold 21px Arial;
-  letter-spacing: -1px;
-  gap: 6px;
-}
-#atlas .intro-brand img {
-  width: 35px;
-  height: 27px;
-  object-fit: contain;
-}
-#atlas .primary {
-  display: inline-block;
-  background: #f4f4f4;
-  padding: 12px 19px;
-  border-radius: 24px;
-}
-#atlas .primary {
-  font-weight: 650;
-  background: #2f2f2f;
-  color: white;
-  padding: 17px 25px;
-  border-radius: 16px;
-}
-#atlas .primary:hover {
-  background: #2f2f2f;
 }
 #atlas .cover {
   position: relative;
@@ -793,12 +759,6 @@
   }
 }
 @media (max-width: 660px) {
-  #atlas #top {
-    height: 64px;
-  }
-  #atlas .intro-brand {
-    font-size: 18px;
-  }
   #atlas .cover {
     margin: 0 9px 15px;
     border-radius: 28px;
@@ -815,10 +775,6 @@
   #atlas .cover p {
     max-width: 245px;
     margin: 23px auto;
-  }
-  #atlas .primary {
-    font-size: 15px;
-    padding: 14px 20px;
   }
   #atlas .fan {
     height: 248px;
@@ -1026,15 +982,6 @@
   height: 7cqw;
   margin: 3cqw 0;
 }
-#atlas .closing {
-  text-align: center;
-  padding: 115px 14px;
-}
-#atlas .closing a + a {
-  display: inline-block;
-  margin: 16px;
-  font-weight: 600;
-}
 @media (max-width: 990px) {
   #atlas .scene {
     padding: 70px 0;
@@ -1074,12 +1021,6 @@
   #atlas .scene h2 {
     margin: 10px 0 14px;
   }
-  #atlas .closing {
-    padding: 75px 18px;
-  }
-  #atlas .closing h2 {
-    font-size: 28px;
-  }
   #atlas .pipeline p {
     font-size: 16px;
   }
@@ -1089,9 +1030,6 @@
   #atlas .demo {
     width: 100%;
   }
-}
-#atlas .intro-brand {
-  letter-spacing: -1.2px;
 }
 #atlas .choices [aria-pressed='true'] {
   color: #fff;
@@ -1108,7 +1046,6 @@
 #atlas .sidebar .active {
   background: #e7e7e7;
 }
-#atlas .primary,
 #atlas .route div:last-child {
   background: #222;
 }
@@ -1118,9 +1055,6 @@
 #atlas .reading {
   background: #282828;
 }
-#atlas .primary:hover {
-  background: #000;
-}
 #atlas .route div:last-child {
   background: var(--core);
   color: #fff;
@@ -1129,7 +1063,6 @@
   --core: #0055ff;
   --soft: color-mix(in srgb, var(--core) 8%, white);
 }
-#atlas .primary,
 #atlas .reading,
 #atlas .choices [aria-pressed='true'],
 #atlas .next b,
@@ -1138,9 +1071,6 @@
 #atlas .card.active div:before {
   background: var(--core);
 }
-#atlas .primary:hover {
-  background: color-mix(in srgb, var(--core) 84%, black);
-}
 #atlas .scene em,
 #atlas .pipeline em,
 #atlas .front small,
@@ -1148,8 +1078,7 @@
 #atlas .active .tab,
 #atlas .card.active strong,
 #atlas .route span,
-#atlas footer a:hover,
-#atlas .closing a:not(.primary):hover {
+#atlas footer a:hover {
   color: var(--core);
 }
 #atlas .front mark,
@@ -1808,48 +1737,15 @@ body:has(#atlas) {
   scrollbar-color: #c1cada transparent;
 }
 #atlas {
-  --toc-right: clamp(20px, 50vw - 825px, 100px);
+  --toc-right: clamp(24px, 50vw - 850px, 100px);
+  --toc-width: 116px;
+  --toc-gutter: calc(var(--toc-right) + var(--toc-width) + 76px);
   --accent: #292929;
   --c: #303030;
 }
-#atlas #top .intro-account {
-  display: flex;
-  color: #525252;
-  align-items: center;
-  gap: clamp(16px, 2vw, 30px);
-}
-#atlas #top .intro-account button:last-child {
-  color: var(--core);
-  max-width: 8em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-#atlas #top button:hover,
 #atlas footer button:hover {
   color: var(--core);
 }
-#atlas .closing .primary {
-  margin-top: 8px;
-}
-@media (max-width: 660px) {
-  #atlas #top {
-    width: 92%;
-    font-size: 13px;
-  }
-  #atlas #top .intro-account button:last-child {
-    max-width: 5em;
-  }
-}
-@media (max-width: 360px) {
-  #atlas #top .intro-account {
-    gap: 11px;
-  }
-  #atlas #top .intro-account button:last-child {
-    max-width: 4em;
-  }
-}
-
 /* Keep the contents clear of the pinned artwork, with a compact menu on narrow screens. */
 #atlas .page-contents {
   position: fixed;
@@ -1857,9 +1753,9 @@ body:has(#atlas) {
   right: var(--toc-right);
   top: 50%;
   transform: translateY(-50%);
-  width: 140px;
+  width: var(--toc-width);
   color: #6c7686;
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.6;
   letter-spacing: -0.025em;
 }
@@ -1870,18 +1766,13 @@ body:has(#atlas) {
   display: flex;
   flex-direction: column;
 }
-#atlas #intro-contents > span {
-  font-size: 10px;
-  letter-spacing: 1.5px;
-  margin-bottom: 12px;
-}
 #atlas #intro-contents button {
   position: relative;
   text-align: left;
-  padding: 7px 0;
+  padding: 6px 0;
   white-space: nowrap;
   transform-origin: left center;
-  transform: scale(calc(1 + var(--toc-proximity, 0) * 0.12));
+  transform: scale(calc(1 + var(--toc-proximity, 0) * 0.09));
   font-weight: calc(400 + var(--toc-proximity, 0) * 250);
   color: color-mix(in srgb, #172136 calc(var(--toc-proximity, 0) * 100%), #6c7686);
   transition:
@@ -1893,42 +1784,65 @@ body:has(#atlas) {
   color: var(--core);
   font-weight: 650;
 }
-#atlas #intro-contents button[aria-current]::before {
+#atlas #intro-contents button::before {
   content: '';
-  position: absolute;
-  top: 50%;
-  left: -12px;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
+  display: inline-block;
+  vertical-align: middle;
+  width: 8px;
+  height: 1px;
+  margin-right: 8px;
+  border-radius: 1px;
   background: currentColor;
-  transform: translateY(-50%);
 }
-@media (min-width: 1260px) and (max-width: 1319px) and (min-height: 560px) {
-  #atlas .fan {
-    transform: translateX(-50%) scale(0.94);
-    transform-origin: top center;
+#atlas #intro-contents button[aria-current]::before {
+  height: 2px;
+}
+#atlas .page-contents[data-visible='false'] {
+  opacity: 0;
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #atlas .page-contents {
+    --toc-exit-time: 260ms;
+    translate: 0;
+    transition:
+      translate 360ms cubic-bezier(0.22, 0.8, 0.25, 1),
+      opacity 300ms ease-out;
+  }
+  #atlas .page-contents[data-visible='false'] {
+    translate: var(--toc-travel, 52px);
+    transition:
+      translate var(--toc-exit-time) cubic-bezier(0.32, 0, 0.55, 1),
+      opacity var(--toc-exit-time) cubic-bezier(0.3, 0, 0.4, 1),
+      visibility 0s linear var(--toc-exit-time);
+  }
+  #atlas .page-contents[data-visible='false'] #intro-contents {
+    transition: display var(--toc-exit-time) allow-discrete;
   }
 }
 @media (min-width: 1260px) and (min-height: 560px) {
   #atlas .chapter {
-    width: min(1300px, 96% - 190px);
-    margin-right: max(190px, 50% - 650px);
+    width: min(1300px, 96% - var(--toc-gutter));
+    margin-right: max(var(--toc-gutter), 50% - 650px);
   }
   #atlas .scene h2 {
     font-size: clamp(46px, 5vw - 9px, 64px);
   }
   #atlas .story section {
-    width: calc(100% - var(--toc-right) - 116px);
+    width: calc(100% - var(--toc-gutter) + 60px);
+  }
+  #atlas .pipeline {
+    padding-right: max(20px, 2 * var(--toc-gutter) + 960px - 100%);
   }
   #atlas .partners,
   #atlas .footline {
-    width: min(1180px, 96% - 190px);
-    margin-right: max(190px, 50% - 590px);
+    width: min(1180px, 96% - var(--toc-gutter));
+    margin-right: max(var(--toc-gutter), 50% - 590px);
   }
 }
 @media (max-width: 1259px), (max-height: 559px) {
   #atlas .page-contents {
+    --toc-travel: 24px;
     inset: auto 16px max(18px, env(safe-area-inset-bottom)) auto;
     transform: none;
     width: auto;
@@ -1950,15 +1864,15 @@ body:has(#atlas) {
     position: absolute;
     bottom: 52px;
     right: 0;
-    width: 208px;
+    width: 176px;
     max-height: calc(100dvh - 110px);
     overflow-y: auto;
-    padding: 20px 24px;
+    padding: 12px 20px;
     background: white;
     border: 1px solid #e1e7f2;
     border-radius: 18px;
     box-shadow: 0 8px 30px #17213620;
-    font-size: 14px;
+    font-size: 13px;
   }
   #atlas .page-contents[data-open='true'] #intro-contents {
     display: flex;
@@ -1966,5 +1880,16 @@ body:has(#atlas) {
   #atlas #intro-contents button {
     flex-shrink: 0;
     padding-block: 9px;
+  }
+}
+
+/* On stacked layouts the illustration and its actions occupy the bottom-right corner. */
+@media (max-width: 990px) {
+  #atlas .page-contents {
+    inset: max(10px, env(safe-area-inset-top)) 12px auto auto;
+  }
+  #atlas #intro-contents {
+    top: 52px;
+    bottom: auto;
   }
 }

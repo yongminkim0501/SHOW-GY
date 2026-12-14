@@ -22,7 +22,6 @@ export default function Home() {
     <main id="atlas" ref={root}>
       <div className="reading" aria-hidden="true" />
       <Header activeMenu="home" />
-      <PageContents />
       <div className="cover">
         <h1>
           우리 팀의 방식으로
@@ -57,6 +56,7 @@ export default function Home() {
         </div>
       </div>
 
+      <PageContents />
       <FeatureScenes />
       <DeviceGuide desktop />
       <DeviceGuide />
@@ -114,15 +114,6 @@ export default function Home() {
           <button onClick={() => jump('top')}>맨 위로 ↑</button>
         </div>
       </footer>
-      <div className="closing">
-        <h2>첫 문서, 어떻게 시작할까요?</h2>
-        <Link className="primary" to="/summary">
-          양식으로 시작하기 →
-        </Link>
-        <Link to="/summary" state={{ focusComposer: true }}>
-          직접 작성하기 →
-        </Link>
-      </div>
     </main>
   );
 }

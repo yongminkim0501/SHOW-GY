@@ -2,18 +2,16 @@ import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { FiList, FiX } from 'react-icons/fi';
 
 const sections = [
-  ['top', 'SHOW-GY 소개'],
-  ['format', '01　양식 기반 작성'],
-  ['read', '02　문서 편집과 PDF'],
-  ['team', '03　팀 스타일'],
-  ['bot', '04　SHOW-BOT'],
-  ['rules', '05　팀 작성 규칙'],
-  ['check', '06　문서 평가'],
-  ['archive', '07　승인과 보관'],
+  ['format', '양식 기반 작성'],
+  ['read', '문서 편집과 PDF'],
+  ['team', '팀 스타일'],
+  ['bot', 'SHOW-BOT'],
+  ['rules', '팀 작성 규칙'],
+  ['check', '문서 평가'],
+  ['archive', '승인과 보관'],
   ['device', 'PC 사용법'],
   ['mobile', '모바일 사용법'],
   ['ai', 'SHOW-GY 기술'],
-  ['about', '함께 만든 곳'],
 ] as const;
 
 // Follow the pointer's vertical distance, as in developer-blog's article contents.
@@ -37,6 +35,7 @@ function resetProximity(event: PointerEvent<HTMLDivElement>) {
 
 export default function PageContents() {
   const [active, setActive] = useState(0);
+  const [visible, setVisible] = useState(false);
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -48,6 +47,8 @@ export default function PageContents() {
       const element = document.getElementById(id)!;
       return element.closest<HTMLElement>('.scene-run') ?? element;
     });
+    // The footer marks the end of the contents without adding a menu item.
+    targets.push(document.getElementById('about')!);
     let frame = 0;
     function update() {
       frame = 0;
@@ -58,7 +59,10 @@ export default function PageContents() {
         const lead = Math.min(innerHeight / 2, (stop - all[i - 1]) / 2);
         return y >= stop - lead ? i : index;
       }, 0);
-      setActive(current);
+      const inContents = y >= Math.floor(stops.current[0]) && current < sections.length;
+      setVisible(inContents);
+      if (inContents) setActive(current);
+      else setOpen(false);
     }
     function schedule() {
       if (!frame) frame = requestAnimationFrame(update);
@@ -102,11 +106,17 @@ export default function PageContents() {
     setOpen(false);
   }
 
+  useLayoutEffect(() => {
+    // Keep the contents mounted for the fade, but stop clicks and tabbing immediately.
+    menu.current!.inert = !visible;
+  }, [visible]);
+
   return (
     <nav
       ref={menu}
       className="page-contents"
       aria-label="페이지 목차"
+      data-visible={visible}
       data-open={open}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
@@ -134,7 +144,6 @@ export default function PageContents() {
         onPointerLeave={resetProximity}
         onPointerCancel={resetProximity}
       >
-        <span>ON THIS PAGE</span>
         {sections.map(([id, title], index) => (
           <button
             key={id}
