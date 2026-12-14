@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import Header from '../components/Header';
 import DeviceGuide from './intro/DeviceGuide';
 import FeatureScenes from './intro/FeatureScenes';
+import PageContents from './intro/PageContents';
 import { attachWalkthroughs } from './intro/walkthroughs';
 import '../styles/intro.css';
 
@@ -21,6 +22,7 @@ export default function Home() {
     <main id="atlas" ref={root}>
       <div className="reading" aria-hidden="true" />
       <Header activeMenu="home" />
+      <PageContents />
       <div className="cover">
         <h1>
           우리 팀의 방식으로

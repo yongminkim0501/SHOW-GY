@@ -64,13 +64,6 @@ function Header({
     return (
       <nav id="top" aria-label="주 메뉴">
         <button className="intro-brand" onClick={() => jump('top')}>SHOW-GY</button>
-        <div className="intro-features">
-          <button onClick={() => jump('format')}>양식 작성</button>
-          <button onClick={() => jump('bot')}>AI 편집</button>
-          <button onClick={() => jump('check')}>문서 평가</button>
-          <button onClick={() => jump('archive')}>승인과 보관</button>
-          <button className="pill" onClick={() => jump('device')}>사용법 보기 ↓</button>
-        </div>
         <div className="intro-account">
           <button onClick={() => requireAuth('/summary')}>문서 작성</button>
           <button onClick={() => requireAuth('/library')}>보관함</button>

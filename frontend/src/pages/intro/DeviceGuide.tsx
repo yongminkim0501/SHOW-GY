@@ -63,7 +63,7 @@ export default function DeviceGuide({ desktop = false }: { desktop?: boolean }) 
     }
     function fit() {
       const small = matchMedia('(max-aspect-ratio: 9/10)').matches;
-      const scale = Math.min(innerWidth / (small ? 390 : 1440), section.clientHeight / (small ? 815 : 960));
+      const scale = Math.min(section.clientWidth / (small ? 390 : 1440), section.clientHeight / (small ? 815 : 960));
       stage.style.setProperty('--k', String(scale));
       update();
     }
