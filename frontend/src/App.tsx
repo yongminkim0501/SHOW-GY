@@ -1,4 +1,4 @@
-import { Routes, Route, useLocation } from "react-router-dom";
+import { Navigate, Routes, Route, useLocation } from "react-router-dom";
 import {useEffect} from "react";
 import { syncAuthFromMe } from "./apis/client";
 import Home from "./pages/Home";
@@ -10,7 +10,6 @@ import Summary from "./pages/Summary";
 import Library from "./pages/Library";
 import Center from "./summary/Center";
 import Mypage from "./pages/Mypage/index";
-import Showgy from "./pages/Showgy";
 import TeamRulePreview from "./pages/TeamRulePreview";
 import ProtectedRoute from "./components/ProtectedRoute";
 
@@ -26,7 +25,7 @@ export default function App() {
       location.pathname === "/login/signup" ||
       location.pathname === "/login/find-id" ||        // 아이디 찾기 (비로그인)
       location.pathname === "/login/reset-password" || // 비밀번호 재설정 (비로그인)
-      location.pathname === "/showgy";                 // SHOW-GY 팀 소개
+      location.pathname === "/showgy";                 // 기존 팀 소개 링크
     if (isPublicPage) return;
     syncAuthFromMe().catch(() => {});
   }, [location.pathname]);
@@ -82,8 +81,7 @@ export default function App() {
         }
       />
 
-      {/* showgy도 보호해야 하면 아래처럼 감싸 */}
-      <Route path="/showgy" element={<Showgy />} />
+      <Route path="/showgy" element={<Navigate to="/" replace />} />
     </Routes>
   );
 }

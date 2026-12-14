@@ -1,4 +1,4 @@
-import { Sling as Hamburger } from "hamburger-react";
+import { FiClock, FiFolder, FiTrash2, FiSidebar } from "react-icons/fi";
 import { Dispatch, SetStateAction } from "react";
 
 type LibraryMenu = "recent" | "my-drive" | "trash";
@@ -20,33 +20,33 @@ export default function Sidebar({
     <>
       <button
         className="sidebar-toggle"
-        aria-label="Toggle sidebar"
+        aria-label="보관함 메뉴" aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        <Hamburger toggled={open} toggle={setOpen} size={22} color="#BE7C85" rounded />
+        <FiSidebar />
       </button>
 
-      <aside className={`library-sidebar ${open ? "open" : "closed"}`}>
+      <aside hidden={!open} className={`library-sidebar ${open ? "open" : "closed"}`}>
         <nav className="sidebar-nav">
           <button
             className={`nav-item ${activeMenu === "recent" ? "active" : ""}`}
             onClick={() => setActiveMenu("recent")}
           >
-            최근 문서함
+            <FiClock />최근 문서
           </button>
 
           <button
             className={`nav-item ${activeMenu === "my-drive" ? "active" : ""}`}
             onClick={() => setActiveMenu("my-drive")}
           >
-            전체 문서함
+            <FiFolder />전체 문서
           </button>
 
           <button
             className={`nav-item ${activeMenu === "trash" ? "active" : ""}`}
             onClick={() => setActiveMenu("trash")}
           >
-            휴지통
+            <FiTrash2 />휴지통
           </button>
         </nav>
       </aside>

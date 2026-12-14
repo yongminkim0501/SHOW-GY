@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getRecentDocuments, moveToTrash } from '../apis/documentApi';
 import garbage from '../assets/icons/Garbage.png';
-import '../styles/carousel.css';
+import { FiFileText, FiChevronLeft, FiChevronRight } from 'react-icons/fi';
 
 interface RecentFile {
 	id: number;
@@ -22,10 +22,6 @@ interface RecentProjectRow {
 export default function Recent() {
 	const navigate = useNavigate();
 	const gallRef = useRef<HTMLDivElement | null>(null);
-	const btnsRef = useRef<HTMLDivElement | null>(null);
-	const gallDegRef = useRef(0);
-	const posRef = useRef({ x: 0 });
-
 	const [recentFiles, setRecentFiles] = useState<RecentFile[]>([]);
 	const [recentProjects, setRecentProjects] = useState<RecentProjectRow[]>([]);
 	const [isLoading, setIsLoading] = useState(true);
@@ -39,7 +35,7 @@ export default function Recent() {
 					id: doc.id,
 					name: doc.title,
 					date: doc.access_at ? new Date(doc.access_at).toLocaleDateString('ko-KR') : '',
-					team: doc.team_id,
+					team: doc.team_name || doc.team_id,
 				})));
 				setRecentProjects(docs.map((doc: any) => ({
 					id: doc.id,
@@ -60,104 +56,10 @@ export default function Recent() {
 
 	const top10 = recentFiles.slice(0, 10);
 
-	useEffect(() => {
-		if (top10.length === 0) return;
-		const $gall = gallRef.current;
-		if (!$gall) return;
-		const $btns = btnsRef.current;
-		const $$item = $gall.querySelectorAll<HTMLDivElement>('.gall-item');
-		if ($$item.length === 0) return;
-
-		const deg = 360 / $$item.length;
-
-		const styleItem = () => {
-			const itemWidth = $$item[0].offsetWidth;
-			const getZ = (() => {
-				const widthHalf = itemWidth / 2;
-				const radient = (Math.PI / 180) * (deg / 2);
-				const r = widthHalf / Math.tan(radient);
-				const gap = Math.min(window.innerWidth, window.innerHeight) / 50;
-				const result = parseInt(String(r), 10);
-				return result + gap;
-			})();
-
-			$$item.forEach(($item, idx) => {
-				$item.style.transform = `rotateY(${idx * deg}deg) translateZ(${getZ}px)`;
-			});
-		};
-
-		const rotateGallery = () => {
-			$gall.animate(
-				[
-					{
-						transform: `rotateY(${gallDegRef.current}deg)`,
-					},
-				],
-				{
-					duration: 1000,
-					fill: 'both',
-					easing: 'ease-in-out',
-				}
-			);
-		};
-
-		const calcFinalDeg = (newX: number) => {
-			if (Math.abs(newX) < 50) return;
-			const finalDeg = newX > 0 ? deg : -1 * deg;
-			gallDegRef.current += finalDeg;
-			rotateGallery();
-		};
-
-		const onMouseUp = (e: MouseEvent) => {
-			const newX = e.clientX - posRef.current.x;
-			calcFinalDeg(newX);
-			$gall.addEventListener('mousedown', onMouseDown, { once: true });
-		};
-
-		const onMouseDown = (e: MouseEvent) => {
-			posRef.current.x = e.clientX;
-			window.addEventListener('mouseup', onMouseUp, { once: true });
-		};
-
-		const onTouchEnd = (e: TouchEvent) => {
-			const newX = e.changedTouches[0].clientX - posRef.current.x;
-			calcFinalDeg(newX);
-			$gall.addEventListener('touchstart', onTouchStart, { once: true });
-		};
-
-		const onTouchStart = (e: TouchEvent) => {
-			posRef.current.x = e.touches[0].clientX;
-			window.addEventListener('touchend', onTouchEnd, { once: true });
-		};
-
-		const onResize = () => {
-			styleItem();
-		};
-
-		const onBtnsClick = (e: MouseEvent) => {
-			const target = e.target as HTMLElement;
-			if (target.tagName !== 'BUTTON') return;
-			const direction = (target as HTMLButtonElement).dataset.direction;
-			const finalDeg = direction === 'prev' ? deg : -1 * deg;
-			gallDegRef.current += finalDeg;
-			rotateGallery();
-		};
-
-		styleItem();
-		$gall.addEventListener('mousedown', onMouseDown, { once: true });
-		$gall.addEventListener('touchstart', onTouchStart, { once: true });
-		window.addEventListener('resize', onResize);
-		$btns?.addEventListener('click', onBtnsClick);
-
-		return () => {
-			$gall.removeEventListener('mousedown', onMouseDown);
-			$gall.removeEventListener('touchstart', onTouchStart);
-			window.removeEventListener('resize', onResize);
-			$btns?.removeEventListener('click', onBtnsClick);
-			window.removeEventListener('mouseup', onMouseUp);
-			window.removeEventListener('touchend', onTouchEnd);
-		};
-	}, [top10.length]);
+  const scrollCards = (direction: number) => {
+    const rail = gallRef.current;
+    if (rail) rail.scrollBy({ left: direction * rail.clientWidth });
+  };
 
 	const handleDocumentClick = (docId: number) => {
 		navigate(`/summary/center/${docId}`);
@@ -178,48 +80,35 @@ export default function Recent() {
 	};
 
 	if (isLoading) {
-		return <div className="carousel-root"><h1 className="carousel-title">로딩 중...</h1></div>;
+		return <div className="carousel-root"><p className="carousel-title">로딩 중...</p></div>;
 	}
 
 	if (recentFiles.length === 0) {
 		return (
 			<div className="carousel-root">
-				<h1 className="carousel-title">최근 작업한 문서가 없습니다</h1>
+				<p className="carousel-title">최근 작업한 문서가 없습니다</p>
 			</div>
 		);
 	}
 
 	return (
 		<div className="carousel-root">
-			<h1 className="carousel-title">최근 작업한 문서를 빠르게 탐색하세요</h1>
-
-			<div id="scene">
-				<div id="gall" ref={gallRef}>
-					{top10.map((file, idx) => (
-						<div
-							key={file.id}
-							className="gall-item"
-							onClick={() => handleDocumentClick(file.id)}
-							style={{ cursor: 'pointer' }}
-						>
-							<div className="gall-card">
-								<div className="gall-index">{idx + 1}</div>
-								<div className="gall-title">{file.name}</div>
-								<div className="gall-meta">{file.date}</div>
-								<div className="gall-meta">{file.team}</div>
-							</div>
-						</div>
-					))}
-				</div>
-			</div>
-			<div id="btns" ref={btnsRef}>
-				<button className="btn" data-direction="prev" aria-label="이전">
-					prev
-				</button>
-				<button className="btn" data-direction="next" aria-label="다음">
-					next
-				</button>
-			</div>
+      <div className="recent-rail" ref={gallRef}>
+        {top10.map(file => (
+          <button className="recent-card" key={file.id} onClick={() => handleDocumentClick(file.id)}>
+            <FiFileText aria-hidden />
+            <strong>{file.name}</strong>
+            <span>{file.team} · {file.date}</span>
+          </button>
+        ))}
+      </div>
+      <div className="recent-heading">
+        <h2>문서 목록</h2>
+        {top10.length > 1 && <div className={top10.length <= 2 ? "rail-controls narrow" : top10.length <= 4 ? "rail-controls medium" : "rail-controls"}>
+          <button aria-label="이전 문서" onClick={() => scrollCards(-1)}><FiChevronLeft /></button>
+          <button aria-label="다음 문서" onClick={() => scrollCards(1)}><FiChevronRight /></button>
+        </div>}
+      </div>
 			<div className="recent-table">
 				<div className="recent-table-header">
 					<div className="recent-table-col">프로젝트명</div>

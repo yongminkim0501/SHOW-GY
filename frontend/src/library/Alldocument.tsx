@@ -18,10 +18,10 @@ interface FileItem {
 // submitted=대기중 / approved=완료 / rejected=반려 / 그 외(pending·editing·completed)=작성 중
 function statusBadge(status: string): { label: string; bg: string; fg: string } {
 	switch (status) {
-		case 'submitted': return { label: '대기중', bg: 'rgba(245,158,11,0.18)', fg: '#fbbf24' };
-		case 'approved':  return { label: '완료',   bg: 'rgba(16,185,129,0.18)', fg: '#34d399' };
-		case 'rejected':  return { label: '반려',   bg: 'rgba(239,68,68,0.18)',  fg: '#f87171' };
-		default:          return { label: '작성 중', bg: 'rgba(148,163,184,0.18)', fg: '#cbd5e1' };
+		case 'submitted': return { label: '대기중', bg: 'rgba(245,158,11,0.18)', fg: '#94500a' };
+		case 'approved':  return { label: '완료',   bg: 'rgba(16,185,129,0.18)', fg: '#076348' };
+		case 'rejected':  return { label: '반려',   bg: 'rgba(239,68,68,0.18)',  fg: '#ad2834' };
+		default:          return { label: '작성 중', bg: 'rgba(148,163,184,0.18)', fg: '#475569' };
 	}
 }
 

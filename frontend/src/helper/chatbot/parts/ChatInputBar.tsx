@@ -1,6 +1,5 @@
 import React, { useRef } from 'react';
-import fileupload from '../../../assets/icons/fileupload.png';
-import search from '../../../assets/icons/search.png';
+import { FiArrowUp, FiPaperclip } from 'react-icons/fi';
 
 // 첨부 직후 사용자에게 보여줄 추천 멘트. 클릭 시 input 자동 입력 + 해당 kind 자동 set.
 // 사용자가 직접 입력해도 OK — AI 측이 query 보고 kind 추론 (apply_input_docs_tool 내부).
@@ -101,26 +100,8 @@ export function ChatInputBar({
           onKeyPress={onKeyPress}
           rows={1}
         />
-        <img
-          src={fileupload}
-          alt="파일 업로드"
-          className="panel-input-rect"
-          onClick={handlePlusClick}
-          style={{ cursor: 'pointer' }}
-        />
-        <img
-          src={search}
-          alt="검색"
-          className="panel-input-square"
-          onClick={onSendMessage}
-        />
-        <div
-          className="panel-input-plus"
-          onClick={handlePlusClick}
-          style={{ cursor: 'pointer' }}
-        >
-          +
-        </div>
+        <button className="chat-attach" aria-label="파일 첨부" onClick={handlePlusClick}><FiPaperclip /></button>
+        <button className="chat-send" aria-label="메시지 전송" onClick={onSendMessage}><FiArrowUp /></button>
         <input
           ref={fileInputRef}
           type="file"
