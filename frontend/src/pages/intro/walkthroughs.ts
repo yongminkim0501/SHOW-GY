@@ -123,7 +123,7 @@ export function attachWalkthroughs(root: HTMLElement) {
         el.style.background = on ? 'var(--core)' : '';
       });
       original.style.background = t > 0.03 && t < 0.37 ? 'var(--soft)' : '';
-      original.style.color = t > 0.32 ? '#707886' : '';
+      original.style.color = t > 0.32 ? 'var(--preview-muted)' : '';
       strikes.forEach(
         (el, i) => (el.style.transform = 'scaleX(' + phase(t, 0.14 + i * 0.12, 0.35 + i * 0.12) + ')'),
       );

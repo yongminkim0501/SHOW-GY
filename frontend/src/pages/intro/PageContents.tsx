@@ -48,7 +48,8 @@ export default function PageContents() {
       return element.closest<HTMLElement>('.scene-run') ?? element;
     });
     // The footer marks the end of the contents without adding a menu item.
-    targets.push(document.getElementById('about')!);
+    const footer = document.getElementById('about')!;
+    targets.push(footer);
     let frame = 0;
     function update() {
       frame = 0;
@@ -69,11 +70,11 @@ export default function PageContents() {
     }
     function measure() {
       const end = Math.max(0, document.documentElement.scrollHeight - innerHeight);
-      stops.current = targets.map((element, i) => {
+      const lastSection = end - footer.offsetHeight;
+      stops.current = targets.map((element) => {
         const top = window.scrollY + element.getBoundingClientRect().top;
-        // Leave enough scroll room to distinguish the final two destinations.
-        const limit = i === targets.length - 2 ? end - Math.min(300, innerHeight / 3) : end;
-        return Math.min(top, limit);
+        // Keep the technology section in view without scrolling into the footer.
+        return Math.min(top, element === footer ? end : lastSection);
       });
       schedule();
     }

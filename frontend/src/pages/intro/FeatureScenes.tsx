@@ -43,7 +43,7 @@ export default function FeatureScenes() {
                   strokeWidth="1.7"
                   strokeLinejoin="round"
                 >
-                  <path d="M4 2h10l7 7v17H4z" fill="#eef4ff" />
+                  <path d="M4 2h10l7 7v17H4z" fill="var(--preview-bg)" />
                   <path d="M14 2v7h7M8 14h9M8 19h6" />
                 </svg>
                 회의 메모.txt<span>내용</span>
@@ -57,7 +57,7 @@ export default function FeatureScenes() {
                   strokeWidth="1.7"
                   strokeLinejoin="round"
                 >
-                  <path d="M4 2h10l7 7v17H4z" fill="#eef4ff" />
+                  <path d="M4 2h10l7 7v17H4z" fill="var(--preview-bg)" />
                   <path d="M14 2v7h7M8 14h9M8 19h6" />
                 </svg>
                 사용성 조사.pdf<span>내용</span>
@@ -71,7 +71,7 @@ export default function FeatureScenes() {
                   strokeWidth="1.7"
                   strokeLinejoin="round"
                 >
-                  <path d="M4 2h10l7 7v17H4z" fill="#eef4ff" />
+                  <path d="M4 2h10l7 7v17H4z" fill="var(--preview-bg)" />
                   <path d="M14 2v7h7M8 14h9M8 19h6" />
                 </svg>
                 주간 보고서.pdf<span>양식</span>
@@ -403,7 +403,7 @@ export default function FeatureScenes() {
               <h3>제출 전 확인 사항</h3>
               <div className="criterion">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <circle cx="12" cy="12" r="10" stroke="#dbe2ef" />
+                  <circle cx="12" cy="12" r="10" stroke="var(--preview-line)" />
                   <path pathLength="1" d="m7 12 3.5 3.5L17 9" />
                 </svg>
                 <strong>문서 구성</strong>
@@ -411,7 +411,7 @@ export default function FeatureScenes() {
               </div>
               <div className="criterion">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <circle cx="12" cy="12" r="10" stroke="#dbe2ef" />
+                  <circle cx="12" cy="12" r="10" stroke="var(--preview-line)" />
                   <path pathLength="1" d="m7 12 3.5 3.5L17 9" />
                 </svg>
                 <strong>문장 끝맺음</strong>
@@ -419,7 +419,7 @@ export default function FeatureScenes() {
               </div>
               <div className="criterion">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <circle cx="12" cy="12" r="10" stroke="#dbe2ef" />
+                  <circle cx="12" cy="12" r="10" stroke="var(--preview-line)" />
                   <path pathLength="1" d="M12 7v6m0 3v.2" />
                 </svg>
                 <strong>일정 표기</strong>

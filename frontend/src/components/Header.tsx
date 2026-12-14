@@ -4,7 +4,7 @@ import '../styles/design.css';
 
 interface HeaderProps {
   beforeNavigate?: () => Promise<boolean>;
-  activeMenu?: 'home' | 'summary' | 'library' | 'login' | 'mypage' | 'showgy';
+  activeMenu?: 'home' | 'summary' | 'library' | 'login' | 'mypage';
 }
 
 function readNickname(): string | null {

@@ -3,7 +3,7 @@ import Tail from "./Tail";
 
 interface LayoutProps {
   beforeNavigate?: () => Promise<boolean>;
-  activeMenu?: "home" | "summary" | "library" | "login" | "mypage" | "showgy";
+  activeMenu?: "home" | "summary" | "library" | "login" | "mypage";
   children: React.ReactNode;
 }
 
@@ -13,7 +13,7 @@ function Layout({
   children,
 }: LayoutProps) {
   return (
-    <div className={activeMenu === "home" || activeMenu === "showgy" ? "layout" : "layout workspace"}>
+    <div className={activeMenu === "home" ? "layout" : "layout workspace"}>
       <Header beforeNavigate={beforeNavigate} activeMenu={activeMenu} />
       {children}
       <Tail />

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { FiArrowUpRight, FiGithub } from 'react-icons/fi';
 import Header from '../components/Header';
 import DeviceGuide from './intro/DeviceGuide';
 import FeatureScenes from './intro/FeatureScenes';
@@ -90,28 +90,22 @@ export default function Home() {
         </div>
       </div>
       <footer id="about">
-        <div className="partners">
-          <div>
-            <em>SHOW-GY</em>
-            <h2>함께 만든 곳</h2>
-            <a href="mailto:showgy0706@gmail.com">showgy0706@gmail.com</a>
-            <br />
-            <Link to="/showgy">팀 소개 →</Link>
-          </div>
-          <div>
-            <b>한양대학교 ERICA</b>소프트웨어융합대학
-            <br />
-            경기도 안산시 상록구 한양대학로 55
-          </div>
-          <div>
-            <b>롯데이노베이트</b>산학 연계 협력 기업
-            <br />
-            서울특별시 금천구 가산디지털2로 179
-          </div>
-        </div>
         <div className="footline">
-          <span>© 2026 SHOW-GY</span>
-          <button onClick={() => jump('top')}>맨 위로 ↑</button>
+          <div className="footer-credit">
+            <strong>SHOW-GY</strong>
+            <span>© 2026 SHOW-GY</span>
+            <p>
+              2026.06 <span>HANYANG UNIV - ERICA</span> 졸업 프로젝트를 기준으로 디자인 개선과 기능 개선 작업 중{' '}
+              <span>(2026.12.13~)</span>
+            </p>
+          </div>
+          <div className="footer-actions">
+            <a href="https://github.com/yongminkim0501/SHOW-GY/tree/feat/ui-renewal#readme"
+              target="_blank" rel="noopener noreferrer" aria-label="GitHub에서 프로젝트 소개 보기 (새 탭)">
+              <FiGithub aria-hidden="true" /> GitHub <FiArrowUpRight aria-hidden="true" />
+            </a>
+            <button onClick={() => jump('top')}>맨 위로 ↑</button>
+          </div>
         </div>
       </footer>
     </main>
