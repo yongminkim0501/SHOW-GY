@@ -1,37 +1,30 @@
 import { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import 'quill/dist/quill.snow.css';
 import '../styles/design.css';
 import '../styles/animations.css';
 import '../styles/summary.css';
-import fileuploadIcon from '../assets/icons/fileupload.png';
-import searchIcon from '../assets/icons/search.png';
-import showgy from '../assets/image/showgy.png';
+import { FiArrowRight, FiPaperclip, FiX, FiUsers, FiFileText, FiBarChart2, FiFeather, FiCalendar, FiPlus, FiCheck } from 'react-icons/fi';
 
 import Layout from '../components/Layout';
 import { getTeamInfo } from '../apis/cooperation';
-import { uploadDocument, summarizeDocuments } from '../apis/documentApi';
+import { summarizeDocuments } from '../apis/documentApi';
 
 interface TeamOption {
   team_id: string;
   team_name: string;
 }
 
-interface TeamInfoResponse {
-  status: string;
-  data: TeamOption[];
-}
-
 export default function Summary() {
+  const location = useLocation();
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState('');
   const [userNickname, setUserNickname] = useState<string>('사용자');
   const [teamOptions, setTeamOptions] = useState<TeamOption[]>([]);
   const [selectedTeam, setSelectedTeam] = useState<string>('');
-  const [uploadedFiles, setUploadedFiles] = useState<File[]>([]);
-  // 각 파일에 대응하는 doc_type 평행 배열. 파일 추가 시 'general' 기본값 push,
-  // 삭제 시 같은 idx 제거. summarizeDocuments 호출 시 함께 전송.
-  const [docTypes, setDocTypes] = useState<string[]>([]);
+  const [attachments, setAttachments] = useState<{file: File; type: string}[]>([]);
+  const uploadedFiles = attachments.map(item => item.file);
+  const docTypes = attachments.map(item => item.type);
   const DOC_TYPE_OPTIONS: { value: string; label: string }[] = [
     { value: 'general', label: '일반' },
     { value: 'template', label: '양식' },
@@ -40,8 +33,9 @@ export default function Summary() {
     { value: 'official_report', label: '공문·보고서' },
   ];
   const [isUploading, setIsUploading] = useState(false);
-  const [isTeamLoading, setIsTeamLoading] = useState(false);
+  const [isTeamLoading, setIsTeamLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string>('');
+  const fileInput = useRef<HTMLInputElement>(null);
   const didFetchRef = useRef(false);
 
   {/*사용자 정보 로드*/}
@@ -106,7 +100,8 @@ export default function Summary() {
     return allowed.some((ext) => name.endsWith(ext));
   };
 
-  const appendFiles = (incoming: FileList | File[]) => {
+  const appendFiles = (incoming: FileList | File[], type = 'general') => {
+    if (isUploading) return;
     const arr = Array.from(incoming);
     const accepted: File[] = [];
     const rejected: string[] = [];
@@ -119,26 +114,15 @@ export default function Summary() {
     } else {
       setErrorMessage('');
     }
-    if (accepted.length > 0) {
-      // uploadedFiles와 docTypes 동시 갱신 (dedup 결과와 인덱스가 1:1로 유지되도록 함수형 setter 안에서 처리)
-      setUploadedFiles((prev) => {
-        const seen = new Set(prev.map((f) => `${f.name}::${f.size}`));
-        const merged = [...prev];
-        const addedCount: number[] = [];
-        for (const f of accepted) {
-          const key = `${f.name}::${f.size}`;
-          if (!seen.has(key)) {
-            merged.push(f);
-            seen.add(key);
-            addedCount.push(1);
-          }
+    setAttachments(prev => {
+      const next = [...prev];
+      for (const file of accepted) {
+        if (!next.some(item => item.file.name === file.name && item.file.size === file.size)) {
+          next.push({file, type});
         }
-        // setUploadedFiles 콜백 안에서 setDocTypes를 호출하면 stale closure 위험 →
-        // 동기적으로 prev 길이 기반 차이만큼 docTypes 추가
-        setDocTypes((prevTypes) => [...prevTypes, ...addedCount.map(() => 'general')]);
-        return merged;
-      });
-    }
+      }
+      return next;
+    });
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -151,10 +135,10 @@ export default function Summary() {
 
   // 서비스 제공 샘플 양식 — public/templates/ 의 PDF 를 fetch 해 File 로 만들어 'template' 으로 추가
   const SAMPLE_TEMPLATES = [
-    { file: 'template-meeting.pdf', label: '회의록 양식' },
-    { file: 'template-report.pdf', label: '결과 보고서' },
-    { file: 'template-proposal.pdf', label: '아이디어 제안서' },
-    { file: 'template-project.pdf', label: '프로젝트 기획서' },
+    { file: 'template-meeting.pdf', label: '회의록 양식', Icon: FiFileText },
+    { file: 'template-report.pdf', label: '결과 보고서', Icon: FiBarChart2 },
+    { file: 'template-proposal.pdf', label: '아이디어 제안서', Icon: FiFeather },
+    { file: 'template-project.pdf', label: '프로젝트 기획서', Icon: FiCalendar },
   ];
 
   const addSampleTemplate = async (fileName: string, label: string) => {
@@ -163,14 +147,7 @@ export default function Summary() {
       if (!res.ok) throw new Error('not found');
       const blob = await res.blob();
       const file = new File([blob], `${label}.pdf`, { type: 'application/pdf' });
-      setUploadedFiles((prev) => {
-        const key = `${file.name}::${file.size}`;
-        if (prev.some((f) => `${f.name}::${f.size}` === key)) return prev;
-        // 샘플 양식은 doc_type='template' 로 자동 지정
-        setDocTypes((prevTypes) => [...prevTypes, 'template']);
-        return [...prev, file];
-      });
-      setErrorMessage('');
+      appendFiles([file], 'template');
     } catch {
       setErrorMessage('샘플 양식을 불러오지 못했습니다.');
     }
@@ -189,14 +166,12 @@ export default function Summary() {
     }
   };
 
-  {/*개별 파일 제거 — uploadedFiles와 docTypes를 같은 idx에서 함께 제거*/}
   const handleFileRemove = (index: number) => {
-    setUploadedFiles((prev) => prev.filter((_, i) => i !== index));
-    setDocTypes((prev) => prev.filter((_, i) => i !== index));
+    setAttachments(prev => prev.filter((_, i) => i !== index));
   };
 
-  const handleDocTypeChange = (index: number, newType: string) => {
-    setDocTypes((prev) => prev.map((t, i) => (i === index ? newType : t)));
+  const handleDocTypeChange = (index: number, type: string) => {
+    setAttachments(prev => prev.map((item, i) => i === index ? {...item, type} : item));
   };
 
   {/*텍스트 입력 핸들러*/}
@@ -240,7 +215,6 @@ export default function Summary() {
         navigate(`/summary/center/${res.data.document_id}`);
       } else {
         // 파일 없이 텍스트만 입력한 경우 — 기존 draftText 흐름 유지 (직접 입력 모드)
-        localStorage.setItem('draft_document', trimmedQuery);
         navigate('/summary/center', { state: { draftText: trimmedQuery } });
       }
     } catch (err: any) {
@@ -259,174 +233,70 @@ export default function Summary() {
 
   return (
     <Layout activeMenu="summary">
-      <div className="summary-container">
-        <div className="blob-purple"></div>
-        <div className="blob-pink"></div>
-        <div className="blob-cyan"></div>
-
-        {/* 팀 0개: select/입력 영역 대신 팀 가입·생성 안내. 1개 이상: 기존 선택 UI */}
-        {!isTeamLoading && teamOptions.length === 0 ? (
-          <div className="summary-team-selector">
-            <div className="summary-team-prompt">
-              <img src={showgy} alt="showgy" className="summary-team-avatar" />
-              <div className="summary-team-bubble">
-                소속된 팀이 없어 이용할 수 없어요. 팀을 생성하거나 참여해주세요.
-              </div>
-            </div>
-            <div className="summary-team-select-wrap">
-              <button
-                type="button"
-                className="summary-team-select"
-                onClick={() => navigate('/mypage')}
-                style={{ cursor: 'pointer', textAlign: 'center', fontWeight: 600 }}
-              >
-                팀 생성 / 참여하러 가기
-              </button>
-            </div>
+      <main className="compose">
+        {isTeamLoading ? <p role="status">팀을 불러오고 있어요.</p> : !teamOptions.length ? (
+          <div className="compose-empty">
+            <h1>먼저 팀을 선택해 주세요</h1>
+            <p>{errorMessage || "새 팀을 만들거나 초대받은 팀에 참여하면 문서를 작성할 수 있어요."}</p>
+            <button className="work-primary" onClick={() => navigate('/mypage')}>팀 만들기 또는 참여하기 <FiArrowRight /></button>
           </div>
         ) : (
-          <div className="summary-team-selector">
-            <div className="summary-team-prompt">
-              <img src={showgy} alt="showgy" className="summary-team-avatar" />
-              <div className="summary-team-bubble">당신의 팀을 선택해주세요</div>
-            </div>
-            <div className="summary-team-select-wrap">
-              <select
-                className="summary-team-select"
-                value={selectedTeam}
-                onChange={handleTeamChange}
-                disabled={isTeamLoading}
-                aria-label="팀 선택"
-              >
-                {teamOptions.map((team) => (
-                  <option key={team.team_id} value={team.team_name}>
-                    {team.team_name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        )}
-
-        {/* 팀이 있을 때만 안녕하세요 + 입력 영역 렌더링 */}
-        {teamOptions.length > 0 && (<>
-        <div className="summary-hero-title">
-          <p className="hero-title-main animate-reveal-left">안녕하세요, {userNickname}님</p>
-          <p className="hero-title-sub animate-reveal-left">원하는 문서를 업로드 또는 작성해주세요.</p>
-        </div>
-
-        <div className="summary-input-area">
-          {/* 서비스 제공 샘플 양식 — 클릭 시 template 으로 업로드 목록에 추가 */}
-          <div className="sample-template-row" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12, alignItems: 'center' }}>
-            <span style={{ fontSize: 13, color: '#9aa0b4' }}>📄 양식이 없다면 이것을 써보세요</span>
-            {SAMPLE_TEMPLATES.map((t) => (
-              <button
-                key={t.file}
-                type="button"
-                onClick={() => addSampleTemplate(t.file, t.label)}
-                disabled={isUploading}
-                style={{
-                  padding: '4px 12px', borderRadius: 14, border: '1px solid rgba(150,130,228,0.4)',
-                  background: 'rgba(150,120,245,0.12)', color: '#c4b5fd', fontSize: 12,
-                  cursor: isUploading ? 'not-allowed' : 'pointer', whiteSpace: 'nowrap',
-                }}
-              >
-                + {t.label}
-              </button>
-            ))}
-          </div>
-          {uploadedFiles.length > 0 && (
-            <div className="uploaded-file-list" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
-              {uploadedFiles.map((file, idx) => {
-                const ext = file.name.split('.').pop()?.toUpperCase() || 'FILE';
-                const currentType = docTypes[idx] || 'general';
-                return (
-                  <div key={`${file.name}-${idx}`} className="uploaded-file-preview">
-                    <div className="file-icon">{ext}</div>
-                    <span className="file-name">{file.name}</span>
-                    <select
-                      value={currentType}
-                      onChange={(e) => handleDocTypeChange(idx, e.target.value)}
-                      aria-label={`${file.name} 문서 유형`}
-                      disabled={isUploading}
-                      style={{
-                        marginLeft: 6,
-                        padding: '2px 6px',
-                        borderRadius: 4,
-                        border: '1px solid #ccc',
-                        fontSize: 12,
-                        background: '#fff',
-                        cursor: isUploading ? 'not-allowed' : 'pointer',
-                      }}
-                    >
-                      {DOC_TYPE_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>{opt.label}</option>
-                      ))}
-                    </select>
-                    <button
-                      className="file-remove-btn"
-                      onClick={() => handleFileRemove(idx)}
-                      aria-label={`${file.name} 제거`}
-                    >×</button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-          <div
-            className="summary-input-shell"
-            onDragOver={handleDragOver}
-            onDrop={handleDrop}
-          >
-            <textarea
-              className="summary-text-input"
-              placeholder={uploadedFiles.length > 0 ? "요약 관점을 입력하세요. (예: 예산 관련 부분만 비교해줘)" : "문서 내용을 입력하세요."}
-              aria-label="요약 관점을 입력하세요"
-              value={searchQuery}
-              onChange={handleInputChange}
-              rows={1}
-              style={{ resize: 'none' }}
-              disabled={isUploading}
-            />
-            {errorMessage && (
-              <div className="summary-error-msg" aria-live="polite" style={{ color: '#ff6b6b', marginTop: 8 }}>
-                {errorMessage}
+          <>
+            <div className="compose-top">
+              <div>
+                <p>{userNickname}님의 작업 공간</p>
+                <h1>어떤 문서를 작성할까요?</h1>
               </div>
-            )}
-            {isUploading && (
-              <div className="summary-uploading-msg" aria-live="polite" style={{ color: '#888', marginTop: 8, fontSize: 13 }}>
-                요약 생성 중… (최대 1~2분 소요)
-              </div>
-            )}
-            <div className="summary-upload-group">
-              <input
-                type="file"
-                id="summary-file-input"
-                className="summary-file-input"
-                aria-label="파일 업로드"
-                onChange={handleFileChange}
-                accept=".pdf,.doc,.docx,.txt,.md"
-                multiple
-              />
-              <label htmlFor="summary-file-input" className="summary-upload-hit">
-                <img src={fileuploadIcon} alt="파일 업로드" className="summary-upload-icon" />
+              <label className="team-choice">
+                <FiUsers aria-hidden />
+                <select aria-label="팀 선택" value={selectedTeam} onChange={handleTeamChange} disabled={isUploading}>
+                  {teamOptions.map(team => <option key={team.team_id} value={team.team_name}>{team.team_name}</option>)}
+                </select>
               </label>
-              <button
-                className="summary-search-btn"
-                aria-label="검색"
-                onClick={handleSearch}
-                disabled={isUploading}
-              >
-                <img src={searchIcon} alt="검색" className="summary-search-icon" />
-              </button>
             </div>
-          </div>
-        </div>
-        </>)}
-
-        <div className="summary-university-info">한양대학교 ERICA x 롯데이노베이트</div>
-
-      </div>
+            <div className="composer" onDragOver={handleDragOver} onDrop={handleDrop}>
+              {attachments.map(({file, type}, idx) => (
+                <div key={file.name + file.size} className="attachment">
+                  <FiFileText aria-hidden /><span title={file.name}>{file.name}</span>
+                  <select aria-label={file.name + ' 문서 유형'} value={type} disabled={isUploading}
+                    onChange={e => handleDocTypeChange(idx, e.target.value)}>
+                    {DOC_TYPE_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                  </select>
+                  <button onClick={() => handleFileRemove(idx)} aria-label={file.name + ' 제거'} disabled={isUploading}><FiX /></button>
+                </div>
+              ))}
+              <textarea autoFocus={!!location.state?.focusComposer} className="summary-text-input" rows={3}
+                placeholder={attachments.length ? "어떻게 요약할까요? 예를 들어, 결정 사항과 다음 일정을 정리해 줘." : "내용을 직접 입력하거나 요약할 파일을 여기에 끌어다 놓으세요."}
+                aria-label={attachments.length ? "요약 요청" : "문서 내용"} value={searchQuery}
+                onChange={handleInputChange} disabled={isUploading} />
+              {errorMessage && <p role="alert">{errorMessage}</p>}
+              {isUploading && <p role="status">초안을 만들고 있어요. 최대 2분 정도 걸릴 수 있어요.</p>}
+              <div className="compose-actions">
+                <input ref={fileInput} id="summary-file-input" type="file" hidden disabled={isUploading}
+                  onChange={handleFileChange} accept=".pdf,.doc,.docx,.txt,.md" multiple />
+                <button className="attach" onClick={() => fileInput.current?.click()} disabled={isUploading}>
+                  <FiPaperclip />파일 첨부
+                </button>
+                <button className="work-primary" onClick={handleSearch} disabled={isUploading}>
+                  {isUploading ? '생성 중' : attachments.length ? '초안 만들기' : '편집기 열기'} <FiArrowRight />
+                </button>
+              </div>
+            </div>
+            <div className="compose-formats">
+              <h2>기본 양식</h2>
+              <p>선택한 양식은 첨부 파일에 추가돼요.</p>
+              <div className="format-list">
+                {SAMPLE_TEMPLATES.map(({file, label, Icon}) => {
+                  const added = attachments.some(item => item.file.name === label + '.pdf');
+                  return <button key={file} onClick={() => addSampleTemplate(file, label)} disabled={isUploading || added} className={added ? 'added' : ''}>
+                    <Icon aria-hidden />{label}{added ? <FiCheck aria-label="추가됨" /> : <FiPlus aria-hidden />}
+                  </button>;
+                })}
+              </div>
+            </div>
+          </>
+        )}
+      </main>
     </Layout>
   );
 }

@@ -1,10 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type Quill from 'quill';
-import { useLocation, useParams } from 'react-router-dom';
-import { Group, Panel, Separator } from "react-resizable-panels";
-import saveIcon from "../assets/icons/save.png";
-import settingsIcon from "../assets/icons/settings.png";
+import { useLocation, useParams, useNavigate } from 'react-router-dom';
+import { Group, Panel, Separator, usePanelRef } from "react-resizable-panels";
+import { FiArrowLeft, FiMessageSquare, FiX, FiCheck, FiDownload, FiMaximize, FiSave, FiCheckCircle, FiSend } from "react-icons/fi";
+import { useMediaQuery } from "react-responsive";
 import 'quilljs-markdown/dist/quilljs-markdown-common-style.css';
 import 'quill/dist/quill.snow.css';
 import "quill-mention/dist/quill.mention.css";
@@ -23,8 +23,11 @@ import { useQuillInit } from "./hooks/useQuillInit";
 import { applyMarkdown } from "./utils/markdown";
 import { normalizeTableHtml } from "./utils/normalizeTableHtml";
 import { exportPdf } from "./utils/pdf";
-import { FONT_LIST, getFontLabel } from "./fonts";
-import { getDocumentById, saveDocumentContent, editDocument, releaseEditing, getApprovedDocuments, evaluateDocument, getLeaderStyle, submitDocument } from '../apis/documentApi';
+import { Q } from "./setupQuill";
+import { Delta } from "quill";
+import { useEditorSave } from "./hooks/useEditorSave";
+import EditorToolbar from "./EditorToolbar";
+import { getDocumentById, editDocument, getApprovedDocuments, evaluateDocument, getLeaderStyle, submitDocument } from '../apis/documentApi';
 import type { LeaderStyleResponse } from '../apis/documentApi';
 import type {
   FormatHints,
@@ -35,34 +38,27 @@ import type {
 
 export default function Center() {
   const location = useLocation();
+  return <DocumentEditor key={location.key} />;
+}
+
+function DocumentEditor() {
+  const compact = useMediaQuery({ maxWidth: 820 });
+  const location = useLocation();
   const { documentId: paramDocumentId } = useParams<{ documentId: string }>();
-  const [fontSize] = useState(13);
-  const [selectedFont, setSelectedFont] = useState('sans-serif');
-  const [panelTop, setPanelTop] = useState(70);
+  const navigate = useNavigate();
+  const botPanel = usePanelRef();
+  const [botOpen, setBotOpen] = useState(false);
+  const insertRef = useRef<((command: "table" | "math") => void) | null>(null);
+  const fontSize = 16;
+  const [botMounted, setBotMounted] = useState(false);
   const [activeTab, setActiveTab] = useState<'chat' | 'feedback' | 'reference'>('chat');
-  const [typingText, setTypingText] = useState<string>('');
-  const [isTyping, setIsTyping] = useState(false);
-  const hasTypingStartedRef = useRef(false);
   const editorRef = useRef<HTMLDivElement | null>(null);
   const quillRef = useRef<Quill | null>(null);
   const suppressRef = useRef(false);
-  const [fontLabel, setFontLabel] = useState("");
-  const [isBoldActive, setIsBoldActive] = useState(false);
-  const [isUnderlineActive, setIsUnderlineActive] = useState(false);
-  const [isItalicActive, setIsItalicActive] = useState(false);
-  const [showMarginSettings, setShowMarginSettings] = useState(false);
+
   const [margins, setMargins] = useState({ top: 71, bottom: 71, left: 83, right: 83 });
-  const lastFocusedQuillRef = useRef<Quill | null>(null);
+  const [draftMargins, setDraftMargins] = useState<typeof margins | null>(null);
   const documentContainerRef = useRef<HTMLDivElement | null>(null);
-  const [underlineStyle, setUnderlineStyle] = useState({ left: 60, width: 79 });
-  const timeoutRef = useRef<number | null>(null);
-  const resizeRafRef = useRef<number | null>(null);
-  const tabsContainerRef = useRef<HTMLDivElement | null>(null);
-  const tabRefs = useRef<Record<'chat' | 'feedback' | 'reference', HTMLDivElement | null>>({
-    chat: null,
-    feedback: null,
-    reference: null,
-  });
   const draftText = (location.state as any)?.draftText as string | null;
   
   const uploadErrorMessage = (location.state as any)?.uploadErrorMessage as string | null;
@@ -74,14 +70,9 @@ export default function Center() {
   // 현재 화면의 doc 이 작업본인지 식별 — null/undefined 이면 원본
   const [docSourceId, setDocSourceId] = useState<number | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [documentText, setDocumentText] = useState<string>("");
   const [documentTitle, setDocumentTitle] = useState<string>("");
   const [isLoadingDoc, setIsLoadingDoc] = useState<boolean>(!!paramDocumentId);
   const [loadError, setLoadError] = useState<string>('');
-  const saveTimerRef = useRef<number | null>(null);
-  const [isSaving, setIsSaving] = useState(false);
-  const titleInitializedRef = useRef(false);  // 첫 로드 시점의 title 세팅으로 인한 auto-save 트리거 방지
-
   // 팀장(승인자) 누적 스타일 — 문서 로드 시 한 번 가져와서 PDF 내보내기에 사용
   const [leaderStyle, setLeaderStyle] = useState<LeaderStyleResponse["data"]>(null);
   // 사용자가 마진을 직접 조정했는지 — 조정했으면 leader style로 덮어쓰지 않음
@@ -91,8 +82,7 @@ export default function Center() {
   const [feedbackItems, setFeedbackItems] = useState<ChatbotFeedbackItem[]>([]);
   const [referenceSources, setReferenceSources] = useState<ChatbotReferenceSource[]>([]);
   // apply 후 강제 리렌더용 — 챗봇에 전달되는 deltaDocument 스냅샷을 갱신해 재평가가 최신 본문을 채점하게 함
-  const [docVersion, setDocVersion] = useState(0);
-  void docVersion;
+  const [, setDocVersion] = useState(0);
 
   // 평가 관련 state
   const [showEvalModal, setShowEvalModal] = useState(false);
@@ -101,10 +91,6 @@ export default function Center() {
   const [evalResult, setEvalResult] = useState<any>(null);
   const [isEvaluating, setIsEvaluating] = useState(false);
 
-  const [showFloating, setShowFloating] = useState(false);
-  const [floatingPos, setFloatingPos] = useState({ top: 0, left: 0 });
-  const savedRangeRef = useRef<{ index: number; length: number } | null>(null);
-  const floatingRef = useRef<HTMLDivElement | null>(null);
   const [tablePlus, setTablePlus] = useState<null | {
     top: number;
     left: number;
@@ -113,8 +99,6 @@ export default function Center() {
   }>(null);
   const hoveredTableRef = useRef<HTMLTableElement | null>(null);
 
-  type FtMenu = null | "color" | "font" | "size" | "line" | "align";
-  const [ftMenu, setFtMenu] = useState<FtMenu>(null);
   const [mathOpen, setMathOpen] = useState(false);
   const mathOpenRef = useRef(false);
   const [mathTex, setMathTex] = useState("");
@@ -123,26 +107,17 @@ export default function Center() {
   const mathPrevTexRef = useRef<string>("");
   const mathInputRef = useRef<HTMLTextAreaElement | null>(null);
   const tableApiRef = useRef<{
-  addRow?: (where: "above" | "below") => void;
-  addCol?: (where: "left" | "right") => void;
-  refresh?: () => void;
-}>({});
-
-  {/* 에디터 떠날 때 편집 상태 해제 */}
-  useEffect(() => {
-    return () => {
-      if (documentId) {
-        releaseEditing({ document_id: String(documentId) }).catch(() => {});
-      }
-    };
-  }, [documentId]);
+    addRow?: (where: "above" | "below") => void;
+    addCol?: (where: "left" | "right") => void;
+    refresh?: () => void;
+  }>({});
 
   {/* URL 파라미터로 문서 로드 (업로드/Library 모두 동일한 흐름) */}
   useEffect(() => {
     if (!paramDocumentId) return;
     let cancelled = false;
 
-    const applyDocToEditor = (doc: any) => {
+    const applyDocToEditor = async (doc: any) => {
       const quill = quillRef.current;
       if (!quill) return;
 
@@ -166,7 +141,7 @@ export default function Center() {
       // }
       else if (doc.extracted_data?.text) {
         suppressRef.current = true;
-        void applyMarkdown(quill, doc.extracted_data.text, suppressRef);
+        await applyMarkdown(quill, doc.extracted_data.text, suppressRef);
       }
     };
 
@@ -223,22 +198,19 @@ export default function Center() {
             setDocumentId(copyRes.data.id);
             setDocSourceId(copyRes.data.source_document_id ?? null);
             setDocumentTitle(copyRes.data.title || '');
-            titleInitializedRef.current = true;
-            applyDocToEditor(copyRes.data);
+            await applyDocToEditor(copyRes.data);
           } else {
             setDocumentId(initialRes.data.id);
             setDocSourceId(initialRes.data.source_document_id ?? null);
             setDocumentTitle(initialRes.data.title || '');
-            titleInitializedRef.current = true;
-            applyDocToEditor(initialRes.data);
+            await applyDocToEditor(initialRes.data);
           }
         } catch (editErr) {
           // start-editing 실패해도 원본은 로드
           setDocumentId(initialRes.data.id);
           setDocSourceId(initialRes.data.source_document_id ?? null);
           setDocumentTitle(initialRes.data.title || '');
-          titleInitializedRef.current = true;
-          applyDocToEditor(initialRes.data);
+          await applyDocToEditor(initialRes.data);
         }
       } catch (e) {
         if (cancelled) return;
@@ -252,16 +224,6 @@ export default function Center() {
     loadDocument();
     return () => { cancelled = true; };
   }, [paramDocumentId]);
-
-  {/* draftText 처리 */}
-  useEffect(() => {
-    if (paramDocumentId || uploadErrorMessage) return;
-    if (!draftText) return;
-    const quill = quillRef.current;
-    if (!quill) return;
-
-    void applyMarkdown(quill, draftText, suppressRef);
-  }, [draftText]);
 
   {/* 팀장(승인자) 누적 스타일 자동 로드 — PDF 내보내기 / 챗봇 hint에 사용 */}
   useEffect(() => {
@@ -285,230 +247,40 @@ export default function Center() {
     return () => { cancelled = true; };
   }, [documentId]);
 
-  {/* 타이핑 상태 초기화 */ }
-  useEffect(() => {
-    if (hasTypingStartedRef.current) return;
-    if (paramDocumentId || uploadErrorMessage) return;
 
-    const stateDraft = (location.state as any)?.draftText;
-    const draft = stateDraft || localStorage.getItem('draft_document');
-
-    if (draft && draft.trim()) {
-      setTypingText(draft);
-      setIsTyping(true);
-      hasTypingStartedRef.current = true;
-      localStorage.removeItem('draft_document');
-    }
-  }, [location.state]);
-
-  {/* 타이핑 상태 초기화 */ }
-  useEffect(() => {
-    if (!isTyping || !typingText) return;
-
-    let typingTimeoutId: number | null = null;
-    let cancelled = false;
-
-    const waitForQuillAndStart = () => {
-      const quill = quillRef.current;
-      if (!quill) {
-        typingTimeoutId = window.setTimeout(waitForQuillAndStart, 50);
-        return;
-      }
-
-      let currentIndex = 0;
-      const typingSpeed = 30;
-
-      const typeNextChar = () => {
-        if (cancelled) return;
-
-        if (currentIndex < typingText.length) {
-          const char = typingText[currentIndex];
-          const insertAt = quill.getLength() - 1;
-
-          quill.insertText(insertAt, char);
-          currentIndex++;
-
-          typingTimeoutId = window.setTimeout(typeNextChar, typingSpeed);
-        } else {
-          setIsTyping(false);
-        }
-      };
-
-      typeNextChar();
-    };
-
-    waitForQuillAndStart();
-
-    return () => {
-      cancelled = true;
-      if (typingTimeoutId !== null) clearTimeout(typingTimeoutId);
-    };
-  }, [isTyping, typingText]);
-
-  {/* 특정 범위 내의 일관된 글꼴 확인 */ }
-  const getUniformFontInRange = (quill: Quill, index: number, length: number) => {
-    const contents = quill.getContents(index, length);
-    const fonts = new Set<string>();
-
-    for (const op of contents.ops || []) {
-      if (typeof op.insert !== "string") continue;
-      const f = (op.attributes as any)?.font ?? "__DEFAULT__";
-      fonts.add(f);
-      if (fonts.size > 1) return null;
-    }
-
-    const only = [...fonts][0];
-    if (!only || only === "__DEFAULT__") return null;
-    return only;
-  };
-
-  {/* Quill 에디터 초기화 */ }
   useQuillInit({
-    editorRef,
-    quillRef,
-    lastFocusedQuillRef,
-    suppressRef,
-    setTablePlus,
-    hoveredTableRef,
-    tableApiRef,
-    mathOpenRef,
-    mathTargetElRef,
-    mathPrevTexRef,
-    mathInputRef,
-    setMathTex,
-    setMathPos,
-    setMathOpen,
-    setShowFloating,
-    setFloatingPos,
-    setFtMenu,
-    setFontLabel,
-    setIsBoldActive,
-    setIsUnderlineActive,
-    setIsItalicActive,
-    savedRangeRef,
-    setDocumentText,
-    getUniformFontInRange,
+    editorRef, quillRef, insertRef, setTablePlus, hoveredTableRef, tableApiRef,
+    mathOpenRef, mathTargetElRef, mathPrevTexRef, mathInputRef,
+    setMathTex, setMathPos, setMathOpen,
   });
 
-  {/* 글꼴 크기 업데이트 */ }
+  const ready = !isLoadingDoc && !loadError && !uploadErrorMessage;
+  const saves = useEditorSave({
+    editor: quillRef, documentId, ready, title: documentTitle, setTitle: setDocumentTitle,
+    draftKey: !paramDocumentId ? location.key : undefined, initialText: draftText ?? undefined,
+  });
+
   useEffect(() => {
     const q = quillRef.current;
     if (!q) return;
-    q.root.style.fontSize = `${fontSize}px`;
-  }, [fontSize]);
+    q.enable(ready && !isSubmitting);
+    const sync = () => { if (botOpen) setDocVersion(v => v + 1); };
+    q.on('text-change', sync);
+    return () => {
+      q.off('text-change', sync);
+      CSS.highlights?.delete('sg-feedback');
+    };
+  }, [ready, isSubmitting, botOpen]);
 
   {/* 페이지 여백 설정 패널 열기/닫기 */ }
   useEffect(() => {
-    if (!showMarginSettings) return;
+    if (!draftMargins) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setShowMarginSettings(false);
+      if (e.key === "Escape") setDraftMargins(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [showMarginSettings]);
-
-  {/* 페이지 스크롤 시 패널 위치 업데이트 */ }
-  useEffect(() => {
-    const handleScroll = () => {
-      if (timeoutRef.current !== null) {
-        clearTimeout(timeoutRef.current);
-      }
-
-      timeoutRef.current = window.setTimeout(() => {
-        updatePositions();
-      }, 200);
-    };
-
-    updatePositions();
-    window.addEventListener('scroll', handleScroll, { passive: true });
-
-    return () => {
-      window.removeEventListener('scroll', handleScroll);
-      if (timeoutRef.current !== null) {
-        clearTimeout(timeoutRef.current);
-      }
-    };
-  }, []);
-
-  {/* 문서 텍스트가 변경될 때마다 챗봇 패널에 전달하여 최신 상태 유지 */}
-  useEffect(() => {
-    const quill = quillRef.current;
-    if (!quill) return;
-
-    const updateContainerHeight = () => {
-      const centerDoc = document.querySelector('.center-document');
-      if (!centerDoc) return;
-
-      const docHeight = (centerDoc as HTMLElement).offsetHeight;
-    };
-
-    setTimeout(updateContainerHeight, 100);
-
-    const handleTextChange = () => {
-      if (resizeRafRef.current !== null) {
-        cancelAnimationFrame(resizeRafRef.current);
-      }
-      resizeRafRef.current = requestAnimationFrame(updateContainerHeight);
-      
-      // documentText 상태 업데이트 (suppressRef 무시)
-      const html = quill.root.innerHTML;
-      const div = document.createElement("div");
-      div.innerHTML = html;
-      const text = (div.textContent || div.innerText || "").trim();
-      if (text !== documentText) {
-        setDocumentText(text);
-      }
-    };
-
-    quill.on('text-change', handleTextChange);
-
-    const handleWindowResize = () => {
-      if (resizeRafRef.current !== null) {
-        cancelAnimationFrame(resizeRafRef.current);
-      }
-      resizeRafRef.current = requestAnimationFrame(updateContainerHeight);
-    };
-
-    window.addEventListener('resize', handleWindowResize, { passive: true });
-
-    return () => {
-      quill.off('text-change', handleTextChange);
-      window.removeEventListener('resize', handleWindowResize);
-      if (resizeRafRef.current !== null) {
-        cancelAnimationFrame(resizeRafRef.current);
-      }
-    };
-  }, []);
-
-  {/* 선택지 하단의 밑줄 위치 계산 */ }
-  useEffect(() => {
-    const recalcUnderline = () => {
-      const container = tabsContainerRef.current;
-      const activeEl = tabRefs.current[activeTab];
-      if (!container || !activeEl) return;
-      const containerRect = container.getBoundingClientRect();
-      const tabRect = activeEl.getBoundingClientRect();
-      setUnderlineStyle({
-        left: tabRect.left - containerRect.left,
-        width: tabRect.width,
-      });
-    };
-
-    recalcUnderline();
-
-    const container = tabsContainerRef.current;
-    if (!container) return;
-
-    const ro = new ResizeObserver(() => {
-      requestAnimationFrame(recalcUnderline);
-    });
-    ro.observe(container);
-
-    window.addEventListener('resize', recalcUnderline, { passive: true });
-    return () => {
-      window.removeEventListener('resize', recalcUnderline);
-    };
-  }, [activeTab]);
+  }, [draftMargins]);
 
   {/* 탭 전환 후 chat으로 돌아올 때 스크롤 복구 (display:none → block reflow 문제) */ }
   useEffect(() => {
@@ -520,7 +292,7 @@ export default function Center() {
         chatContainer.scrollTop = chatContainer.scrollHeight;
       }
     });
-  }, [activeTab]);
+  }, [activeTab, botOpen]);
 
   {/* 업로드 오류 메시지 표시 */ }
   useEffect(() => {
@@ -529,22 +301,6 @@ export default function Center() {
     if (!quill) return;
     void applyMarkdown(quill, uploadErrorMessage, suppressRef);
   }, [uploadErrorMessage]);
-
-  {/* 외부 클릭 시 패널 닫기 */ }
-  useEffect(() => {
-    const onDown = (e: MouseEvent) => {
-      if (!showFloating) return;
-      const el = floatingRef.current;
-      if (el && el.contains(e.target as Node)) return;
-
-      setFtMenu(null);
-      setShowFloating(false);
-      savedRangeRef.current = null;
-    };
-
-    window.addEventListener("mousedown", onDown);
-    return () => window.removeEventListener("mousedown", onDown);
-  }, [showFloating]);
 
   {/* 수학식 편집기 외부 클릭 시 닫기 */ }
   useEffect(() => {
@@ -585,8 +341,8 @@ export default function Center() {
 
     schedule();
 
-    window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule, { passive: true });
+    window.addEventListener("scroll", schedule, { passive: true, capture: true });
+    window.addEventListener("resize", schedule, { passive: true, capture: true });
 
     const roTarget =
       documentContainerRef.current ??
@@ -597,116 +353,12 @@ export default function Center() {
     if (ro && roTarget) ro.observe(roTarget);
 
     return () => {
-      window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
+      window.removeEventListener("scroll", schedule, true);
+      window.removeEventListener("resize", schedule, true);
       if (ro) ro.disconnect();
       if (raf !== null) cancelAnimationFrame(raf);
     };
   }, [mathOpen]);
-
-  {/* 페이지 스크롤 시 패널 위치 업데이트 */ }
-  useEffect(() => {
-    const onScroll = () => {
-      if (!showFloating) return;
-      setShowFloating(false);
-      savedRangeRef.current = null;
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, [showFloating]);
-
-  {/* 페이지 여백 설정 */ }
-  const handleMarginChange = (side: 'top' | 'bottom' | 'left' | 'right', value: number) => {
-    userOverrodeMarginsRef.current = true;
-    setMargins(prev => ({ ...prev, [side]: value }));
-  };
-  {/* 패널 위치 업데이트 */ }
-  const updatePositions = () => {
-    const scrollTop = window.scrollY || document.documentElement.scrollTop;
-    const scrollThreshold = 75;
-    const targetTop = 70 + Math.max(0, scrollTop - scrollThreshold);
-    setPanelTop(targetTop);
-  };
-
-  {/* 제목 정규화 */ }
-  const normalizeTitle = (raw?: string | null) => {
-    if (!raw) return "";
-    return raw.replace(/\.pdf$/i, "").trim();
-  };
-
-  {/* 페이지 진입 시 draftText가 있으면 타이핑 애니메이션으로 입력 시작. 단, 이미 타이핑이 시작된 경우나 업로드 결과가 있는 경우에는 무시하여 중복 실행 방지 */ }
-  const buildMarkdownWithTitle = (title?: string, body?: string) => {
-    const heading = title ? `# ${title}\n\n` : "";
-    return `${heading}${body ?? ""}`.trimEnd();
-  };
-
-  {/* 선택된 범위에 줄 높이 적용 */ }
-  const applyLineHeightToSavedRange = (lineHeight: string) => {
-    const quill = lastFocusedQuillRef.current ?? quillRef.current;
-    const saved = savedRangeRef.current;
-    if (!quill || !saved) return;
-
-    quill.setSelection(saved.index, saved.length, "silent");
-
-    const [lineStart] = quill.getLine(saved.index);
-    const [lineEnd] = quill.getLine(saved.index + Math.max(saved.length - 1, 0));
-
-    if (!lineStart || !lineEnd) return;
-    const startIndex = quill.getIndex(lineStart);
-    const endIndex = quill.getIndex(lineEnd);
-
-    for (let i = startIndex; i <= endIndex; ) {
-      const [line] = quill.getLine(i);
-      if (!line) break;
-
-      const dom = (line as any).domNode as HTMLElement | undefined;
-      if (dom) dom.style.lineHeight = lineHeight;
-
-      const len = Number((line as any).length?.() ?? 1);
-      const next = i + Math.max(1, len);
-      if (next <= i) break;
-      i = next;
-    }
-
-    quill.focus();
-  };
-
-  {/* 자동 저장 (5초 debounce) */}
-  useEffect(() => {
-    if (!documentId || !documentText) return;
-
-    if (saveTimerRef.current !== null) {
-      clearTimeout(saveTimerRef.current);
-    }
-
-    saveTimerRef.current = window.setTimeout(async () => {
-      const quill = quillRef.current;
-      if (!quill) return;
-      const delta = quill.getContents();
-      try {
-        setIsSaving(true);
-        await saveDocumentContent(documentId, delta, documentTitle.trim() || undefined);
-      } catch (e) {
-        console.error('자동 저장 실패:', e);
-      } finally {
-        setIsSaving(false);
-      }
-    }, 5000);
-
-    return () => {
-      if (saveTimerRef.current !== null) {
-        clearTimeout(saveTimerRef.current);
-      }
-    };
-  }, [documentText, documentId, documentTitle]);
-
-  {/* HTML에서 주제 추출 */ }
-  const extractTopicFromHtml = (html: string) => {
-    const div = document.createElement("div");
-    div.innerHTML = html;
-    const heading = div.querySelector("h1, h2, h3");
-    return (heading?.textContent || "").trim();
-  };
 
   {/* 패널 콘텐츠 렌더링 — 3개 모두 항상 mount하고 display로 토글
        (탭 전환 시 챗봇 대화 내역 초기화 방지) */ }
@@ -714,17 +366,8 @@ export default function Center() {
     {
       const quill = quillRef.current;
 
-      // Quill 에디터에서 직접 텍스트 읽기
-      let currentDocumentText = documentText;
-      if (quill && (!currentDocumentText || currentDocumentText.trim().length === 0)) {
-        const html = quill.root.innerHTML;
-        const div = document.createElement("div");
-        div.innerHTML = html;
-        currentDocumentText = (div.textContent || div.innerText || "").trim();
-      }
-
-      const topicId = extractTopicFromHtml(quill?.root?.innerHTML || "");
-
+      const currentDocumentText = quill?.getText() ?? '';
+      const topicId = quill?.root.querySelector('h1,h2,h3')?.textContent?.trim() ?? '';
       const deltaDocument = quill ? quill.getContents() : undefined;
 
       const handleFinalEdit = (
@@ -808,11 +451,6 @@ export default function Center() {
             // line-height/indent는 Quill 표준 attribute가 아니라 지원 폰트 한정
             if (Object.keys(attrs).length > 0) {
               quill.formatText(0, length, attrs);
-              // selectedFont state도 동기화 (툴바 라벨 갱신)
-              if (formatHints.font) {
-                setSelectedFont(formatHints.font);
-                setFontLabel(formatHints.font);
-              }
             }
           }
         }
@@ -824,38 +462,28 @@ export default function Center() {
         }
       };
 
-      // 부정문 하이라이트: 원본 서식 유지 + 해당 문장만 빨간색/밑줄/볼드
+
+      // Keep feedback outside the document Delta so clearing it preserves author formatting.
+      const handleClearHighlight = () => { CSS.highlights?.delete('sg-feedback'); };
       const handleHighlight = (sentences: string[]) => {
-        if (!quill || !sentences.length) return;
-        const fullText = quill.getText();
-
+        if (!quill || !CSS.highlights) return;
+        const highlight = new Highlight();
+        const text = quill.getContents().ops.map(op =>
+          typeof op.insert === 'string' ? op.insert : '\uFFFC'
+        ).join('');
         for (const sentence of sentences) {
-          const trimmed = sentence.trim();
-          if (!trimmed) continue;
-
-          let searchFrom = 0;
-          while (searchFrom < fullText.length) {
-            const idx = fullText.indexOf(trimmed, searchFrom);
-            if (idx === -1) break;
-            quill.formatText(idx, trimmed.length, {
-              color: '#dc2626',
-              underline: true,
-              bold: true,
-            } as any);
-            searchFrom = idx + trimmed.length;
+          const match = sentence.trim();
+          if (!match) continue;
+          for (let index = text.indexOf(match); index >= 0; index = text.indexOf(match, index + match.length)) {
+            const [start, from, end, to] = quill.selection.rangeToNative({ index, length: match.length });
+            if (!start || !end) continue;
+            const range = new Range();
+            range.setStart(start, from);
+            range.setEnd(end, to);
+            highlight.add(range);
           }
         }
-      };
-
-      // 하이라이트 해제: 전체 텍스트에서 빨간색/밑줄/볼드 제거
-      const handleClearHighlight = () => {
-        if (!quill) return;
-        const length = quill.getLength();
-        quill.formatText(0, length, {
-          color: false,
-          underline: false,
-          bold: false,
-        } as any);
+        CSS.highlights.set('sg-feedback', highlight);
       };
 
       // 챗봇이 직전 제안을 적용한 '보완된 전체 문서'를 받아 Quill 에 통째로 반영.
@@ -929,37 +557,6 @@ export default function Center() {
     await exportPdf(quill, margins, fontSize, leaderFont, finalName);
   };
 
-  {/* 명시적 저장 — 자동저장(5초 debounce)과 별개로 즉시 백엔드 반영. 보관함의 그 문서가 갱신됨. */}
-  const handleSaveNow = async () => {
-    if (!documentId) return;
-    const quill = quillRef.current;
-    if (!quill) return;
-
-    // 진행 중이던 debounce 자동저장은 취소 (중복 PATCH 방지)
-    if (saveTimerRef.current !== null) {
-      clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
-
-    const delta = quill.getContents();
-    const title = documentTitle.trim();
-    if (!title) {
-      alert('제목을 입력해주세요.');
-      return;
-    }
-    setIsSaving(true);
-    try {
-      await saveDocumentContent(documentId, delta, title);
-      alert('저장되었습니다.');
-    } catch (e: any) {
-      console.error('저장 실패:', e);
-      const detail = e?.response?.data?.detail;
-      alert(typeof detail === 'string' ? detail : '저장에 실패했습니다.');
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
   {/* 문서 평가하기 */ }
   const handleOpenEval = async () => {
     if (!documentId) return;
@@ -979,6 +576,7 @@ export default function Center() {
     if (!documentId) return;
     setIsEvaluating(true);
     try {
+      if (!await saves.beforeLeave()) { setShowEvalModal(false); return; }
       const res = await evaluateDocument(documentId, selectedRefId);
       setEvalResult(res);
     } catch (e: any) {
@@ -988,113 +586,88 @@ export default function Center() {
     }
   };
 
-  {/* 현재 선택된 글꼴 라벨 */ }
-  const currentFontLabel = getFontLabel(fontLabel || selectedFont);
 
-  {/* 선택된 범위에 형식 적용 */ }
-  const applyFormatToSavedRange = (name: string, value: any) => {
-    const quill = lastFocusedQuillRef.current ?? quillRef.current;
-    const saved = savedRangeRef.current;
-    if (!quill || !saved) return;
-
-    quill.setSelection(saved.index, saved.length, "silent");
-    // source="user" 명시 — userOnly:true history 가 기록하도록 (Cmd+Z 가능)
-    quill.format(name as any, value, "user" as any);
-    quill.focus();
+  const submit = async () => {
+    if (!documentId || isSubmitting || !confirm('팀장에게 검토를 위해 제출하시겠습니까?')) return;
+    setIsSubmitting(true);
+    try {
+      if (!await saves.save()) return;
+      const result = await submitDocument(documentId);
+      if (result.status === 'success') saves.markSubmitted();
+      alert(result.message || '제출되었습니다.');
+    } catch (error: any) {
+      alert(error?.response?.data?.message || '제출에 실패했습니다.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
+  const closeMath = (apply: boolean) => {
+    const q = quillRef.current;
+    const el = mathTargetElRef.current;
+    if (apply && q && el && q.root.contains(el) && mathTex !== mathPrevTexRef.current) {
+      const index = q.getIndex(Q.find(el));
+      // quilljs-markdown needs an active editor selection during user deletions.
+      q.focus({ preventScroll: true });
+      q.updateContents(new Delta().retain(index).delete(1).insert({ 'sg-math-block': { tex: mathTex } }), 'user');
+      q.setSelection(index + 1, 0, 'silent');
+    }
+    setMathOpen(false);
+    mathOpenRef.current = false;
+    mathTargetElRef.current = null;
+  };
+
+  const status = {
+    loading: loadError || (uploadErrorMessage ? '업로드 실패' : '불러오는 중'),
+    dirty: '저장 전', saving: '저장 중…', invalid: '제목을 입력하세요',
+    saved: documentId ? '저장됨' : '이 탭에 저장됨', error: '저장 실패',
+  }[saves.state];
+  const disabled = !ready || isSubmitting;
+  const backPath = paramDocumentId ? '/library' : '/summary';
+
   return (
-    <Layout activeMenu="summary">
+    <Layout activeMenu="summary" beforeNavigate={saves.beforeLeave}>
       <div className="center-split-root">
-        <Group orientation="horizontal" className="center-split-group">
-          <Panel defaultSize={18} minSize={14} maxSize={50} className="pane pane-left">
-            <div className="left-pane">
-              {documentId && (
-                <button
-                  className="left-pane-btn"
-                  onClick={handleSaveNow}
-                  title="저장 (보관함에 즉시 반영)"
-                  disabled={isSaving}
-                  style={{ fontSize: '11px', fontWeight: 600, padding: '8px 4px' }}
-                >
-                  {isSaving ? '저장중' : '저장'}
-                </button>
-              )}
-
-              <button className="left-pane-btn" onClick={handleExportPdf} title="PDF 다운로드">
-                <img src={saveIcon} alt="PDF 다운로드" />
-              </button>
-
-              <button
-                className="left-pane-btn"
-                onClick={() => setShowMarginSettings(true)}
-                title="페이지 여백"
-              >
-                <img src={settingsIcon} alt="settings" />
-              </button>
-
-              {documentId && (
-                <button
-                  className="left-pane-btn"
-                  onClick={handleOpenEval}
-                  title="문서 평가"
-                  style={{ fontSize: '11px', fontWeight: 600, padding: '8px 4px' }}
-                >
-                  평가
-                </button>
-              )}
-
-              {documentId && docSourceId != null && (
-                <button
-                  className="left-pane-btn"
-                  onClick={async () => {
-                    if (isSubmitting) return;
-                    if (!confirm('팀장에게 검토를 위해 제출하시겠습니까?')) return;
-                    setIsSubmitting(true);
-                    try {
-                      // 제출 전 마지막 저장 (잔류 변경 보존)
-                      await handleSaveNow?.();
-                      const r = await submitDocument(documentId);
-                      alert(r.message || '제출되었습니다. 팀장 승인을 기다려주세요.');
-                    } catch (e: any) {
-                      alert(e?.response?.data?.message || '제출에 실패했습니다.');
-                    } finally {
-                      setIsSubmitting(false);
-                    }
-                  }}
-                  title="팀장에게 검토 요청"
-                  style={{ fontSize: '11px', fontWeight: 600, padding: '8px 4px', background: '#3b82f6', color: '#fff' }}
-                  disabled={isSubmitting}
-                >
-                  {isSubmitting ? '제출중' : '제출'}
-                </button>
-              )}
+        <div className="editor-bars">
+          <div className="editor-actions">
+            <button aria-label={paramDocumentId ? '보관함으로' : '문서 작성으로'}
+              onClick={async () => { if (await saves.beforeLeave()) navigate(backPath); }}>
+              <FiArrowLeft />
+            </button>
+            <div className="editor-name">
+              <input aria-label="문서 제목" value={documentTitle} disabled={disabled} maxLength={200}
+                placeholder="제목 없는 문서" onChange={e => saves.rename(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) quillRef.current?.focus(); }} />
+              <span role="status" data-save={saves.state}>{saves.state === 'saved' && <FiCheck />}{status}</span>
             </div>
-          </Panel>
-
-          <Separator className="resize-handle" />
-
-          <Panel defaultSize={55} minSize={35} className="pane pane-center">
+            <div className="editor-commands">
+              <button disabled={disabled || saves.state === 'saving'} onClick={saves.save} aria-label="저장" title="저장 (⌘/Ctrl + S)">
+                <FiSave /><span>{saves.state === 'error' ? '다시 저장' : '저장'}</span>
+              </button>
+              <button disabled={disabled} onClick={handleExportPdf} title="PDF 내보내기" aria-label="PDF 내보내기"><FiDownload /><span>PDF</span></button>
+              <button disabled={disabled} onClick={() => setDraftMargins(margins)} title="페이지 여백" aria-label="페이지 여백"><FiMaximize /><span>여백</span></button>
+              {documentId && <button disabled={disabled} onClick={handleOpenEval} title="문서 평가" aria-label="문서 평가"><FiCheckCircle /><span>평가</span></button>}
+              {documentId && docSourceId != null && <button disabled={disabled} onClick={submit} title="팀장에게 검토 요청" aria-label="제출">
+                <FiSend /><span>{isSubmitting ? '제출 중…' : '제출'}</span>
+              </button>}
+            </div>
+            <button className="bot-toggle" aria-expanded={botOpen} aria-controls="editor-bot" onClick={() => {
+              if (botOpen) botPanel.current?.collapse();
+              else botPanel.current?.resize(compact ? "42%" : Math.min(400, Math.max(310, window.innerWidth * 0.28)));
+            }}><FiMessageSquare />SHOW-BOT</button>
+          </div>
+          <EditorToolbar editor={quillRef.current} disabled={disabled} insert={command => insertRef.current?.(command)} />
+        </div>
+        <Group orientation={compact ? "vertical" : "horizontal"} className="center-split-group">
+          <Panel minSize="35%" className="pane pane-center">
             <div className="doc-pane">
-              {/* 상단 툴바 — 제목 입력 전용 (액션 버튼은 좌측 패널) */}
-              {documentId && (
-                <div className="doc-toolbar">
-                  <input
-                    type="text"
-                    className="document-title-input"
-                    value={documentTitle}
-                    onChange={(e) => setDocumentTitle(e.target.value)}
-                    placeholder="문서 제목"
-                    spellCheck={false}
-                    maxLength={200}
-                  />
-                </div>
-              )}
               <div ref={documentContainerRef} className="doc-pane-inner">
                 <div
                   className="center-document"
                   style={{
-                    padding: `${margins.top}px ${margins.right}px ${margins.bottom}px ${margins.left}px`,
+                    // Scale only the on-screen page margins. The PDF uses the original values.
+                    padding: [margins.top, margins.right, margins.bottom, margins.left]
+                      .map(value => `${value * (compact ? 0.35 : 1)}px`).join(' '),
                     position: 'relative',
                   }}
                 >
@@ -1161,330 +734,22 @@ export default function Center() {
                       </div>
                     </>
                   )}
-                  {showFloating && (
-                    <div
-                      ref={floatingRef}
-                      className="floating-toolbar"
-                      style={{
-                        top: `${floatingPos.top}px`,
-                        left: `${floatingPos.left}px`,
-                      }}
-                      onMouseDown={(e) => e.preventDefault()}
-                    >
-                      <button
-                        type="button"
-                        className={`ft-btn ${isBoldActive ? "active" : ""}`}
-                        onMouseDown={(e) => {
-                          e.preventDefault();
-                          applyFormatToSavedRange("bold", !isBoldActive);
-                          setIsBoldActive((v) => !v);
-                        }}
-                      >
-                        B
-                      </button>
-                      <button
-                        type="button"
-                        className={`ft-btn ${isUnderlineActive ? "active" : ""}`}
-                        onMouseDown={(e) => {
-                          e.preventDefault();
-                          applyFormatToSavedRange("underline", !isUnderlineActive);
-                          setIsUnderlineActive((v) => !v);
-                        }}
-                      >
-                        U
-                      </button>
-                      <button
-                        type="button"
-                        className={`ft-btn ${isItalicActive ? "active" : ""}`}
-                        onMouseDown={(e) => {
-                          e.preventDefault();
-                          applyFormatToSavedRange("italic", !isItalicActive);
-                          setIsItalicActive((v) => !v);
-                        }}
-                      >
-                        I
-                      </button>
-
-                      <div className="ft-divider" />
-                      <div className="ft-popover">
-                        <button
-                          type="button"
-                          className={`ft-btn ${ftMenu === "color" ? "open" : ""}`}
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                            setFtMenu((m) => (m === "color" ? null : "color"));
-                          }}
-                        >
-                          Color
-                        </button>
-
-                        {ftMenu === "color" && (
-                          <div className="ft-dropdown" onMouseDown={(e) => e.preventDefault()}>
-                            <div className="ft-color-grid">
-                              {[
-                                "#000000", "#FFFFFF", "#FF0000", "#FF6B6B", "#FFA500", "#FFD700",
-                                "#FFFF00", "#00FF00", "#00CED1", "#0000FF", "#4169E1", "#8B00FF",
-                                "#FF1493", "#FF69B4", "#A52A2A", "#808080", "#C0C0C0", "#FFB6C1",
-                                "#98D8C8", "#F7DC6F", "#BB8FCE", "#85C1E2", "#F8B88B", "#D5F4E6",
-                                "#FFF9E6", "#FFE6E6", "#E6F3FF", "#F0E6FF", "#FFE6F0", "#E6FFE6", "#E6FFFF",
-                              ].map((c) => (
-                                <button
-                                  key={c}
-                                  type="button"
-                                  className="ft-color"
-                                  style={{ backgroundColor: c }}
-                                  onMouseDown={(e) => {
-                                    e.preventDefault();
-                                    applyFormatToSavedRange("color", c);
-                                    setFtMenu(null);
-                                  }}
-                                  aria-label={`color-${c}`}
-                                />
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                      <div className="ft-popover">
-                        <button
-                          type="button"
-                          className={`ft-btn ${ftMenu === "font" ? "open" : ""}`}
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                            setFtMenu((m) => (m === "font" ? null : "font"));
-                          }}
-                        >
-                          {currentFontLabel}
-                        </button>
-
-                        {ftMenu === "font" && (
-                          <div className="ft-dropdown ft-dropdown--font" onMouseDown={(e) => e.preventDefault()}>
-                            {FONT_LIST.map((f) => (
-                              <button
-                                key={f.key}
-                                type="button"
-                                className={`ft-item ${selectedFont === f.key ? "selected" : ""}`}
-                                style={{ fontFamily: f.cssFamily }}
-                                onMouseDown={(e) => {
-                                  e.preventDefault();
-                                  const quill = lastFocusedQuillRef.current ?? quillRef.current;
-                                  const saved = savedRangeRef.current;
-                                  if (!quill || !saved) return;
-
-                                  quill.setSelection(saved.index, saved.length, "silent");
-                                  // source="user" 명시 — userOnly:true history 가 기록하도록 (Cmd+Z 가능)
-                                  quill.formatText(saved.index, saved.length, "font", f.key, "user" as any);
-                                  quill.focus();
-
-                                  setSelectedFont(f.key);
-                                  setFontLabel(f.key);
-                                  setFtMenu(null);
-                                }}
-                              >
-                                {f.label}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="ft-popover">
-                        <button
-                          type="button"
-                          className={`ft-btn ${ftMenu === "size" ? "open" : ""}`}
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                            setFtMenu((m) => (m === "size" ? null : "size"));
-                          }}
-                        >
-                          Size
-                        </button>
-
-                        {ftMenu === "size" && (
-                          <div className="ft-dropdown" onMouseDown={(e) => e.preventDefault()}>
-                            {["small", "normal", "large", "huge"].map((s) => (
-                              <button
-                                key={s}
-                                type="button"
-                                className="ft-item"
-                                onMouseDown={(e) => {
-                                  e.preventDefault();
-                                  const sizeValue = s === "normal" ? false : s;
-
-                                  const quill = lastFocusedQuillRef.current ?? quillRef.current;
-                                  const saved = savedRangeRef.current;
-                                  if (!quill || !saved) return;
-
-                                  quill.setSelection(saved.index, saved.length, "silent");
-                                  // source="user" 명시 — userOnly:true history 가 기록하도록 (Cmd+Z 가능)
-                                  quill.formatText(saved.index, saved.length, "size", sizeValue, "user" as any);
-                                  quill.focus();
-
-                                  setFtMenu(null);
-                                }}
-                              >
-                                {s.charAt(0).toUpperCase() + s.slice(1)}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Align */}
-                      <div className="ft-popover">
-                        <button
-                          type="button"
-                          className={`ft-btn ${ftMenu === "align" ? "open" : ""}`}
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                            setFtMenu((m) => (m === "align" ? null : "align"));
-                          }}
-                        >
-                          Align
-                        </button>
-
-                        {ftMenu === "align" && (
-                          <div className="ft-dropdown" onMouseDown={(e) => e.preventDefault()}>
-                            {[
-                              { key: "left", label: "Left" },
-                              { key: "center", label: "Center" },
-                              { key: "right", label: "Right" },
-                            ].map((a) => (
-                              <button
-                                key={a.key}
-                                type="button"
-                                className="ft-item"
-                                onMouseDown={(e) => {
-                                  e.preventDefault();
-                                  applyFormatToSavedRange("align", a.key === "left" ? false : a.key);
-                                  setFtMenu(null);
-                                }}
-                              >
-                                {a.label}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Line height */}
-                      <div className="ft-popover">
-                        <button
-                          type="button"
-                          className={`ft-btn ${ftMenu === "line" ? "open" : ""}`}
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                            setFtMenu((m) => (m === "line" ? null : "line"));
-                          }}
-                        >
-                          Line
-                        </button>
-
-                        {ftMenu === "line" && (
-                          <div className="ft-dropdown" onMouseDown={(e) => e.preventDefault()}>
-                            {[
-                              { v: "1.0", label: "100%" },
-                              { v: "1.2", label: "120%" },
-                              { v: "1.4", label: "140%" },
-                              { v: "1.6", label: "160%" },
-                              { v: "1.8", label: "180%" },
-                              { v: "2.0", label: "200%" },
-                            ].map((s) => (
-                              <button
-                                key={s.v}
-                                type="button"
-                                className="ft-item"
-                                onMouseDown={(e) => {
-                                  e.preventDefault();
-                                  applyLineHeightToSavedRange(s.v);
-                                  setFtMenu(null);
-                                }}
-                              >
-                                {s.label}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
 
                   {mathOpen && createPortal(
-                    <div
-                      className="sg-math-editor"
-                      style={{ top: `${mathPos.top}px`, left : `${mathPos.left}px` }}
-                      onMouseDown={(e) => e.stopPropagation()}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <textarea
-                        ref={mathInputRef}
-                        className="sg-math-textarea"
-                        value={mathTex}
-                        placeholder="LaTeX 입력 예: \\frac{a}{b}"
-                        onChange={(e) => {
-                          const next = e.target.value;
-                          setMathTex(next);
-
-                          const el = mathTargetElRef.current;
-                          if (!el) return;
-
-                          el.setAttribute("data-tex", next);
-                          el.innerHTML = renderKatexHtml(next);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === "Escape") {
-                            e.preventDefault();
-                            const el = mathTargetElRef.current;
-                            if (el) {
-                              const prev = mathPrevTexRef.current;
-                              el.setAttribute("data-tex", prev);
-                              el.innerHTML = renderKatexHtml(prev);
-                            }
-                            setMathOpen(false);
-                            mathOpenRef.current = false;
-                            mathTargetElRef.current = null;
-                          }
-                          if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-                            e.preventDefault();
-                            setMathOpen(false);
-                            mathOpenRef.current = false;
-                            mathTargetElRef.current = null;
-                          }
-                        }}
-                      />
-
+                    <div className="sg-math-editor" role="dialog" aria-label="수식 편집"
+                      style={{ top: `clamp(12px, ${mathPos.top}px, 100dvh - 240px)`,
+                               left: `clamp(12px, ${mathPos.left}px, 100vw - 572px)` }}>
+                      <div className="math-preview" dangerouslySetInnerHTML={{ __html: renderKatexHtml(mathTex) }} />
+                      <textarea ref={mathInputRef} className="sg-math-textarea" aria-label="수식 입력"
+                        placeholder="LaTeX 수식 입력" value={mathTex} onChange={e => setMathTex(e.target.value)}
+                        onKeyDown={e => {
+                          if (e.nativeEvent.isComposing) return;
+                          if (e.key === 'Escape') closeMath(false);
+                          if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); closeMath(true); }
+                        }} />
                       <div className="sg-math-actions">
-                        <button
-                          type="button"
-                          className="sg-math-btn"
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                            setMathOpen(false);
-                            mathOpenRef.current = false;
-                            mathTargetElRef.current = null;
-                          }}
-                        >
-                          완료
-                        </button>
-
-                        <button
-                          type="button"
-                          className="sg-math-btn ghost"
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                            const el = mathTargetElRef.current;
-                            if (el) {
-                              const prev = mathPrevTexRef.current;
-                              el.setAttribute("data-tex", prev);
-                              el.innerHTML = renderKatexHtml(prev);
-                            }
-                            setMathOpen(false);
-                            mathOpenRef.current = false;
-                            mathTargetElRef.current = null;
-                          }}
-                        >
-                          취소
-                        </button>
+                        <button className="sg-math-btn ghost" onClick={() => closeMath(false)}>취소</button>
+                        <button className="sg-math-btn" onClick={() => closeMath(true)}>적용</button>
                       </div>
                     </div>,
                     document.body
@@ -1496,52 +761,37 @@ export default function Center() {
 
           <Separator className="resize-handle" />
 
-          <Panel defaultSize={33} minSize={22} className="pane pane-right">
-            <div className="right-pane">
-              <div className="panel-tabs" ref={tabsContainerRef}>
-                <div
-                  className={`panel-tab ${activeTab === 'chat' ? 'active' : ''}`}
-                  ref={el => (tabRefs.current.chat = el)}
-                  onClick={() => setActiveTab('chat')}
-                >
-                  챗봇
-                </div>
-                <div
-                  className={`panel-tab ${activeTab === 'feedback' ? 'active' : ''}`}
-                  ref={el => (tabRefs.current.feedback = el)}
-                  onClick={() => setActiveTab('feedback')}
-                >
-                  피드백
-                </div>
-                <div
-                  className={`panel-tab ${activeTab === 'reference' ? 'active' : ''}`}
-                  ref={el => (tabRefs.current.reference = el)}
-                  onClick={() => setActiveTab('reference')}
-                >
-                  참고자료
-                </div>
-
-                <div
-                  className="panel-tab-underline"
-                  style={{ left: underlineStyle.left, width: underlineStyle.width }}
-                />
+          <Panel panelRef={botPanel} collapsible collapsedSize={0} defaultSize={0}
+            minSize={compact ? "30%" : 300} maxSize="55%" onResize={({ inPixels }) => {
+              if (inPixels > 0) setBotMounted(true);
+              setBotOpen(inPixels > 0);
+            }}
+            className="pane pane-right">
+            <div className="right-pane" id="editor-bot" aria-hidden={!botOpen}>
+              <div className="panel-tabs">
+                {(['chat', 'feedback', 'reference'] as const).map((tab, index) => (
+                  <button key={tab} className={`panel-tab ${activeTab === tab ? 'active' : ''}`}
+                    aria-pressed={activeTab === tab} onClick={() => setActiveTab(tab)}>
+                    {['SHOW-BOT', '피드백', '참고자료'][index]}
+                  </button>
+                ))}
+                <button aria-label="SHOW-BOT 닫기" onClick={() => botPanel.current?.collapse()}><FiX /></button>
               </div>
-
               <div className="right-pane-body">
-                {renderPanelContent()}
+                {botMounted && renderPanelContent()}
               </div>
             </div>
           </Panel>
 
         </Group>
 
-        {showMarginSettings && (
+        {draftMargins && (
           <div
             className="margin-modal-overlay"
-            onClick={() => setShowMarginSettings(false)}
+            onClick={() => setDraftMargins(null)}
           >
             <div
-              className="margin-modal"
+              className="margin-modal" role="dialog" aria-label="페이지 여백" aria-modal="true"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="margin-modal-head">
@@ -1549,63 +799,34 @@ export default function Center() {
                 <button
                   type="button"
                   className="margin-modal-close"
-                  onClick={() => setShowMarginSettings(false)}
-                  aria-label="close"
+                  onClick={() => setDraftMargins(null)}
+                  aria-label="닫기"
                 >
                   ×
                 </button>
               </div>
 
-              <div className="margin-modal-grid">
-                <label>위</label>
-                <input
-                  type="number"
-                  value={margins.top}
-                  min={0}
-                  onChange={(e) => handleMarginChange('top', Number(e.target.value))}
-                />
-
-                <label>아래</label>
-                <input
-                  type="number"
-                  value={margins.bottom}
-                  min={0}
-                  onChange={(e) => handleMarginChange('bottom', Number(e.target.value))}
-                />
-
-                <label>좌</label>
-                <input
-                  type="number"
-                  value={margins.left}
-                  min={0}
-                  onChange={(e) => handleMarginChange('left', Number(e.target.value))}
-                />
-
-                <label>우</label>
-                <input
-                  type="number"
-                  value={margins.right}
-                  min={0}
-                  onChange={(e) => handleMarginChange('right', Number(e.target.value))}
-                />
-              </div>
-
-              <div className="margin-modal-actions">
-                <button
-                  type="button"
-                  className="margin-modal-apply"
-                  onClick={() => setShowMarginSettings(false)}
-                >
-                  적용
-                </button>
-                <button
-                  type="button"
-                  className="margin-modal-close-btn"
-                  onClick={() => setShowMarginSettings(false)}
-                >
-                  닫기
-                </button>
-              </div>
+              <form onSubmit={e => {
+                e.preventDefault();
+                userOverrodeMarginsRef.current = true;
+                setMargins(draftMargins);
+                setDraftMargins(null);
+              }}>
+                <div className="margin-modal-grid">
+                  {(['top', 'bottom', 'left', 'right'] as const).map((side, i) => (
+                    <label key={side}>
+                      {['위', '아래', '왼쪽', '오른쪽'][i]}
+                      <input type="number" required defaultValue={draftMargins[side]} min={0} max={250}
+                        onChange={e => setDraftMargins({ ...draftMargins, [side]: Number(e.target.value) })} />
+                      px
+                    </label>
+                  ))}
+                </div>
+                <div className="margin-modal-actions">
+                  <button type="button" className="margin-modal-close-btn" onClick={() => setDraftMargins(null)}>취소</button>
+                  <button type="submit" className="margin-modal-apply">적용</button>
+                </div>
+              </form>
             </div>
           </div>
         )}
@@ -1623,8 +844,8 @@ export default function Center() {
         >
           <div
             style={{
-              background: '#fff', borderRadius: 12, padding: '28px 32px',
-              minWidth: 420, maxWidth: 520, boxShadow: '0 8px 32px rgba(0,0,0,0.18)',
+              color: '#172136', background: '#fff', borderRadius: 12, padding: '28px 32px',
+              width: 'min(92vw, 480px)', maxHeight: '90dvh', overflow: 'auto', boxSizing: 'border-box', boxShadow: '0 8px 32px rgba(0,0,0,0.18)',
             }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -1665,7 +886,7 @@ export default function Center() {
                 disabled={isEvaluating || approvedDocs.length === 0}
                 style={{
                   flex: 1, padding: '10px 0', borderRadius: 8, border: 'none',
-                  background: approvedDocs.length === 0 ? '#ccc' : '#4f46e5',
+                  background: approvedDocs.length === 0 ? '#ccc' : '#0055ff',
                   color: '#fff', fontWeight: 600, fontSize: 14, cursor: 'pointer',
                 }}
               >

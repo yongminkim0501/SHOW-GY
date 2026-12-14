@@ -25,9 +25,9 @@ export default function Feedback({ items = [] }: FeedbackProps) {
     return (
       <div className="panel-feedback-empty" style={{ padding: 20, color: "#aaa", lineHeight: 1.6 }}>
         <p style={{ margin: 0 }}>
-          부정문 선정 결과가 여기에 표시됩니다.
+          다듬을 문장과 이유를 여기서 확인할 수 있어요.
           <br />
-          챗봇에게 <span style={{ color: "#fff" }}>"이상한 문장 찾아줘"</span> 같은 요청을 해보세요.
+          챗봇에게 <span style={{ color: "var(--ink)" }}>"이상한 문장 찾아줘"</span> 같은 요청을 해보세요.
         </p>
       </div>
     );
@@ -35,7 +35,7 @@ export default function Feedback({ items = [] }: FeedbackProps) {
 
   return (
     <div className="panel-feedback" style={{ padding: 16, overflowY: "auto", height: "100%" }}>
-      <div style={{ marginBottom: 12, color: "#fff", fontSize: 14, fontWeight: 600 }}>
+      <div style={{ marginBottom: 12, color: "var(--ink)", fontSize: 14, fontWeight: 600 }}>
         피드백 내역 ({items.length}건)
       </div>
       {items.map((item, idx) => {
@@ -46,14 +46,14 @@ export default function Feedback({ items = [] }: FeedbackProps) {
             style={{
               marginBottom: 10,
               padding: 12,
-              background: "rgba(255,255,255,0.05)",
+              background: "var(--ground)",
               borderRadius: 8,
-              border: "1px solid rgba(255,255,255,0.1)",
+              border: "1px solid var(--line)",
             }}
           >
             <div
               style={{
-                color: "#fff",
+                color: "var(--ink)",
                 fontSize: 13,
                 lineHeight: 1.5,
                 cursor: "pointer",
@@ -63,7 +63,7 @@ export default function Feedback({ items = [] }: FeedbackProps) {
               }}
               onClick={() => toggle(idx)}
             >
-              <span style={{ color: "#ff9b9b", fontWeight: 600, flexShrink: 0 }}>
+              <span style={{ color: "var(--core)", fontWeight: 600, flexShrink: 0 }}>
                 #{idx + 1}
               </span>
               <span style={{ flex: 1 }}>{item.sentence}</span>
@@ -76,13 +76,13 @@ export default function Feedback({ items = [] }: FeedbackProps) {
                 style={{
                   marginTop: 10,
                   paddingTop: 10,
-                  borderTop: "1px dashed rgba(255,255,255,0.15)",
-                  color: "#bbb",
+                  borderTop: "1px dashed var(--line)",
+                  color: "var(--muted)",
                   fontSize: 12,
                   lineHeight: 1.6,
                 }}
               >
-                <span style={{ color: "#80c8ff", fontWeight: 600 }}>사유:</span> {item.reason}
+                <span style={{ color: "var(--core)", fontWeight: 600 }}>사유:</span> {item.reason}
               </div>
             )}
           </div>

@@ -151,7 +151,7 @@ export default function Signup() {
   };
 
   return (
-    <div className="home-container">
+    <div className="layout workspace">
       <Header activeMenu="login" />
 
       <div className="signup-container">

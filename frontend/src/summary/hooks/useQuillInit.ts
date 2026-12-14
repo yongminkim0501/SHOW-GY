@@ -16,8 +16,7 @@ type TableModule = {
 type UseQuillInitArgs = {
   editorRef: RefObject<HTMLDivElement>;
   quillRef: MutableRefObject<Quill | null>;
-  lastFocusedQuillRef: MutableRefObject<Quill | null>;
-  suppressRef: MutableRefObject<boolean>;
+  insertRef: MutableRefObject<((command: "table" | "math") => void) | null>;
   setTablePlus: Dispatch<SetStateAction<any>>;
   hoveredTableRef: MutableRefObject<HTMLTableElement | null>;
   tableApiRef: MutableRefObject<{
@@ -32,23 +31,12 @@ type UseQuillInitArgs = {
   setMathTex: Dispatch<SetStateAction<string>>;
   setMathPos: Dispatch<SetStateAction<{ top: number; left: number }>>;
   setMathOpen: Dispatch<SetStateAction<boolean>>;
-  setShowFloating: Dispatch<SetStateAction<boolean>>;
-  setFloatingPos: Dispatch<SetStateAction<{ top: number; left: number }>>;
-  setFtMenu: Dispatch<SetStateAction<any>>;
-  setFontLabel: Dispatch<SetStateAction<string>>;
-  setIsBoldActive: Dispatch<SetStateAction<boolean>>;
-  setIsUnderlineActive: Dispatch<SetStateAction<boolean>>;
-  setIsItalicActive: Dispatch<SetStateAction<boolean>>;
-  savedRangeRef: MutableRefObject<{ index: number; length: number } | null>;
-  setDocumentText: Dispatch<SetStateAction<string>>;
-  getUniformFontInRange: (quill: Quill, index: number, length: number) => string | null;
 };
 
 export function useQuillInit({
   editorRef,
   quillRef,
-  lastFocusedQuillRef,
-  suppressRef,
+  insertRef,
   setTablePlus,
   hoveredTableRef,
   tableApiRef,
@@ -59,16 +47,6 @@ export function useQuillInit({
   setMathTex,
   setMathPos,
   setMathOpen,
-  setShowFloating,
-  setFloatingPos,
-  setFtMenu,
-  setFontLabel,
-  setIsBoldActive,
-  setIsUnderlineActive,
-  setIsItalicActive,
-  savedRangeRef,
-  setDocumentText,
-  getUniformFontInRange,
 }: UseQuillInitArgs) {
   useEffect(() => {
     const el = editorRef.current;
@@ -98,7 +76,7 @@ export function useQuillInit({
       const tb = q.getModule("table") as TableModule | null;
       if (!tb) return;
       tb.insertTable(3, 3);
-      q.setSelection(q.getLength() - 1, 0, Q.sources.SILENT);
+
     };
 
     let quill: any;
@@ -169,6 +147,7 @@ export function useQuillInit({
           "underline",
           "color",
           "align",
+          "lineHeight",
           "header",
           "list",
           "blockquote",
@@ -177,7 +156,7 @@ export function useQuillInit({
           "sg-math-block",
           "table",
         ],
-        placeholder: "",
+        placeholder: "내용을 입력하거나 / 로 표와 수식을 추가하세요.",
       } as any);
     } catch (err) {
       return;
@@ -188,7 +167,7 @@ export function useQuillInit({
       const range = quill.getSelection(true);
       if (!range) return true;
 
-      const before = quill.getText(Math.max(0, range.index - 50), 50);
+      const before = quill.getText(Math.max(0, range.index - 50), Math.min(50, range.index));
       const m = before.match(/\/(math|code|text|image|table)$/i);
       if (!m) return true;
 
@@ -206,7 +185,9 @@ export function useQuillInit({
     quill.root.style.paddingTop = "8px";
 
     quillRef.current = quill;
-    lastFocusedQuillRef.current = quill;
+    insertRef.current = command => {
+      void runSlashCommand(quill, command, { pickImageFile, readAsDataURL, insert3x3Table }, true);
+    };
     
     {/*quill에서 표 관련 인터랙션 붙이는 로직*/}
     const detachTable = attachTableInteractions({
@@ -222,10 +203,6 @@ export function useQuillInit({
       const t = (e.target as HTMLElement | null)?.closest?.(".sg-math-block") as HTMLElement | null;
       if (!t) return;
 
-      const anchorEl = document.querySelector(".center-document") as HTMLElement | null;
-      if (!anchorEl) return;
-
-      const a = anchorEl.getBoundingClientRect();
       const r = t.getBoundingClientRect();
 
       const tex = t.getAttribute("data-tex") || "";
@@ -234,8 +211,8 @@ export function useQuillInit({
 
       setMathTex(tex);
       setMathPos({
-        top: r.bottom - a.top + 200,
-        left: r.left - a.left,
+        top: r.bottom + 10,
+        left: r.left,
       });
       setMathOpen(true);
       mathOpenRef.current = true;
@@ -249,191 +226,20 @@ export function useQuillInit({
     {/* quill에서 포커스 변경, 텍스트 변경 감지하는 로직 */}
     quill.root.addEventListener("click", onRootClick);
     
-    {/* 브라우저 네이티브 selectionchange로 추가 감지 */}
-    const handleNativeSelectionChange = () => {
-      const nativeSelection = window.getSelection();
-      const nativeText = nativeSelection?.toString() || "";
-
-      if (nativeText.length > 0) {
-        const quillRange = quill.getSelection();
-        if (!quillRange || quillRange.length === 0) {
-
-          if (mathOpenRef.current) return;
-          if (!nativeSelection || nativeSelection.rangeCount === 0) return;
-
-          const nativeRange = nativeSelection.getRangeAt(0);
-          const container = nativeRange.commonAncestorContainer;
-          const parentElement = container.nodeType === Node.TEXT_NODE
-            ? container.parentElement
-            : container as HTMLElement;
-
-          // Quill 본문(.center-document) 밖의 선택(채팅창 등)은 무시
-          if (!parentElement?.closest('.center-document')) return;
-          if (parentElement?.closest('.sg-math-block')) return;
-          if (parentElement?.closest('table')) return;
-          if (parentElement?.closest('.ql-code-block-container')) return;
-          if (parentElement?.closest('pre')) return;
-          const rect = nativeRange.getBoundingClientRect();
-          const anchorEl = document.querySelector(".center-document") as HTMLElement | null;
-          const editorEl = editorRef.current;
-          
-          if (!anchorEl || !editorEl) return;
-          
-          const anchorRect = anchorEl.getBoundingClientRect();
-          const editorRect = editorEl.getBoundingClientRect();
-          const finalBounds = {
-            top: rect.top - editorRect.top,
-            left: rect.left - editorRect.left,
-            bottom: rect.bottom - editorRect.top,
-            right: rect.right - editorRect.left,
-            width: rect.width,
-            height: rect.height,
-          };
-          
-          const editorOffsetTop = editorRect.top - anchorRect.top;
-          const editorOffsetLeft = editorRect.left - anchorRect.left;
-          const GAP = 10;
-          const top = editorOffsetTop + finalBounds.bottom + GAP;
-          const left = editorOffsetLeft + finalBounds.left + finalBounds.width / 2;
-          const toolbarW = 280;
-          let clampedLeft = left;
-          clampedLeft = Math.max(toolbarW / 2 + 12, clampedLeft);
-          clampedLeft = Math.min(anchorEl.clientWidth - toolbarW / 2 - 12, clampedLeft);
-          
-          setFloatingPos({ top, left: clampedLeft });
-          setShowFloating(true);
-          savedRangeRef.current = { index: 0, length: nativeText.length };
-        }
-      }
-    };
-    
-    document.addEventListener("selectionchange", handleNativeSelectionChange);
-    
-    quill.on("selection-change", (range: any) => {
-      if (mathOpenRef.current) return;
-
-      lastFocusedQuillRef.current = quill;
-
-      if (!range) {
-        setFtMenu(null);
-        setShowFloating(false);
-        savedRangeRef.current = null;
-        setIsBoldActive(false);
-        setIsUnderlineActive(false);
-        setIsItalicActive(false);
-        setFontLabel("");
-        return;
-      }
-
-      const format = quill.getFormat(range.index, range.length);
-      setIsBoldActive(!!format.bold);
-      setIsUnderlineActive(!!format.underline);
-      setIsItalicActive(!!format.italic);
-
-      if (range.length === 0) {
-        setFtMenu(null);
-        setShowFloating(false);
-        savedRangeRef.current = null;
-
-        const f = (quill.getFormat(range).font as string | undefined) ?? "";
-        setFontLabel(f);
-        return;
-      }
-      const nativeSelection = window.getSelection();
-      if (nativeSelection && nativeSelection.rangeCount > 0) {
-        const nativeRange = nativeSelection.getRangeAt(0);
-        const container = nativeRange.commonAncestorContainer;
-        const parentElement = container.nodeType === Node.TEXT_NODE 
-          ? container.parentElement 
-          : container as HTMLElement;
-        
-        if (parentElement?.closest('.sg-math-block')) return;
-        if (parentElement?.closest('table')) return;
-        if (parentElement?.closest('.ql-code-block-container')) return;
-        if (parentElement?.closest('pre')) return;
-      }
-
-      savedRangeRef.current = { index: range.index, length: range.length };
-
-      const uniform = getUniformFontInRange(quill, range.index, range.length);
-      setFontLabel(uniform ?? "");
-      const bounds = quill.getBounds(range.index, range.length);
-      const anchorEl = document.querySelector(".center-document") as HTMLElement | null;
-      const editorEl = editorRef.current;
-
-      if (!anchorEl || !editorEl) return;
-
-      {/* bounds가 null이면 window.getSelection()으로 폴백 */}
-      let finalBounds = bounds;
-      if (!finalBounds) {
-        const nativeSelection = window.getSelection();
-        if (nativeSelection && nativeSelection.rangeCount > 0) {
-          const nativeRange = nativeSelection.getRangeAt(0);
-          const rect = nativeRange.getBoundingClientRect();
-          const editorRect = editorEl.getBoundingClientRect();
-          
-          {/* Quill bounds 형식으로 변환 (에디터 기준 상대 좌표) */}
-          finalBounds = {
-            top: rect.top - editorRect.top,
-            left: rect.left - editorRect.left,
-            bottom: rect.bottom - editorRect.top,
-            right: rect.right - editorRect.left,
-            width: rect.width,
-            height: rect.height,
-          };
-        }
-      }
-
-      {/* 여전히 bounds를 구할 수 없으면 종료 */}
-      if (!finalBounds) return;
-
-      const anchorRect = anchorEl.getBoundingClientRect();
-      const editorRect = editorEl.getBoundingClientRect();
-      const editorOffsetTop = editorRect.top - anchorRect.top;
-      const editorOffsetLeft = editorRect.left - anchorRect.left;
-      const GAP = 10;
-      const top = editorOffsetTop + finalBounds.bottom + GAP;
-      const left = editorOffsetLeft + finalBounds.left + finalBounds.width / 2;
-      const toolbarW = 280;
-      let clampedLeft = left;
-      clampedLeft = Math.max(toolbarW / 2 + 12, clampedLeft);
-      clampedLeft = Math.min(anchorEl.clientWidth - toolbarW / 2 - 12, clampedLeft);
-
-      setFloatingPos({ top, left: clampedLeft });
-      setShowFloating(true);
-    });
-
-    {/* quill에서 텍스트 변경 감지하는 로직 */}
-    quill.on("text-change", (delta: any, oldDelta: any, source: any) => {
-      if (suppressRef.current) return;
-
-      const html = quill.root.innerHTML;
-      const div = document.createElement("div");
-      div.innerHTML = html;
-      const text = (div.textContent || div.innerText || "").trim();
-      setDocumentText(text);
-
-      {/* ::table 구문 자동 감지 및 변환 */}
-      if (source === 'user') {
+    quill.root.setAttribute("aria-label", "문서 본문");
+    quill.root.setAttribute("role", "textbox");
+    quill.root.setAttribute("aria-multiline", "true");
+    quill.on("text-change", (_delta: unknown, _old: unknown, source: string) => {
+      if (source === "user") {
         detectAndConvertTableSyntax(quill);
         detectAndConvertMathSyntax(quill);
-      }
-
-      {/* 텍스트 삭제 시 편집기 자동 숨김 처리 */}
-      if (savedRangeRef.current) {
-        const currentRange = quill.getSelection();
-        if (!currentRange || currentRange.length === 0) {
-          setShowFloating(false);
-          savedRangeRef.current = null;
-          setFtMenu(null);
-        }
       }
     });
 
     return () => {
       detachTable();
       quill.root.removeEventListener("click", onRootClick);
-      document.removeEventListener("selectionchange", handleNativeSelectionChange);
+      insertRef.current = null;
       quillRef.current = null;
     };
   }, []);

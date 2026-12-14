@@ -1,3 +1,5 @@
+import { FiPlus } from 'react-icons/fi';
+import { useNavigate } from 'react-router-dom';
 import Sidebar from '../components/Sidebar';
 import '../styles/design.css';
 import '../styles/library.css';
@@ -10,6 +12,7 @@ import Layout from '../components/Layout';
 type LibraryMenu = 'recent' | 'my-drive' | 'trash';
 
 export default function Library() {
+  const navigate = useNavigate();
   const [activeMenu, setActiveMenu] = useState<LibraryMenu>('recent');
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth > 768);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 768);
@@ -26,10 +29,17 @@ export default function Library() {
   }, []);
 
   return (
-    <Layout activeMenu="library" onSelectLibraryMenu={(menu) => setActiveMenu(menu)} activeLibraryMenu={activeMenu}>
+    <Layout activeMenu="library">
       <div className="library-container">
         <div className={`library-layout ${sidebarOpen ? "sidebar-open" : "sidebar-closed"}`}>
-          {!isMobile && (
+          {isMobile ? (
+            <nav className="library-tabs" aria-label="문서 분류">
+              {(['recent','my-drive','trash'] as const).map((menu, i) =>
+                <button key={menu} aria-pressed={activeMenu === menu} onClick={() => setActiveMenu(menu)}>
+                  {['최근 문서','전체 문서','휴지통'][i]}
+                </button>)}
+            </nav>
+          ) : (
             <Sidebar
               activeMenu={activeMenu}
               setActiveMenu={setActiveMenu}
@@ -38,6 +48,10 @@ export default function Library() {
             />
           )}
           <main className="library-main">
+            <div className="library-heading">
+              <h1>{activeMenu === 'recent' ? '최근 문서' : activeMenu === 'my-drive' ? '전체 문서' : '휴지통'}</h1>
+              <button className="work-primary" onClick={() => navigate('/summary')}><FiPlus />새 문서</button>
+            </div>
             {activeMenu === 'my-drive' ? (
               <Alldocument />
             ) : activeMenu === 'recent' ? (

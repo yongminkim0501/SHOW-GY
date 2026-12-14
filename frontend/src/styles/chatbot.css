@@ -196,95 +196,40 @@
 }
 
 .panel-input-bar {
-  position: relative !important;
-  left: auto !important;
-  right: auto !important;
-  bottom: auto !important;
-  width: 100% !important;
-  height: 70px !important;
-  background: #FFF7F7 !important;
-  border: 1px solid #0D0101 !important;
-  border-radius: 5px !important;
-  margin-top: auto;
-  box-sizing: border-box;
-  transition: border-color 0.2s ease;
+  display:flex;
+  padding:10px;
+  border-radius:16px;
+  background:white;
+  border:1px solid var(--line);
+  gap:6px;
+  align-items:center;
 }
-
-.panel-input-bar:hover {
-  border: 2px solid #007acc !important;
-}
-
-.panel-input-bar:focus-within {
-  border: 2px solid #007acc !important;
-  box-shadow: 0 0 0 1px #007acc;
-}
-
+.panel-input-bar:focus-within {border-color:var(--core)}
 .panel-input-field {
-  position: absolute;
-  left: 18px;
-  right: 120px;
-  top: 50%;
-  transform: translateY(-50%);
-
-  height: 37px;
-  border: none;
-  background: transparent;
-  font-size: 18px;
-  font-family: 'Anonymous Pro', monospace, system-ui, sans-serif;
-  color: #0D0101;
-  outline: none;
-  line-height: 20px;
-  resize: none;
-
-  white-space: pre-wrap;
-  word-break: break-word;
-  overflow-y: auto;
+  min-width:0;
+  flex:1;
+  order:1;
+  resize:none;
+  font-size:15px;
+  line-height:24px;
+  color:var(--ink);
+  background:none;
+  border:none;
 }
-
-.panel-input-rect {
-  width: 30px;
-  height: 35px;
-  position: absolute;
-  right: 65px;
-  top: 50%;
-  transform: translateY(-50%);
-  background: none;
-  object-fit: contain;
-  cursor: pointer;
+.workspace .panel-input-field:focus {outline:none}
+.panel-input-bar button {
+  border:0;
+  background:transparent;
+  color:var(--muted);
+  font-size:18px;
+  width:34px;
+  height:34px;
+  border-radius:50%;
+  cursor:pointer;
+  display:grid;
+  place-items:center;
 }
-
-.panel-input-square {
-  width: 27px;
-  height: 27px;
-  position: absolute;
-  right: 28px;
-  top: 50%;
-  transform: translateY(-50%);
-  background: none;
-  object-fit: contain;
-  cursor: pointer;
-}
-
-.panel-input-plus {
-  width: 12px;
-  height: 12px;
-  position: absolute;
-  right: 60px;
-  top: 50%;
-  transform: translateY(-50%);
-
-  display: flex;
-  justify-content: center;
-  align-items: center;
-
-  color: #FFF7F7;
-  font-size: 25px;
-  font-family: 'Orbitron', system-ui, sans-serif;
-  font-weight: 400;
-  letter-spacing: 6px;
-  line-height: 1;
-}
-
+.panel-input-bar .chat-send {order:2;background:var(--core);color:white}
 /* ===========================
    CHAT SELECTIONS
 =========================== */

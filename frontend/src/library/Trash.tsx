@@ -62,9 +62,6 @@ export default function Trash() {
 
 	return (
 		<section className="trash-page">
-			<div className="trash-header">
-				<h1 className="library-title">휴지통</h1>
-			</div>
 
 			<div className="files-table">
 				<div className="files-table-header">

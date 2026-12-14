@@ -1,6 +1,6 @@
 import React from 'react';
 import { marked } from 'marked';
-import showgy from '../../../assets/image/showgy.png';
+import { FiLayers } from 'react-icons/fi';
 import { ChatMessage } from '../chatbot.types';
 import { ChatSelections } from './ChatSelections';
 import { ChatNegatives } from './ChatNegatives';
@@ -41,11 +41,7 @@ export function ChatMessageRow({
   return (
     <div className={`panel-chat-row ${message.role === 'user' ? 'row-user' : 'row-bot'}`}>
       {message.role === 'bot' && (
-        <img
-          src={showgy}
-          alt="SHOW-GY"
-          className="panel-chat-avatar"
-        />
+        <FiLayers className="panel-chat-avatar" aria-label="SHOW-BOT" />
       )}
       <div className={`panel-chat-message ${message.role === 'user' ? 'user-message' : 'bot-message'}`}>
         {message.role === 'bot' && message.steps && message.steps.length > 0 && (

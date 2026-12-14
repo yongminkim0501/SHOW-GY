@@ -3,34 +3,28 @@ import { useState, useEffect } from 'react';
 import '../styles/design.css';
 import logo from '../assets/image/logo.png';
 
-type LibraryMenu = "recent" | "my-drive" | "trash";
-
 interface HeaderProps {
+  beforeNavigate?: () => Promise<boolean>;
   activeMenu?: 'home' | 'summary' | 'library' | 'login' | 'mypage' | 'showgy';
-  onSelectLibraryMenu?: (menu: LibraryMenu) => void;
-  activeLibraryMenu?: LibraryMenu;
 }
 
 {/*헤더 컴포넌트*/}
 function Header({
+  beforeNavigate,
   activeMenu = 'home',
-  onSelectLibraryMenu,
-  activeLibraryMenu,
 }: HeaderProps) {
   {/*라우터 네비게이션 훅*/}
-  const navigate = useNavigate();
+  const route = useNavigate();
+  const navigate = async (path: string) => {
+    if (!beforeNavigate || await beforeNavigate()) route(path);
+  };
   {/*사용자 닉네임 상태*/}
   const [userNickname, setUserNickname] = useState<string | null>(null);
   {/*모바일 메뉴 열림 상태*/}
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  {/*라이브러리 메뉴 선택 핸들러*/}
-  const handleLibraryMenuSelect = (menu: LibraryMenu) => {
-    requireAuth("/library", () => onSelectLibraryMenu?.(menu));
-  };
-
   {/*공통 가드: 로그인(닉네임)만 확인 (토큰은 쿠키로 서버가 검증)*/}
-  const requireAuth = (nextPath: string, onSuccess?: () => void) => {
+  const requireAuth = (nextPath: string) => {
     if (!userNickname) {
       console.warn("[AUTH] blocked: no user");
       alert("로그인이 필요한 페이지입니다");
@@ -38,14 +32,8 @@ function Header({
       setMobileOpen(false);
       return;
     }
-    onSuccess?.();
     navigate(nextPath);
     setMobileOpen(false);
-  };
-
-  {/*모바일 라이브러리 진입 핸들러*/}
-  const handleMobileLibraryEntry = () => {
-    requireAuth("/library", () => onSelectLibraryMenu?.("recent"));
   };
 
   {/*사용자 정보 로드*/}
@@ -71,6 +59,52 @@ function Header({
     };
   }, []);
 
+  if (activeMenu === "home") {
+    const jump = (id: string) => document.getElementById(id)?.scrollIntoView();
+    return (
+      <nav id="top" aria-label="주 메뉴">
+        <button className="intro-brand" onClick={() => jump('top')}>SHOW-GY</button>
+        <div className="intro-features">
+          <button onClick={() => jump('format')}>양식 작성</button>
+          <button onClick={() => jump('bot')}>AI 편집</button>
+          <button onClick={() => jump('check')}>문서 평가</button>
+          <button onClick={() => jump('archive')}>승인과 보관</button>
+          <button className="pill" onClick={() => jump('device')}>사용법 보기 ↓</button>
+        </div>
+        <div className="intro-account">
+          <button onClick={() => requireAuth('/summary')}>문서 작성</button>
+          <button onClick={() => requireAuth('/library')}>보관함</button>
+          <button onClick={() => navigate(userNickname ? '/mypage' : '/login')}
+            aria-label={userNickname ? "마이페이지" : "로그인"}>
+            {userNickname ? userNickname + "님" : "로그인"}
+          </button>
+        </div>
+      </nav>
+    );
+  }
+
+  if (activeMenu !== "showgy") {
+    return (
+      <header className="work-header">
+        <nav aria-label="주 메뉴">
+          <button className="work-brand" onClick={() => navigate("/")} aria-label="SHOW-GY 홈">
+            SHOW-GY
+          </button>
+          <button aria-current={activeMenu === "summary" ? "page" : undefined} onClick={() => requireAuth("/summary")}>
+            문서 작성
+          </button>
+          <button aria-current={activeMenu === "library" ? "page" : undefined} onClick={() => requireAuth("/library")}>
+            보관함
+          </button>
+          <button className="work-account" aria-current={activeMenu === "mypage" || activeMenu === "login" ? "page" : undefined}
+            onClick={() => userNickname ? requireAuth("/mypage") : navigate("/login")} aria-label={userNickname ? "마이페이지" : "로그인"}>
+            {userNickname ? userNickname + "님" : "로그인"}
+          </button>
+        </nav>
+      </header>
+    );
+  }
+
   return (
     <div className="header">
       <div className="header-inner">
@@ -84,21 +118,18 @@ function Header({
             <div className="menu-home" onClick={() => navigate('/')}>
               HOME
             </div>
-            {activeMenu === 'home' && <div className="menu-underline" />}
           </div>
 
           <div style={{ position: 'relative' }}>
             <div className="menu-summary" onClick={() => requireAuth("/summary")}>
               문서요약
             </div>
-            {activeMenu === 'summary' && <div className="menu-underline" />}
           </div>
 
           <div style={{ position: 'relative' }}>
             <div className="menu-library" onClick={() => requireAuth("/library")}>
               문서보관함
             </div>
-            {activeMenu === 'library' && <div className="menu-underline" />}
           </div>
 
           <div style={{ position: 'relative' }}>
@@ -108,9 +139,6 @@ function Header({
             >
               {userNickname ? `${userNickname}님` : "로그인"}
             </div>
-            {(activeMenu === 'login' || activeMenu === 'mypage') && (
-              <div className="menu-underline" />
-            )}
           </div>
         </div>
 
@@ -130,31 +158,9 @@ function Header({
           <div className="mobile-menu-item" onClick={() => requireAuth("/summary")}>
             문서요약
           </div>
-          <div className="mobile-menu-item" onClick={() => handleMobileLibraryEntry()}>
+          <div className="mobile-menu-item" onClick={() => requireAuth("/library")}>
             문서보관함
           </div>
-          {activeMenu === 'library' && (
-            <>
-              <div
-                className={`mobile-menu-item library-submenu-item ${activeLibraryMenu === 'recent' ? 'active' : ''}`}
-                onClick={() => handleLibraryMenuSelect('recent')}
-              >
-                최근 문서함
-              </div>
-              <div
-                className={`mobile-menu-item library-submenu-item ${activeLibraryMenu === 'my-drive' ? 'active' : ''}`}
-                onClick={() => handleLibraryMenuSelect('my-drive')}
-              >
-                전체 문서함
-              </div>
-              <div
-                className={`mobile-menu-item library-submenu-item ${activeLibraryMenu === 'trash' ? 'active' : ''}`}
-                onClick={() => handleLibraryMenuSelect('trash')}
-              >
-                휴지통
-              </div>
-            </>
-          )}
           <div
             className="mobile-menu-item"
             onClick={() => (userNickname ? requireAuth("/mypage") : navigate("/login"))}
